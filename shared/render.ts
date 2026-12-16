@@ -76,8 +76,11 @@ const stripTags = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'
 /** Renders a note. `player: true` removes everything players must not see. */
 export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean }): RenderedArticle {
   const { data, body, error } = splitFrontmatter(raw);
-  const visible = stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null });
-  let html = renderMarkdown(visible, env);
+  // For the editor preview: the note line of each line that is rendered.
+  const kept: number[] | undefined = env.sourceLines ? [] : undefined;
+  const visible = stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null }, kept);
+  const fmLines = raw.slice(0, raw.length - body.length).split('\n').length - 1;
+  let html = renderMarkdown(visible, kept ? { ...env, lineMap: kept.map((n) => n + fmLines) } : env);
 
   let ownTitle: string | null = null;
   const h1 = /^\s*<h1[^>]*>([\s\S]*?)<\/h1>\s*/.exec(html);

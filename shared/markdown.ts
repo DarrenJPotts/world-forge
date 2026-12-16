@@ -71,9 +71,15 @@ export function isSecretHeading(text: string): boolean {
  * heading of the same or higher level) and HTML comments. An unterminated
  * secret block hides everything after it: failing closed is safer than leaking.
  */
-export function stripHidden(body: string, opts: { secrets: boolean; player?: string | null }): string {
+export function stripHidden(body: string, opts: { secrets: boolean; player?: string | null }, lineMap?: number[]): string {
   const lines = body.split(/\r?\n/);
   const out: string[] = [];
+  let lineNo = -1;
+  // Keep a line, noting its number in the body for lineMap.
+  const keep = (line: string) => {
+    out.push(line);
+    lineMap?.push(lineNo);
+  };
   let fence: string | null = null;
   let inSecret = false;
   let secretLevel = 0;
@@ -81,16 +87,17 @@ export function stripHidden(body: string, opts: { secrets: boolean; player?: str
   const hidden = () => inSecret || secretLevel > 0;
 
   for (const line of lines) {
+    lineNo++;
     if (!inComment) {
       const f = FENCE_RE.exec(line);
       if (fence) {
         if (f && f[1] === fence) fence = null;
-        if (!hidden()) out.push(line);
+        if (!hidden()) keep(line);
         continue;
       }
       if (f) {
         fence = f[1];
-        if (!hidden()) out.push(line);
+        if (!hidden()) keep(line);
         continue;
       }
     }
@@ -113,7 +120,7 @@ export function stripHidden(body: string, opts: { secrets: boolean; player?: str
         // A block shared with this player stays in their edition of the site.
         const names = opts.player ? secretFor(line.replace(/^\s*:::\s*/, '')) : null;
         if (names?.some((n) => samePlayer(n, opts.player!))) {
-          out.push(line);
+          keep(line);
           continue;
         }
         inSecret = true;
@@ -139,7 +146,7 @@ export function stripHidden(body: string, opts: { secrets: boolean; player?: str
         rest = rest.slice(idx + 2);
       }
     }
-    if (kept.length || !inComment) out.push(kept);
+    if (kept.length || !inComment) keep(kept);
   }
 
   let result = out.join('\n');
@@ -210,6 +217,13 @@ export interface RenderEnv {
   toggleTasks?: boolean;
   /** Draws a plugin code block (e.g. `leaflet`) natively; null falls back to the notice. */
   renderBlock?(lang: string, source: string): string | null;
+  /**
+   * The editor preview: mark each block with the line of the note it came from
+   * (data-line), so the editor and preview can scroll together. Off for the site.
+   */
+  sourceLines?: boolean;
+  /** Set by renderArticle: the note line of each body line, after hidden lines are taken out. */
+  lineMap?: number[];
 }
 
 export const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
@@ -304,6 +318,17 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   }
   return defaultFence(tokens, idx, options, env, self);
 };
+
+// The editor preview: each block remembers its line in the note (see RenderEnv.sourceLines).
+md.core.ruler.push('source_lines', (state) => {
+  const env = state.env as unknown as RenderEnv | undefined;
+  if (!env?.sourceLines) return;
+  for (const t of state.tokens) {
+    if (!t.map || t.nesting < 0 || t.type === 'inline') continue;
+    const line = env.lineMap ? env.lineMap[t.map[0]] : t.map[0];
+    if (line !== undefined) t.attrSet('data-line', String(line));
+  }
+});
 
 // Mark GM-only headings so the GM can see which sections players won't get.
 md.core.ruler.push('gm_heading', (state) => {
