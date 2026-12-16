@@ -13,16 +13,17 @@ interface Draft {
   models: string[];
   envKey?: string;
   key: ProviderInfo['key'];
+  command: string;
 }
 
 const fromPreset = (presetId: string): Draft => {
   const p = PROVIDER_PRESETS.find((x) => x.id === presetId) ?? PROVIDER_PRESETS[0];
-  return { presetId: p.id, name: p.id === 'custom' ? '' : p.name, kind: p.kind, baseURL: p.baseURL, apiKey: '', clearKey: false, models: p.models, envKey: p.envKey, key: 'none' };
+  return { presetId: p.id, name: p.id === 'custom' ? '' : p.name, kind: p.kind, baseURL: p.baseURL, apiKey: '', clearKey: false, models: p.models, envKey: p.envKey, key: 'none', command: '' };
 };
 
 const fromInfo = (p: ProviderInfo): Draft => ({
   id: p.id,
-  presetId: PROVIDER_PRESETS.find((x) => x.baseURL === p.baseURL && x.kind === p.kind)?.id ?? 'custom',
+  presetId: p.kind === 'codex' ? 'codex' : (PROVIDER_PRESETS.find((x) => x.baseURL === p.baseURL && x.kind === p.kind)?.id ?? 'custom'),
   name: p.name,
   kind: p.kind,
   baseURL: p.baseURL,
@@ -31,6 +32,7 @@ const fromInfo = (p: ProviderInfo): Draft => ({
   models: p.models,
   envKey: p.envKey,
   key: p.key,
+  command: p.command ?? '',
 });
 
 /** Add and edit AI providers. Keys are sent to the local server once and never come back. */
@@ -42,6 +44,7 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
   const [available, setAvailable] = useState<string[] | null>(null);
   const [filter, setFilter] = useState('');
   const [newModel, setNewModel] = useState('');
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const reload = async () => {
     const list = await assistantApi.providers();
@@ -76,6 +79,7 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
         models: draft.models,
         envKey: draft.envKey,
         apiKey: draft.clearKey ? '' : draft.apiKey ? draft.apiKey : undefined,
+        command: draft.kind === 'codex' ? draft.command : undefined,
       });
       await reload();
       setDraft(fromInfo(saved));
@@ -101,6 +105,20 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
     }
   };
 
+  const checkCodex = async () => {
+    const saved = await save();
+    if (!saved) return;
+    setBusy(true);
+    setStatus({ ok: true, text: 'Checking…' });
+    try {
+      setStatus(await assistantApi.providerStatus(saved.id));
+    } catch (e) {
+      setStatus({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const remove = async (id: string) => {
     await assistantApi.deleteProvider(id);
     await reload();
@@ -121,10 +139,10 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
         <ul className="provider-list">
           {providers?.map((p) => (
             <li key={p.id} className={draft?.id === p.id ? 'current' : ''}>
-              <button type="button" className="provider-pick" onClick={() => (setDraft(fromInfo(p)), setAvailable(null))}>
+              <button type="button" className="provider-pick" onClick={() => (setDraft(fromInfo(p)), setAvailable(null), setStatus(null))}>
                 <strong>{p.name}</strong>
                 <span className="muted small">
-                  {p.models.length} model{p.models.length === 1 ? '' : 's'} · {p.key === 'saved' ? 'key saved' : p.key === 'env' ? `key from ${p.envKey}` : 'no key'}
+                  {p.models.length} model{p.models.length === 1 ? '' : 's'} · {p.kind === 'codex' ? 'ChatGPT sign-in' : p.key === 'saved' ? 'key saved' : p.key === 'env' ? `key from ${p.envKey}` : 'no key'}
                 </span>
               </button>
               <button type="button" className="link-button" onClick={() => remove(p.id)} aria-label={`Remove ${p.name}`}>
@@ -144,7 +162,7 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
             {!draft.id && (
               <label>
                 Service
-                <select value={draft.presetId} onChange={(e) => (setDraft(fromPreset(e.target.value)), setAvailable(null))}>
+                <select value={draft.presetId} onChange={(e) => (setDraft(fromPreset(e.target.value)), setAvailable(null), setStatus(null))}>
                   {PROVIDER_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -158,7 +176,21 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
               Name
               <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Groq" />
             </label>
-            {(draft.presetId === 'custom' || draft.id) && (
+            {draft.kind === 'codex' && (
+              <>
+                <label>
+                  Codex program (optional)
+                  <input value={draft.command} onChange={(e) => setDraft({ ...draft, command: e.target.value })} placeholder="Leave empty to find codex on PATH, or e.g. C:\Users\you\…\codex.exe" />
+                </label>
+                <div className="codex-check">
+                  <button type="button" onClick={checkCodex} disabled={busy}>
+                    Check Codex
+                  </button>
+                  {status && <span className={`small ${status.ok ? 'ok' : 'form-error'}`}>{status.text}</span>}
+                </div>
+              </>
+            )}
+            {draft.kind !== 'codex' && (draft.presetId === 'custom' || draft.id) && (
               <>
                 <label>
                   Address (base URL)
@@ -173,7 +205,7 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
                 </label>
               </>
             )}
-            {(preset?.needsKey ?? true) && (
+            {draft.kind !== 'codex' && (preset?.needsKey ?? true) && (
               <label>
                 API key
                 <input
@@ -254,7 +286,7 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
             Close
           </button>
           {draft && (
-            <button type="button" className="primary" onClick={save} disabled={busy || !draft.baseURL.trim()}>
+            <button type="button" className="primary" onClick={save} disabled={busy || (draft.kind !== 'codex' && !draft.baseURL.trim())}>
               {draft.id ? 'Save' : 'Add provider'}
             </button>
           )}

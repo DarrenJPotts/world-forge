@@ -15,7 +15,9 @@ const app = express();
 const LOCAL_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 app.use((req, res, next) => {
   if (!LOCAL_HOST_RE.test(req.headers.host ?? '')) return void res.status(403).send('Forbidden host');
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.get('X-Worldforge') !== '1') {
+  // The assistant's MCP address for Codex is protected by a secret per-message token instead.
+  const mcp = req.path.startsWith('/api/assistant/mcp/');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !mcp && req.get('X-Worldforge') !== '1') {
     return void res.status(403).send('Missing X-Worldforge header');
   }
   next();

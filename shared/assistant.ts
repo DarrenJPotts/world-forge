@@ -12,8 +12,11 @@ export const ASSISTANT_MODES: { id: AssistantMode; label: string; hint: string }
   { id: 'plan', label: 'Plan only', hint: 'The assistant looks around and proposes a plan, without changing anything.' },
 ];
 
-/** How Worldforge talks to a provider: the OpenAI Chat Completions protocol (most services) or Anthropic's API. */
-export type ProviderKind = 'openai' | 'anthropic';
+/**
+ * How Worldforge talks to a provider: the OpenAI Chat Completions protocol (most services),
+ * Anthropic's API, or the Codex CLI on this computer (signed in with ChatGPT).
+ */
+export type ProviderKind = 'openai' | 'anthropic' | 'codex';
 
 export interface ProviderPreset {
   id: string;
@@ -28,6 +31,7 @@ export interface ProviderPreset {
 }
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
+  { id: 'codex', name: 'Codex CLI (ChatGPT sign-in)', kind: 'codex', baseURL: '', needsKey: false, models: ['default'], note: 'Uses the Codex CLI on this computer and your ChatGPT plan, no API key. Install Codex and run “codex login” once. “default” uses Codex’s own choice of model.' },
   { id: 'openai', name: 'OpenAI (ChatGPT models)', kind: 'openai', baseURL: 'https://api.openai.com/v1', envKey: 'OPENAI_API_KEY', needsKey: true, models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1'], note: 'Needs an API key from platform.openai.com. A ChatGPT subscription is separate and does not include API use.' },
   { id: 'anthropic', name: 'Anthropic (Claude)', kind: 'anthropic', baseURL: 'https://api.anthropic.com', envKey: 'ANTHROPIC_API_KEY', needsKey: true, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], note: 'Needs an API key from console.anthropic.com.' },
   { id: 'gemini', name: 'Google Gemini', kind: 'openai', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', envKey: 'GEMINI_API_KEY', needsKey: true, models: ['gemini-2.5-pro', 'gemini-2.5-flash'], note: 'Needs an API key from aistudio.google.com.' },
@@ -47,6 +51,8 @@ export interface ProviderInfo {
   /** Where its key comes from. */
   key: 'saved' | 'env' | 'none';
   envKey?: string;
+  /** Codex CLI: path to the program (empty: find codex on PATH). */
+  command?: string;
 }
 
 /** What the editor sends to add or change a provider. apiKey: leave out to keep it, '' to remove it. */
@@ -58,6 +64,7 @@ export interface ProviderInput {
   models: string[];
   apiKey?: string;
   envKey?: string;
+  command?: string;
 }
 
 export interface AssistantRequest {
@@ -152,6 +159,10 @@ export function describeTool(name: string, input: Record<string, unknown>): stri
       return `Wrote ${s(input.path)}`;
     case 'rename_note':
       return `Moved ${s(input.from)} to ${s(input.to)}`;
+    case 'command':
+      return `Ran ${s(input.command)}`;
+    case 'web_search':
+      return `Searched the web for “${s(input.query)}”`;
     default:
       return name;
   }

@@ -1,10 +1,11 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { applyEvent, contextBlock, type AssistantEvent, type AssistantMode, type AssistantRequest, type ChatItem, type ProviderInput } from '../shared/assistant';
 import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, providerError, runTurn, saveProvider, type NeutralMessage } from './assistant-providers';
-import { TOOLS, ToolError, WRITE_TOOLS, prepareWrite, runReadTool, validateInput } from './assistant-tools';
+import { TOOLS, ToolError, WRITE_TOOLS, prepareWrite, runReadTool, validateInput, type ToolSpec } from './assistant-tools';
+import { codexStatus, handleMcpMessage, runCodex } from './assistant-codex';
 import { HttpError, type Vault } from './vault';
 
 /**
@@ -46,6 +47,12 @@ Plan-only mode: you can look at notes but not change them. Investigate, then ans
 a clear, numbered plan of the changes you would make (which notes, what to add or change).
 `.trim();
 
+const CODEX_INTRO = `
+You are running inside Worldforge as its notes assistant, not as a coding agent. The
+working folder is the user's vault. Use only the tools from the "worldforge" MCP server to
+look at and change notes: shell commands and direct file edits are blocked here.
+`.trim();
+
 const MAX_STEPS = 40;
 
 interface Decision {
@@ -67,9 +74,14 @@ interface Chat {
   model: string;
   messages: NeutralMessage[];
   items: ChatItem[];
+  /** Codex CLI keeps its own conversation; its thread id per provider. */
+  codexThreads?: Record<string, string>;
 }
 
 const runs = new Map<string, Run>();
+
+/** The MCP server Codex uses for one message, by its secret token. */
+const mcpRuns = new Map<string, { tools: ToolSpec[]; call: (name: string, args: unknown) => Promise<{ content: string; isError: boolean }> }>();
 
 export function mountAssistant(app: Express, vault: Vault) {
   const json = express.json({ limit: '1mb' });
@@ -118,6 +130,12 @@ export function mountAssistant(app: Express, vault: Vault) {
     } catch (e) {
       throw new HttpError(502, providerError(e, p));
     }
+  });
+
+  app.get('/api/assistant/providers/:id/status', async (req, res) => {
+    const p = await getProvider(req.params.id);
+    if (!p) throw new HttpError(404, 'No such provider');
+    res.json(p.kind === 'codex' ? await codexStatus(p) : { ok: true, text: '' });
   });
 
   app.get('/api/assistant/chats', async (_req, res) => {
@@ -210,7 +228,96 @@ export function mountAssistant(app: Express, vault: Vault) {
       });
     };
 
+    /** Runs one tool call (asking first if it changes a note) and reports it in the chat. */
+    const executeTool = async (id: string, name: string, raw: unknown, invalid?: string): Promise<{ content: string; isError: boolean }> => {
+      send({ type: 'tool', id, name, input: (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown> });
+      let content: string;
+      let isError = false;
+      try {
+        if (invalid !== undefined) throw new ToolError(`The tool input was not valid JSON: ${invalid.slice(0, 500)}`);
+        const input = validateInput(name, raw);
+        if (WRITE_TOOLS.has(name)) {
+          if (mode === 'plan') throw new ToolError('Plan-only mode: describe the change instead of making it.');
+          const prepared = await prepareWrite(vault, name, input);
+          if (mode !== 'acceptEdits') {
+            const d = await ask(name, input, prepared.before);
+            if (!d.allow) throw new ToolError(d.message ? `The user said no: ${d.message}` : 'The user said no to this change. Ask what they would like instead.');
+          }
+          const done = await prepared.run();
+          content = done.text;
+          for (const p of done.changed) send({ type: 'changed', path: p });
+        } else {
+          content = await runReadTool(vault, name, input);
+        }
+      } catch (e) {
+        if (run.abort.signal.aborted) throw e;
+        isError = true;
+        content = e instanceof Error ? e.message : String(e);
+      }
+      send({ type: 'tool_result', id, text: content.length > 4000 ? `${content.slice(0, 4000)}…` : content, isError });
+      return { content, isError };
+    };
+
+    /** One message through the Codex CLI, with the note tools served to it over MCP. */
+    const codexTurn = async () => {
+      const token = randomBytes(24).toString('hex');
+      mcpRuns.set(token, { tools, call: (name, args) => executeTool(randomUUID(), name, args) });
+      const threads = (chat.codexThreads ??= {});
+      const threadId = threads[provider.id];
+      const userText = (chat.messages[chat.messages.length - 1] as { text: string }).text;
+      let prompt = userText;
+      if (!threadId) {
+        // A new Codex thread: give it Worldforge's instructions, and any earlier part of
+        // this chat (from another provider) as plain text.
+        const earlier = chat.messages
+          .slice(0, -1)
+          .filter((m): m is Extract<NeutralMessage, { role: 'user' | 'assistant' }> => (m.role === 'user' || m.role === 'assistant') && !!m.text.trim())
+          .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
+          .join('\n\n');
+        prompt = [CODEX_INTRO, system, earlier && `<earlier-conversation>\n${earlier}\n</earlier-conversation>`, `The user's message:\n${userText}`].filter(Boolean).join('\n\n');
+      }
+      const texts: string[] = [];
+      const shownTools = new Set<string>();
+      let failure: string | null = null;
+      try {
+        const { ok } = await runCodex({
+          provider,
+          model,
+          cwd: vault.root,
+          prompt,
+          threadId,
+          mcpUrl: `http://127.0.0.1:${req.socket.localPort}/api/assistant/mcp/${token}`,
+          signal: run.abort.signal,
+          onEvent: (ev) => {
+            if (ev.type === 'thread') threads[provider.id] = ev.threadId;
+            else if (ev.type === 'text') {
+              texts.push(ev.text);
+              send({ type: 'text', text: ev.text });
+            } else if (ev.type === 'tool') {
+              if (!shownTools.has(ev.id)) send({ type: 'tool', id: ev.id, name: ev.name, input: ev.input });
+              shownTools.add(ev.id);
+            } else if (ev.type === 'tool_result') send({ type: 'tool_result', id: ev.id, text: ev.text, isError: ev.isError });
+            else if (ev.type === 'usage') tokens += ev.tokens;
+            else if (ev.type === 'error') failure = ev.message;
+          },
+        });
+        chat.messages.push({ role: 'assistant', text: texts.join('\n\n'), toolCalls: [] });
+        if (!ok && !run.abort.signal.aborted) {
+          // A thread Codex can no longer resume would fail every time; start afresh next time.
+          if (threadId && threads[provider.id] === threadId) delete threads[provider.id];
+          throw new Error(failure ?? 'Codex stopped before finishing.');
+        }
+      } finally {
+        mcpRuns.delete(token);
+      }
+    };
+
     try {
+      if (provider.kind === 'codex') {
+        await codexTurn();
+        send({ type: 'result', ok: true, durationMs: Date.now() - started, tokens: tokens || undefined });
+        return;
+      }
       let finished = false;
       for (let step = 0; step < MAX_STEPS && !finished; step++) {
         const turn = await runTurn(provider, model, system, chat.messages, tools, (d) => send({ type: 'text_delta', text: d }), run.abort.signal);
@@ -226,35 +333,7 @@ export function mountAssistant(app: Express, vault: Vault) {
         }
 
         const results: { id: string; content: string; isError: boolean }[] = [];
-        for (const call of turn.toolCalls) {
-          const shown = (call.input && typeof call.input === 'object' ? call.input : {}) as Record<string, unknown>;
-          send({ type: 'tool', id: call.id, name: call.name, input: shown });
-          let content: string;
-          let isError = false;
-          try {
-            if (call.invalid !== undefined) throw new ToolError(`The tool input was not valid JSON: ${call.invalid.slice(0, 500)}`);
-            const input = validateInput(call.name, call.input);
-            if (WRITE_TOOLS.has(call.name)) {
-              if (mode === 'plan') throw new ToolError('Plan-only mode: describe the change instead of making it.');
-              const prepared = await prepareWrite(vault, call.name, input);
-              if (mode !== 'acceptEdits') {
-                const d = await ask(call.name, input, prepared.before);
-                if (!d.allow) throw new ToolError(d.message ? `The user said no: ${d.message}` : 'The user said no to this change. Ask what they would like instead.');
-              }
-              const done = await prepared.run();
-              content = done.text;
-              for (const p of done.changed) send({ type: 'changed', path: p });
-            } else {
-              content = await runReadTool(vault, call.name, input);
-            }
-          } catch (e) {
-            if (run.abort.signal.aborted) throw e;
-            isError = true;
-            content = e instanceof Error ? e.message : String(e);
-          }
-          send({ type: 'tool_result', id: call.id, text: content.length > 4000 ? `${content.slice(0, 4000)}…` : content, isError });
-          results.push({ id: call.id, content, isError });
-        }
+        for (const call of turn.toolCalls) results.push({ id: call.id, ...(await executeTool(call.id, call.name, call.input, call.invalid)) });
         chat.messages.push({ role: 'tool', results });
       }
       if (!finished) throw new Error(`Stopped after ${MAX_STEPS} steps. Say “continue” to let it go on.`);
@@ -274,6 +353,19 @@ export function mountAssistant(app: Express, vault: Vault) {
       if (open) res.end();
     }
   });
+
+  // The MCP server Codex calls for Worldforge's note tools during one message. The secret
+  // token in the address (made per message) stands in for the X-Worldforge header.
+  app.post('/api/assistant/mcp/:token', json, async (req, res) => {
+    const ctx = mcpRuns.get(req.params.token);
+    if (!ctx) return void res.status(404).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'This Worldforge session has ended.' } });
+    const batch = Array.isArray(req.body) ? req.body : [req.body];
+    const answers = (await Promise.all(batch.map((m) => handleMcpMessage(m ?? {}, ctx.tools, ctx.call)))).filter(Boolean);
+    if (!answers.length) return void res.status(202).end();
+    res.json(Array.isArray(req.body) ? answers : answers[0]);
+  });
+  app.get('/api/assistant/mcp/:token', (_req, res) => void res.status(405).set('Allow', 'POST').end());
+  app.delete('/api/assistant/mcp/:token', (_req, res) => void res.status(204).end());
 
   // The user's answer to a permission card: { runId, id, allow, message? }.
   app.post('/api/assistant/permission', json, (req, res) => {

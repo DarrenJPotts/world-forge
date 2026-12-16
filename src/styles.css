@@ -382,3 +382,5 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .keys-popover dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: baseline; font-size: 13px; }
 .keys-popover dt { color: var(--muted); font-size: 12px; }
 .keys-popover dd { margin: 0; }
+.codex-check { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.codex-check .ok { color: #8fc78f; }
