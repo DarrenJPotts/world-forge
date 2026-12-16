@@ -34,6 +34,12 @@ export const api = {
       headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
       body: JSON.stringify({ slugPath, image }),
     }).then(() => undefined),
+  rename: (from: string, to: string): Promise<{ moved: number; updated: string[] }> =>
+    req('/api/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
+      body: JSON.stringify({ from, to }),
+    }).then((r) => r.json()),
   setVisibility: (path: string, state: 'hidden' | 'shown' | null) =>
     req('/api/visibility', {
       method: 'PUT',

@@ -110,6 +110,7 @@ function CategoryLink(props: { node: CategoryNode; currentHash: string | null; d
 interface VisibilityCtx {
   rules: VisibilityRules;
   set: (path: string, state: Override | null) => void;
+  rename: (path: string, isFolder: boolean) => void;
 }
 const Visibility = createContext<VisibilityCtx | null>(null);
 
@@ -199,6 +200,11 @@ function FolderView({ folder, currentPath, depth }: { folder: Folder; currentPat
         <details key={f.name} open={depth === 0 && !f.name.startsWith('_')} className={v && folderState(f.path, v.rules).state === 'hidden' ? 'vis-hidden' : undefined}>
           <summary>
             <span className="folder-name">{f.name}</span>
+            {v && (
+              <button type="button" className="folder-rename" title={`Rename or move “${f.name}” (links update automatically)`} aria-label={`Rename ${f.name}`} onClick={(e) => (stop(e), v.rename(f.path, true))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
+              </button>
+            )}
             <FolderEye path={f.path} />
           </summary>
           <div className="folder-children">
@@ -225,13 +231,14 @@ export function Sidebar(props: {
   currentPath: string | null;
   currentHash: string | null;
   onNew: () => void;
+  onRename: (path: string, isFolder: boolean) => void;
 }) {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'world' | 'files'>(() => (localStorage.getItem('wf.tab') as 'world' | 'files') || 'world');
   const tree = useMemo(() => buildTree(props.notes), [props.notes]);
   const visCtx = useMemo<VisibilityCtx | null>(
-    () => (props.visibility ? { rules: rulesFrom(props.visibility), set: props.onVisibility } : null),
-    [props.visibility, props.onVisibility],
+    () => (props.visibility ? { rules: rulesFrom(props.visibility), set: props.onVisibility, rename: props.onRename } : null),
+    [props.visibility, props.onVisibility, props.onRename],
   );
   const expanded = useExpanded(props.currentHash);
   const trees = useMemo(() => props.categories.map((c) => categoryTree(c, props.subfolders)), [props.categories, props.subfolders]);
