@@ -1,0 +1,339 @@
+import MarkdownIt from 'markdown-it';
+import container from 'markdown-it-container';
+import YAML from 'yaml';
+import { basename } from './resolver';
+
+export type Frontmatter = Record<string, unknown>;
+
+// ---------------------------------------------------------------------------
+// Frontmatter
+// ---------------------------------------------------------------------------
+
+const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
+export function splitFrontmatter(raw: string): { data: Frontmatter; body: string; error?: string } {
+  const m = FM_RE.exec(raw);
+  if (!m) return { data: {}, body: raw };
+  const body = raw.slice(m[0].length);
+  try {
+    const parsed = YAML.parse(m[1] ?? '');
+    const data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Frontmatter) : {};
+    return { data, body };
+  } catch (e) {
+    return { data: {}, body, error: (e as Error).message };
+  }
+}
+
+export function toStringList(value: unknown): string[] {
+  if (value == null) return [];
+  if (Array.isArray(value)) return value.filter((v) => v != null).map((v) => String(v).trim()).filter(Boolean);
+  return String(value).split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+// ---------------------------------------------------------------------------
+// Hidden content: %% comments %%, :::secret blocks, <!-- html comments -->
+// ---------------------------------------------------------------------------
+
+const FENCE_RE = /^\s*(```|~~~)/;
+const SECRET_OPEN_RE = /^\s*:::\s*secret\b/i;
+const CONTAINER_CLOSE_RE = /^\s*:::\s*$/;
+const HEADING_RE = /^(#{1,6})\s+(.*)$/;
+
+/** Headings like "GM Notes", "GM Guidance: …", "DM only" or "Secrets" start a GM-only section. */
+const SECRET_HEADING_RE = /^(gm|dm|game ?master)\b|^secrets?$|\b(gm|dm)[ -]only\b/i;
+
+export function isSecretHeading(text: string): boolean {
+  const clean = text.replace(/[*_`~]/g, '').replace(/[^\p{L}\p{N}\s:'-]/gu, '').trim();
+  return SECRET_HEADING_RE.test(clean);
+}
+
+/**
+ * Removes Obsidian `%% comments %%` (always) and, when `secrets` is true,
+ * `:::secret ... :::` blocks, GM-only heading sections (down to the next
+ * heading of the same or higher level) and HTML comments. An unterminated
+ * secret block hides everything after it: failing closed is safer than leaking.
+ */
+export function stripHidden(body: string, opts: { secrets: boolean }): string {
+  const lines = body.split(/\r?\n/);
+  const out: string[] = [];
+  let fence: string | null = null;
+  let inSecret = false;
+  let secretLevel = 0;
+  let inComment = false;
+  const hidden = () => inSecret || secretLevel > 0;
+
+  for (const line of lines) {
+    if (!inComment) {
+      const f = FENCE_RE.exec(line);
+      if (fence) {
+        if (f && f[1] === fence) fence = null;
+        if (!hidden()) out.push(line);
+        continue;
+      }
+      if (f) {
+        fence = f[1];
+        if (!hidden()) out.push(line);
+        continue;
+      }
+    }
+
+    if (opts.secrets && !inComment) {
+      if (inSecret) {
+        if (CONTAINER_CLOSE_RE.test(line)) inSecret = false;
+        continue;
+      }
+      const h = HEADING_RE.exec(line);
+      if (secretLevel) {
+        if (h && h[1].length <= secretLevel) secretLevel = 0;
+        else continue;
+      }
+      if (h && isSecretHeading(h[2])) {
+        secretLevel = h[1].length;
+        continue;
+      }
+      if (SECRET_OPEN_RE.test(line)) {
+        inSecret = true;
+        continue;
+      }
+    }
+
+    let rest = line;
+    let kept = '';
+    for (;;) {
+      const idx = rest.indexOf('%%');
+      if (inComment) {
+        if (idx < 0) break;
+        inComment = false;
+        rest = rest.slice(idx + 2);
+      } else {
+        if (idx < 0) {
+          kept += rest;
+          break;
+        }
+        kept += rest.slice(0, idx);
+        inComment = true;
+        rest = rest.slice(idx + 2);
+      }
+    }
+    if (kept.length || !inComment) out.push(kept);
+  }
+
+  let result = out.join('\n');
+  if (opts.secrets) result = result.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Wikilinks
+// ---------------------------------------------------------------------------
+
+export interface ParsedLink {
+  target: string;
+  heading?: string;
+  label?: string;
+}
+
+export function parseLinkInner(inner: string): ParsedLink {
+  const clean = inner.replace(/\\\|/g, '|');
+  const pipe = clean.indexOf('|');
+  const targetPart = pipe >= 0 ? clean.slice(0, pipe) : clean;
+  const label = pipe >= 0 ? clean.slice(pipe + 1).trim() : undefined;
+  const hash = targetPart.indexOf('#');
+  const target = (hash >= 0 ? targetPart.slice(0, hash) : targetPart).trim();
+  const heading = hash >= 0 ? targetPart.slice(hash + 1).trim() : undefined;
+  return { target, heading: heading || undefined, label: label || undefined };
+}
+
+function removeCode(body: string): string {
+  const out: string[] = [];
+  let fence: string | null = null;
+  for (const line of body.split(/\r?\n/)) {
+    const f = FENCE_RE.exec(line);
+    if (fence) {
+      if (f && f[1] === fence) fence = null;
+      continue;
+    }
+    if (f) {
+      fence = f[1];
+      continue;
+    }
+    out.push(line.replace(/`[^`\n]*`/g, ''));
+  }
+  return out.join('\n');
+}
+
+const WIKILINK_RE = /(!?)\[\[([^[\]\n]+?)\]\]/g;
+
+export function extractWikilinks(body: string): (ParsedLink & { embed: boolean })[] {
+  const cleaned = removeCode(body);
+  return [...cleaned.matchAll(WIKILINK_RE)].map((m) => ({ embed: m[1] === '!', ...parseLinkInner(m[2]) }));
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+export interface RenderEnv {
+  /** Returns the link for a note target, or null if it doesn't exist (or isn't visible). */
+  resolveNote(target: string): { href: string; title: string } | null;
+  /** Returns a URL for an attachment target (image etc.), or null. */
+  resolveFile(target: string): string | null;
+  /** Href for a missing note (editor: "create it"). Omit to render missing links as plain text. */
+  missingHref?(target: string): string;
+  /** Draws a plugin code block (e.g. `leaflet`) natively; null falls back to the notice. */
+  renderBlock?(lang: string, source: string): string | null;
+}
+
+export const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+
+export function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const md = new MarkdownIt({ html: true, linkify: true, breaks: true });
+
+// [[Target#Heading|Label]] and ![[embed.png]]
+md.inline.ruler.before('link', 'wikilink', (state, silent) => {
+  const src = state.src;
+  let p = state.pos;
+  const embed = src.charCodeAt(p) === 0x21; /* ! */
+  if (embed) p++;
+  if (src.charCodeAt(p) !== 0x5b || src.charCodeAt(p + 1) !== 0x5b) return false;
+  const end = src.indexOf(']]', p + 2);
+  if (end < 0) return false;
+  const inner = src.slice(p + 2, end);
+  if (!inner.trim() || /[\n[\]]/.test(inner)) return false;
+  if (!silent) {
+    const token = state.push('wikilink', '', 0);
+    token.meta = { inner, embed };
+  }
+  state.pos = end + 2;
+  return true;
+});
+
+md.renderer.rules.wikilink = (tokens, idx, _options, rawEnv) => {
+  const env = rawEnv as unknown as RenderEnv;
+  const { inner, embed } = tokens[idx].meta as { inner: string; embed: boolean };
+  const link = parseLinkInner(inner);
+
+  if (embed && IMAGE_EXT_RE.test(link.target)) {
+    const url = env.resolveFile(link.target);
+    if (!url) return `<span class="wikilink missing">${escapeHtml(link.target)}</span>`;
+    const size = link.label && /^\d+(x\d+)?$/.test(link.label) ? link.label.split('x') : null;
+    const dims = size ? ` width="${size[0]}"${size[1] ? ` height="${size[1]}"` : ''}` : '';
+    return `<img class="embed" src="${escapeHtml(url)}" alt="${escapeHtml(link.target)}"${dims}>`;
+  }
+
+  // Show "Valehall" for [[05 - Locations/Valehall]], like a wiki would.
+  const name = link.target ? basename(link.target).replace(/\.md$/i, '') : '';
+  const text = link.label ?? (name ? (link.heading ? `${name} › ${link.heading}` : name) : link.heading ?? '');
+  if (!link.target) return `<span class="wikilink">${escapeHtml(text)}</span>`;
+
+  const note = env.resolveNote(link.target);
+  if (note) {
+    const cls = embed ? 'wikilink embed-note' : 'wikilink';
+    return `<a class="${cls}" href="${escapeHtml(note.href)}" title="${escapeHtml(note.title)}">${escapeHtml(text)}</a>`;
+  }
+  // Links to attachments: PDFs, HTML handouts, canvases…
+  if (/\.[a-z0-9]{2,8}$/i.test(link.target) && !/\.md$/i.test(link.target)) {
+    const url = env.resolveFile(link.target);
+    if (url) return `<a class="wikilink file" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`;
+  }
+  if (env.missingHref) {
+    return `<a class="wikilink missing" href="${escapeHtml(env.missingHref(link.target))}" title="Create “${escapeHtml(link.target)}”">${escapeHtml(text)}</a>`;
+  }
+  return `<span class="wikilink-text">${escapeHtml(text)}</span>`;
+};
+
+// :::secret [optional title] ... ::: (only reaches the renderer in GM view; player view strips it first)
+md.use(container, 'secret', {
+  render(tokens: { nesting: number; info: string }[], idx: number) {
+    if (tokens[idx].nesting !== 1) return '</aside>\n';
+    const title = tokens[idx].info.trim().replace(/^secret\b\s*/i, '');
+    return `<aside class="secret"><div class="secret-label">GM only${title ? ` · <span class="secret-title">${escapeHtml(title)}</span>` : ''}</div>\n`;
+  },
+});
+
+// Code blocks that only an Obsidian plugin can draw (maps, queries, drawings).
+// Their contents are never output, so plugin config can't leak onto the player site.
+const PLUGIN_BLOCKS = new Set([
+  'leaflet', 'dataview', 'dataviewjs', 'tasks', 'compressed-json', 'json-excalidraw', 'excalidraw',
+  'chart', 'meta-bind', 'statblock', 'encounter', 'dice', 'timeline', 'calendarium',
+]);
+const defaultFence = md.renderer.rules.fence!;
+md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+  const lang = tokens[idx].info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (PLUGIN_BLOCKS.has(lang)) {
+    const custom = (env as unknown as RenderEnv | undefined)?.renderBlock?.(lang, tokens[idx].content);
+    if (custom != null) return custom + '\n';
+    return `<div class="plugin-block">This <code>${escapeHtml(lang)}</code> block needs an Obsidian plugin, so it isn’t shown here.</div>\n`;
+  }
+  return defaultFence(tokens, idx, options, env, self);
+};
+
+// Mark GM-only headings so the GM can see which sections players won't get.
+md.core.ruler.push('gm_heading', (state) => {
+  const t = state.tokens;
+  for (let i = 0; i < t.length - 1; i++) {
+    if (t[i].type === 'heading_open' && t[i + 1].type === 'inline' && isSecretHeading(t[i + 1].content)) {
+      t[i].attrJoin('class', 'gm-heading');
+    }
+  }
+});
+
+// Heading anchors, for the table of contents.
+md.core.ruler.push('heading_ids', (state) => {
+  const used = new Map<string, number>();
+  const t = state.tokens;
+  for (let i = 0; i < t.length - 1; i++) {
+    if (t[i].type !== 'heading_open') continue;
+    const text = t[i + 1].content
+      .replace(/\[\[([^\]|]+)\|?([^\]]*)\]\]/g, (_m, a: string, b: string) => b || basename(a))
+      .replace(/[*_`~]/g, '');
+    let slug = slugify(text) || 'section';
+    const n = used.get(slug) ?? 0;
+    used.set(slug, n + 1);
+    if (n) slug += `-${n}`;
+    t[i].attrSet('id', slug);
+  }
+});
+
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Obsidian callouts: > [!note] Title
+md.core.ruler.before('inline', 'callout', (state) => {
+  const t = state.tokens;
+  for (let i = 0; i < t.length - 2; i++) {
+    if (t[i].type !== 'blockquote_open' || t[i + 1].type !== 'paragraph_open' || t[i + 2].type !== 'inline') continue;
+    const inline = t[i + 2];
+    const nl = inline.content.indexOf('\n');
+    const first = nl >= 0 ? inline.content.slice(0, nl) : inline.content;
+    const m = /^\[!([\w-]+)\][+-]?\s*(.*)$/.exec(first);
+    if (!m) continue;
+    const kind = m[1].toLowerCase();
+    const title = m[2] || kind.charAt(0).toUpperCase() + kind.slice(1);
+    t[i].attrSet('class', `callout callout-${kind}`);
+    inline.content = nl >= 0 ? inline.content.slice(nl + 1) : '';
+    const titleToken = new state.Token('html_block', '', 0);
+    titleToken.content = `<div class="callout-title">${escapeHtml(title)}</div>\n`;
+    t.splice(i + 1, 0, titleToken);
+  }
+});
+
+// markdown-it threads `env` through to our wikilink renderer untouched.
+type MdEnv = Parameters<typeof md.render>[1];
+
+export function renderMarkdown(body: string, env: RenderEnv): string {
+  return md.render(body, env as unknown as MdEnv);
+}
+
+export function renderInline(text: string, env: RenderEnv): string {
+  return md.renderInline(text, env as unknown as MdEnv);
+}

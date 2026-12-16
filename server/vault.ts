@@ -1,0 +1,392 @@
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { extractWikilinks, splitFrontmatter, stripHidden, toStringList } from '../shared/markdown';
+import { basename, createResolver } from '../shared/resolver';
+import type { NoteMeta, VaultIndex } from '../shared/types';
+import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
+import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
+
+const IGNORED_DIRS = new Set(['node_modules', '.git', '.obsidian', '.trash']);
+
+const isTrue = (v: unknown) => v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+const isFalse = (v: unknown) => v === false || (typeof v === 'string' && v.trim().toLowerCase() === 'false');
+
+export interface PublishRules {
+  /** Notes in these folders count as published unless they say `publish: false`. */
+  publishFolders?: string[];
+  /** Notes in these folders are never published. */
+  excludeFolders?: string[];
+  /** This note is the site's front page, and so always published. */
+  home?: string;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null);
+
+/** A sortable year: `year:` if given, else the first number in `date:` (negative for "BC"-style eras). */
+function yearOf(data: Record<string, unknown>): number | null {
+  const y = data.year;
+  if (typeof y === 'number' && Number.isFinite(y)) return y;
+  const src = str(y) ?? str(data.date);
+  if (!src) return null;
+  const m = /-?\d+/.exec(src.replace(/,/g, ''));
+  if (!m) return null;
+  const n = Number(m[0]);
+  return /\b(BC|BCE|B\.C\.|BE|before)\b/i.test(src) && n > 0 ? -n : n;
+}
+
+/** Plain-text opening of the player-visible body, for article cards. */
+function excerptOf(body: string): string | null {
+  const lines: string[] = [];
+  let fence = false;
+  for (const line of stripHidden(body, { secrets: true }).split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    const t = line.trim();
+    if (fence || !t) {
+      if (lines.length) break;
+      continue;
+    }
+    if (/^(#|\||:::|---|!\[|<)/.test(t) || /^>\s*\[!/.test(t)) continue;
+    // Navigation lines made only of links ("[[Home]] · [[Map]]") say nothing about the note.
+    if (!lines.length && !t.replace(/!?\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|[·•|,\-–—>\s]/g, '')) continue;
+    lines.push(t);
+  }
+  const text = lines
+    .join(' ')
+    .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+    .replace(/!?\[\[([^\]]+)\]\]/g, (_m, t: string) => basename(t.split('#')[0]))
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^[>\-*+\d.\s]+/, '')
+    .replace(/[*_`~]/g, '')
+    .trim();
+  if (!text) return null;
+  return text.length > 180 ? text.slice(0, 177).replace(/\s+\S*$/, '') + '…' : text;
+}
+
+const imageTarget = (v: unknown): string | null => {
+  const s = str(v);
+  if (!s) return null;
+  const m = /^!?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(s);
+  return (m ? m[1] : s).trim();
+};
+
+export class Vault {
+  readonly root: string;
+  private cache: Promise<VaultIndex> | null = null;
+  private publishFolders: string[];
+  private excludeFolders: string[];
+  private home: string | null;
+
+  constructor(root: string, opts: { watch?: boolean; publish?: PublishRules } = {}) {
+    this.root = path.resolve(root);
+    this.publishFolders = opts.publish?.publishFolders ?? [];
+    this.excludeFolders = opts.publish?.excludeFolders ?? [];
+    this.home = opts.publish?.home ? opts.publish.home.replace(/\\/g, '/').toLowerCase() : null;
+    if (!fs.existsSync(this.root) || !fs.statSync(this.root).isDirectory()) {
+      throw new Error(`Vault folder not found: ${this.root}`);
+    }
+    if (opts.watch !== false) {
+      try {
+        fs.watch(this.root, { recursive: true }, () => {
+          this.cache = null;
+        });
+      } catch {
+        // Watching is a nice-to-have; writes through the API still invalidate the cache.
+      }
+    }
+  }
+
+  get name(): string {
+    return path.basename(this.root);
+  }
+
+  /** Resolves a vault-relative path, refusing anything that escapes the vault. */
+  resolve(rel: string): string {
+    if (typeof rel !== 'string' || !rel || rel.includes('\0')) throw new HttpError(400, 'Missing path');
+    const abs = path.resolve(this.root, rel);
+    if (!abs.startsWith(this.root + path.sep)) throw new HttpError(400, 'Path is outside the vault');
+    const parts = path.relative(this.root, abs).split(path.sep);
+    if (parts.some((p) => IGNORED_DIRS.has(p))) throw new HttpError(400, 'Path is in an ignored folder');
+    return abs;
+  }
+
+  /** Uses Obsidian's own template folder setting when the vault has one. */
+  async templatesFolder(): Promise<string> {
+    try {
+      const raw = await fsp.readFile(path.join(this.root, '.obsidian', 'templates.json'), 'utf8');
+      const folder = (JSON.parse(raw) as { folder?: string }).folder;
+      if (folder) return folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    } catch {
+      // fall through
+    }
+    return '_templates';
+  }
+
+  private async walk(dir = this.root, out: string[] = []): Promise<string[]> {
+    const entries = await fsp.readdir(dir, { withFileTypes: true });
+    for (const e of entries) {
+      if (e.name.startsWith('.') || IGNORED_DIRS.has(e.name)) continue;
+      const abs = path.join(dir, e.name);
+      if (e.isDirectory()) await this.walk(abs, out);
+      else if (e.isFile()) out.push(path.relative(this.root, abs).split(path.sep).join('/'));
+    }
+    return out;
+  }
+
+  index(): Promise<VaultIndex> {
+    if (!this.cache) {
+      this.cache = this.build().catch((e) => {
+        this.cache = null;
+        throw e;
+      });
+    }
+    return this.cache;
+  }
+
+  private get visibilityPath() {
+    return path.join(this.root, '.worldforge', 'visibility.json');
+  }
+
+  /** The eye-toggle overrides stored in the vault (see shared/visibility.ts). */
+  async readVisibility(): Promise<VisibilityFile> {
+    try {
+      const raw = JSON.parse(await fsp.readFile(this.visibilityPath, 'utf8')) as Partial<VisibilityFile>;
+      const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : []);
+      return { hidden: list(raw.hidden), shown: list(raw.shown) };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { hidden: [], shown: [] };
+      throw new HttpError(500, `Could not read .worldforge/visibility.json: ${(e as Error).message}`);
+    }
+  }
+
+  private visibilityInfo(file: VisibilityFile): VisibilityInfo {
+    return { ...file, publishFolders: this.publishFolders, excludeFolders: this.excludeFolders };
+  }
+
+  /** Hides or shows a folder or note for players; `null` goes back to the inherited setting. */
+  async setVisibility(rel: string, state: Override | null): Promise<void> {
+    const abs = this.resolve(rel);
+    let stat: fs.Stats;
+    try {
+      stat = await fsp.stat(abs);
+    } catch {
+      throw new HttpError(404, `Not found: ${rel}`);
+    }
+    const clean = path.relative(this.root, abs).split(path.sep).join('/');
+    const file = await this.readVisibility();
+    const rules = rulesFrom(this.visibilityInfo(file));
+    let inheritedState;
+    if (stat.isDirectory()) inheritedState = folderState(clean, rules, true).state;
+    else if (clean.toLowerCase().endsWith('.md')) {
+      const { data } = splitFrontmatter(await fsp.readFile(abs, 'utf8'));
+      inheritedState = noteVisible(clean, this.flags(clean, data), rules, true) ? ('shown' as const) : ('hidden' as const);
+    } else throw new HttpError(400, 'Only folders and notes can be hidden');
+    const next = setOverride(file, clean, state, inheritedState);
+    await this.writeJson(this.visibilityPath, next);
+  }
+
+  // ---- Images -------------------------------------------------------------
+
+  private get imagesPath() {
+    return path.join(this.root, '.worldforge', 'images.json');
+  }
+
+  /** Cover images chosen in the editor, by category slug path ('npcs', 'npcs/ashveil'). */
+  async readCategoryImages(): Promise<Record<string, string>> {
+    try {
+      const raw = JSON.parse(await fsp.readFile(this.imagesPath, 'utf8')) as { categories?: Record<string, unknown> };
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(raw.categories ?? {})) if (typeof v === 'string' && v) out[k] = v;
+      return out;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+      throw new HttpError(500, `Could not read .worldforge/images.json: ${(e as Error).message}`);
+    }
+  }
+
+  async setCategoryImage(slugPath: string, image: string | null): Promise<void> {
+    if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(slugPath)) throw new HttpError(400, 'Bad category');
+    if (image !== null) {
+      if (!IMAGE_FILE_RE.test(image)) throw new HttpError(400, 'Not an image file');
+      if (!fs.existsSync(this.resolve(image))) throw new HttpError(404, `Image not found: ${image}`);
+    }
+    const categories = await this.readCategoryImages();
+    if (image) categories[slugPath] = image;
+    else delete categories[slugPath];
+    await this.writeJson(this.imagesPath, { categories });
+  }
+
+  private async writeJson(file: string, value: unknown) {
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp';
+    await fsp.writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+    await fsp.rename(tmp, file);
+    this.cache = null;
+  }
+
+  /** Where new attachments go, following Obsidian's "Default location for new attachments". */
+  private async attachmentFolder(notePath: string | null): Promise<string> {
+    let setting = '/';
+    try {
+      const app = JSON.parse(await fsp.readFile(path.join(this.root, '.obsidian', 'app.json'), 'utf8')) as { attachmentFolderPath?: string };
+      if (typeof app.attachmentFolderPath === 'string') setting = app.attachmentFolderPath;
+    } catch {
+      // no setting: vault root, like Obsidian
+    }
+    const noteDir = notePath && notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
+    if (setting === '/' || setting === '') return '';
+    if (setting === './') return noteDir;
+    if (setting.startsWith('./')) return [noteDir, setting.slice(2)].filter(Boolean).join('/');
+    return setting.replace(/^\/+|\/+$/g, '');
+  }
+
+  /** Saves an uploaded image into the attachment folder; never overwrites. Returns its vault path. */
+  async upload(fileName: string, data: Buffer, notePath: string | null): Promise<string> {
+    const ext = (/\.[a-z0-9]+$/i.exec(fileName)?.[0] ?? '').toLowerCase();
+    if (!IMAGE_FILE_RE.test(ext)) throw new HttpError(400, 'Only images can be uploaded (png, jpg, webp, gif, svg, avif)');
+    if (!data.length) throw new HttpError(400, 'Empty file');
+    const stem =
+      fileName
+        .slice(0, -ext.length)
+        .replace(/[\\/:*?"<>|#^[\]]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80) || 'image';
+    const folder = await this.attachmentFolder(notePath);
+    for (let i = 0; i < 1000; i++) {
+      const rel = [folder, `${stem}${i ? ` ${i}` : ''}${ext}`].filter(Boolean).join('/');
+      const abs = this.resolve(rel);
+      await fsp.mkdir(path.dirname(abs), { recursive: true });
+      try {
+        await fsp.writeFile(abs, data, { flag: 'wx' });
+        this.cache = null;
+        return rel;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+    }
+    throw new HttpError(409, 'Too many files with that name');
+  }
+
+  private flags(rel: string, data: Record<string, unknown>) {
+    return {
+      publish: isTrue(data.publish) ? true : isFalse(data.publish) ? false : null,
+      home: isTrue(data.home) || rel.toLowerCase() === this.home,
+    };
+  }
+
+  private async build(): Promise<VaultIndex> {
+    const visibility = this.visibilityInfo(await this.readVisibility());
+    const rules = rulesFrom(visibility);
+    const files = await this.walk();
+    const mdFiles = files.filter((f) => f.toLowerCase().endsWith('.md'));
+
+    const loaded: { meta: NoteMeta; body: string }[] = [];
+    for (let i = 0; i < mdFiles.length; i += 64) {
+      const batch = await Promise.all(
+        mdFiles.slice(i, i + 64).map(async (rel) => {
+          const abs = path.join(this.root, rel);
+          const [raw, stat] = await Promise.all([fsp.readFile(abs, 'utf8'), fsp.stat(abs)]);
+          const { data, body } = splitFrontmatter(raw);
+          const lower = rel.toLowerCase();
+          const flags = this.flags(rel, data);
+          const isHome = flags.home;
+          const publish = noteVisible(rel, flags, rules);
+          const meta: NoteMeta = {
+            path: rel,
+            title: typeof data.title === 'string' && data.title.trim() ? data.title.trim() : basename(rel).replace(/\.md$/i, ''),
+            type: typeof data.type === 'string' && data.type.trim() ? data.type.trim().toLowerCase() : null,
+            aliases: toStringList(data.aliases),
+            tags: toStringList(data.tags).map((t) => t.replace(/^#/, '')),
+            summary: typeof data.summary === 'string' && data.summary.trim() ? data.summary.trim() : null,
+            excerpt: excerptOf(body),
+            // Cards fall back to the first image players can see in the article.
+            image: imageTarget(data.image) ?? firstEmbeddedImage(stripHidden(body, { secrets: true })),
+            banner: imageTarget(data.banner ?? data.cover),
+            date: str(data.date),
+            year: yearOf(data),
+            endYear: data.end != null || data.end_year != null ? yearOf({ year: data.end ?? data.end_year }) : null,
+            publish,
+            gm: isTrue(data.gm),
+            home: isHome,
+            drawing: data['excalidraw-plugin'] != null || lower.endsWith('.excalidraw.md'),
+            links: [],
+            publicLinks: [],
+            unresolved: [],
+            mtime: stat.mtimeMs,
+          };
+          return { meta, body };
+        }),
+      );
+      loaded.push(...batch);
+    }
+
+    const resolver = createResolver(loaded.map((l) => l.meta), files);
+    for (const { meta, body } of loaded) {
+      const links = new Set<string>();
+      const unresolved = new Set<string>();
+      for (const l of extractWikilinks(stripHidden(body, { secrets: false }))) {
+        if (!l.target) continue;
+        const hit = resolver.note(l.target) ?? resolver.file(l.target);
+        if (hit) {
+          if (hit.toLowerCase().endsWith('.md') && hit !== meta.path) links.add(hit);
+        } else unresolved.add(l.target);
+      }
+      const publicLinks = new Set<string>();
+      for (const l of extractWikilinks(stripHidden(body, { secrets: true }))) {
+        const hit = l.target ? resolver.note(l.target) : null;
+        if (hit && hit !== meta.path) publicLinks.add(hit);
+      }
+      meta.links = [...links];
+      meta.publicLinks = [...publicLinks];
+      meta.unresolved = [...unresolved];
+    }
+
+    return { notes: loaded.map((l) => l.meta), files, visibility, categoryImages: await this.readCategoryImages() };
+  }
+
+  async read(rel: string): Promise<string> {
+    const abs = this.resolveNote(rel);
+    try {
+      return await fsp.readFile(abs, 'utf8');
+    } catch {
+      throw new HttpError(404, `Note not found: ${rel}`);
+    }
+  }
+
+  async write(rel: string, content: string): Promise<void> {
+    const abs = this.resolveNote(rel);
+    await fsp.mkdir(path.dirname(abs), { recursive: true });
+    await fsp.writeFile(abs, content, 'utf8');
+    this.cache = null;
+  }
+
+  async create(rel: string, content: string): Promise<void> {
+    const abs = this.resolveNote(rel);
+    await fsp.mkdir(path.dirname(abs), { recursive: true });
+    try {
+      await fsp.writeFile(abs, content, { encoding: 'utf8', flag: 'wx' });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new HttpError(409, `A note already exists at ${rel}`);
+      throw e;
+    }
+    this.cache = null;
+  }
+
+  private resolveNote(rel: string): string {
+    if (!rel?.toLowerCase().endsWith('.md')) throw new HttpError(400, 'Notes must be .md files');
+    return this.resolve(rel);
+  }
+}
+
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}

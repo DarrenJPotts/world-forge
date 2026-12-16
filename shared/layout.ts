@@ -1,0 +1,428 @@
+/**
+ * Page layouts shared by the editor's Read view and the published player site,
+ * so what the GM previews is exactly what players get.
+ */
+import { escapeHtml, parseLinkInner, slugify, type RenderEnv } from './markdown';
+import { renderArticle, type RenderedArticle } from './render';
+import { renderLeaflet, renderMap } from './maps';
+import { basename } from './resolver';
+import { EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
+import { categoryOf, type NoteMeta } from './types';
+
+export interface PageContext {
+  env: RenderEnv;
+  worldTitle: string;
+  homeHref: string;
+  timelineHref: string | null;
+  /** Href for a category or subcategory page, by slug path ("sessions/session-6"). */
+  categoryHref(slugPath: string): string;
+  /** Href for a note, or null if it isn't visible in this context. */
+  noteHref(path: string): string | null;
+  /** URL for an attachment target, or null. */
+  fileUrl(target: string | null): string | null;
+  /** Resolves a link target to a note visible in this context. */
+  lookup(target: string): NoteMeta | null;
+  /**
+   * Show vault subfolders as subcategories and in breadcrumbs. Off for players:
+   * folder names ("BBEG", "Spoilers") can give away what the articles don't.
+   */
+  subfolders: boolean;
+  /** URL of a category's or subfolder's cover image, if it has one. */
+  categoryImage?(slugPath: string, folder: string | null): string | null;
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const cssUrl = (u: string) => `url("${u.replace(/["\\\n]/g, encodeURIComponent)}")`;
+const plain = (s: string) =>
+  s
+    .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+    .replace(/!?\[\[([^\]]+)\]\]/g, (_m, t: string) => basename(t.split('#')[0]))
+    .replace(/[*_`~]/g, '');
+const blurb = (n: NoteMeta) => (n.summary ? plain(n.summary) : n.excerpt);
+const linkTarget = (v: unknown) => {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  const m = /^!?\[\[([^\]]+)\]\]$/.exec(v.trim());
+  return parseLinkInner(m ? m[1] : v).target || null;
+};
+
+/** Subfolders below the category's top folder, each with its slug path. */
+function folderTrail(n: NoteMeta): { label: string; slugPath: string; folder: string }[] {
+  let slugPath = categoryOf(n).slug;
+  const parts = n.path.split('/');
+  return parts.slice(1, -1).map((seg, i) => {
+    slugPath += '/' + (slugify(seg) || 'folder');
+    return { label: seg, slugPath, folder: parts.slice(0, i + 2).join('/') };
+  });
+}
+
+/**
+ * A category's or folder's cover image (a vault path): one chosen in the editor,
+ * else a cover.* / folder.* image in the folder, else the image of the folder's
+ * own note ("Valehall/Valehall.md"), if that note is visible.
+ */
+export function findCategoryCover(
+  slugPath: string,
+  folder: string | null,
+  opts: { chosen: Record<string, string>; files: string[]; notes: NoteMeta[]; visible: (n: NoteMeta) => boolean },
+): string | null {
+  if (opts.chosen[slugPath]) return opts.chosen[slugPath];
+  if (!folder) return null;
+  const prefix = folder.toLowerCase() + '/';
+  const name = folder.slice(folder.lastIndexOf('/') + 1).toLowerCase();
+  const direct = opts.files.filter((f) => f.toLowerCase().startsWith(prefix) && !f.slice(prefix.length).includes('/'));
+  const cover = direct.find((f) => /^(_?cover|folder)\.(png|jpe?g|webp|gif|svg|avif)$/i.test(f.slice(prefix.length)));
+  if (cover) return cover;
+  const folderNote = opts.notes.find((n) => n.path.toLowerCase() === `${prefix}${name}.md`);
+  return folderNote && opts.visible(folderNote) ? folderNote.image ?? folderNote.banner : null;
+}
+
+type Crumb = { label: string; href: string };
+
+/** The page's render env, plus native drawing of Obsidian Leaflet maps. */
+function articleEnv(ctx: PageContext, player: boolean): RenderEnv {
+  return { ...ctx.env, renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player }) : null) };
+}
+
+function crumbsHtml(crumbs: Crumb[]): string {
+  return crumbs.length
+    ? `<nav class="wa-crumbs" aria-label="Breadcrumb">${crumbs.map((c) => `<a href="${escapeHtml(c.href)}">${escapeHtml(c.label)}</a>`).join('<span aria-hidden="true">✦</span>')}</nav>`
+    : '';
+}
+
+function hero(opts: { title: string; subtitle?: string | null; bannerUrl?: string | null; crumbs?: Crumb[]; icon?: string }): string {
+  const style = opts.bannerUrl ? ` style="${escapeHtml(`--wa-banner:${cssUrl(opts.bannerUrl)}`)}"` : '';
+  return `<header class="wa-hero${opts.bannerUrl ? ' has-banner' : ''}"${style}><div class="wa-hero-inner">${crumbsHtml(opts.crumbs ?? [])}${
+    opts.icon ? `<div class="wa-hero-icon">${opts.icon}</div>` : ''
+  }<h1 class="wa-title">${escapeHtml(opts.title)}</h1><div class="wa-rule" aria-hidden="true"><span></span></div>${
+    opts.subtitle ? `<div class="wa-subtitle">${escapeHtml(opts.subtitle)}</div>` : ''
+  }</div></header>`;
+}
+
+export function renderCard(n: NoteMeta, ctx: PageContext): string {
+  const href = ctx.noteHref(n.path);
+  if (!href) return '';
+  const img = ctx.fileUrl(n.image ?? n.banner);
+  const text = blurb(n);
+  const cat = categoryOf(n);
+  const media = img
+    ? `<div class="wa-card-img" style="${escapeHtml(`background-image:${cssUrl(img)}`)}"></div>`
+    : `<div class="wa-card-img wa-card-img-empty" aria-hidden="true">${iconFor(n.type ?? cat.label)}</div>`;
+  return `<a class="wa-card" href="${escapeHtml(href)}">${media}<div class="wa-card-body"><div class="wa-kicker">${escapeHtml(cat.kind)}</div><h3>${escapeHtml(n.title)}</h3>${
+    text ? `<p>${escapeHtml(text)}</p>` : ''
+  }</div></a>`;
+}
+
+const cards = (notes: NoteMeta[], ctx: PageContext) => {
+  const html = notes.map((n) => renderCard(n, ctx)).join('');
+  return html ? `<div class="wa-cards">${html}</div>` : '';
+};
+
+function tile(href: string, label: string, count: number | string, icon: string, extra = '', image: string | null = null): string {
+  const style = image ? ` style="${escapeHtml(`--tile-img:${cssUrl(image)}`)}"` : '';
+  return `<a class="wa-tile${extra}${image ? ' has-img' : ''}" href="${escapeHtml(href)}"${style}><span class="wa-tile-icon">${icon}</span><span class="wa-tile-name">${escapeHtml(label)}</span><span class="wa-tile-count">${escapeHtml(String(count))}</span></a>`;
+}
+
+// ---------------------------------------------------------------------------
+// Articles
+// ---------------------------------------------------------------------------
+
+export interface ArticlePageOptions {
+  player: boolean;
+  /** Visible notes that link to this one. */
+  mentions: NoteMeta[];
+}
+
+export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
+  const a = renderArticle(raw, articleEnv(ctx, opts.player), { player: opts.player });
+  const isMap = meta.type === 'map';
+  const fmTitle = typeof a.data.title === 'string' && a.data.title.trim() ? a.data.title.trim() : null;
+  const title = fmTitle ?? a.ownTitle ?? meta.title;
+  const cat = categoryOf(meta);
+
+  const crumbs: Crumb[] = [
+    { label: ctx.worldTitle, href: ctx.homeHref },
+    { label: cat.label, href: ctx.categoryHref(cat.slug) },
+    ...(ctx.subfolders ? folderTrail(meta) : []).map((f) => ({ label: f.label, href: ctx.categoryHref(f.slugPath) })),
+  ];
+
+  const quote = a.quote
+    ? `<blockquote class="wa-epigraph"><p>${a.quote.text}</p>${a.quote.author ? `<cite>${a.quote.author}</cite>` : ''}</blockquote>`
+    : '';
+  const lead = a.summary ? `<p class="wa-lead">${a.summary}</p>` : '';
+  const map = isMap ? renderMap(a.data, ctx, { player: opts.player }) : '';
+
+  const portrait = !isMap && a.imageUrl ? `<img class="wa-portrait" src="${escapeHtml(a.imageUrl)}" alt="">` : '';
+  const infobox =
+    portrait || a.rows
+      ? `<section class="wa-panel wa-infobox">${portrait}<div class="wa-panel-title">${escapeHtml(title)}</div>${a.rows ? `<dl>${a.rows}</dl>` : ''}</section>`
+      : '';
+  const toc =
+    a.toc.length >= 2
+      ? `<nav class="wa-panel wa-toc" aria-label="Contents"><div class="wa-panel-title">Contents</div><ol>${a.toc
+          .map((t) => `<li class="lvl-${t.level}"><a href="#${escapeHtml(t.id)}" data-toc="${escapeHtml(t.id)}">${escapeHtml(t.text)}</a></li>`)
+          .join('')}</ol></nav>`
+      : '';
+  const tags = meta.tags.length
+    ? `<section class="wa-panel wa-tags-panel"><div class="wa-panel-title">Tags</div><div class="wa-tags">${meta.tags.map((t) => `<span class="wa-tag">${escapeHtml(t)}</span>`).join('')}</div></section>`
+    : '';
+  const sidebar = infobox + toc + tags;
+
+  const mentions = opts.mentions.length
+    ? `<section class="wa-mentions"><h2 class="wa-section-title">Mentioned in</h2>${cards(opts.mentions, ctx)}</section>`
+    : '';
+
+  const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
+${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
+<div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
+<div class="wa-main">${quote}${lead}${map}<div class="wa-body wa-dropcap">${a.html}</div>${mentions}</div>
+${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
+</div>
+</div>`;
+  return { html, article: a };
+}
+
+// ---------------------------------------------------------------------------
+// Categories and subcategories (subfolders)
+// ---------------------------------------------------------------------------
+
+export interface Category {
+  slug: string;
+  label: string;
+  sort: string;
+  /** The top-level folder, for folder-based categories. */
+  folder: string | null;
+  notes: NoteMeta[];
+}
+
+export interface CategoryNode {
+  slugPath: string;
+  label: string;
+  /** Notes directly in this (sub)category. */
+  notes: NoteMeta[];
+  children: CategoryNode[];
+  /** All notes in this node and below. */
+  total: number;
+  /** Labels and slug paths from the top category down to this node. */
+  trail: { label: string; slugPath: string }[];
+  /** The vault folder this node stands for, if any. */
+  folder: string | null;
+}
+
+/** Groups visible notes into categories (by type, else by top-level folder). */
+export function categorize(notes: NoteMeta[]): Category[] {
+  const bySlug = new Map<string, Category>();
+  for (const n of notes) {
+    const info = categoryOf(n);
+    const cat = bySlug.get(info.slug) ?? { slug: info.slug, label: info.label, sort: info.sort, folder: info.fromFolder ? n.path.slice(0, n.path.indexOf('/')) : null, notes: [] };
+    cat.notes.push(n);
+    bySlug.set(info.slug, cat);
+  }
+  return [...bySlug.values()].sort((a, b) => collator.compare(a.sort, b.sort));
+}
+
+/** A category's subfolders as a tree, in natural order ("Session 9" before "Session 10"). */
+export function categoryTree(cat: Category, subfolders = true): CategoryNode {
+  const root: CategoryNode = { slugPath: cat.slug, label: cat.label, notes: [], children: [], total: 0, trail: [{ label: cat.label, slugPath: cat.slug }], folder: cat.folder };
+  for (const n of cat.notes) {
+    let node = root;
+    for (const f of subfolders ? folderTrail(n) : []) {
+      let child = node.children.find((c) => c.slugPath === f.slugPath);
+      if (!child) {
+        child = { slugPath: f.slugPath, label: f.label, notes: [], children: [], total: 0, trail: [...node.trail, { label: f.label, slugPath: f.slugPath }], folder: f.folder };
+        node.children.push(child);
+      }
+      node = child;
+    }
+    node.notes.push(n);
+  }
+  const finish = (node: CategoryNode): number => {
+    node.children.sort((a, b) => collator.compare(a.label, b.label));
+    node.notes.sort((a, b) => collator.compare(a.title, b.title));
+    node.total = node.notes.length + node.children.reduce((sum, c) => sum + finish(c), 0);
+    return node.total;
+  };
+  finish(root);
+  return root;
+}
+
+/** Finds the (sub)category node for a slug path. */
+export function findCategoryNode(categories: Category[], slugPath: string, subfolders = true): CategoryNode | null {
+  const top = categories.find((c) => slugPath === c.slug || slugPath.startsWith(c.slug + '/'));
+  if (!top) return null;
+  const walk = (node: CategoryNode): CategoryNode | null =>
+    node.slugPath === slugPath ? node : node.children.reduce<CategoryNode | null>((hit, c) => hit ?? walk(c), null);
+  return walk(categoryTree(top, subfolders));
+}
+
+/** Every node of every category tree, for generating one page per subfolder. */
+export function allCategoryNodes(categories: Category[], subfolders = true): CategoryNode[] {
+  const out: CategoryNode[] = [];
+  const walk = (n: CategoryNode) => {
+    out.push(n);
+    n.children.forEach(walk);
+  };
+  categories.forEach((c) => walk(categoryTree(c, subfolders)));
+  return out;
+}
+
+export function renderCategoryPage(node: CategoryNode, ctx: PageContext): string {
+  const crumbs: Crumb[] = [{ label: ctx.worldTitle, href: ctx.homeHref }, ...node.trail.slice(0, -1).map((t) => ({ label: t.label, href: ctx.categoryHref(t.slugPath) }))];
+  const icon = iconFor(node.trail[0].label);
+  const parts = [`${node.total} article${node.total === 1 ? '' : 's'}`];
+  if (node.children.length) parts.push(`${node.children.length} section${node.children.length === 1 ? '' : 's'}`);
+  const subTiles = node.children.length
+    ? `<div class="wa-tiles wa-subtiles">${node.children.map((c) => tile(ctx.categoryHref(c.slugPath), c.label, c.total, FOLDER_ICON, ' wa-tile-sub', ctx.categoryImage?.(c.slugPath, c.folder) ?? null)).join('')}</div>`
+    : '';
+  const direct = cards(node.notes, ctx);
+  return `<div class="wa-article">
+${hero({ title: node.label, subtitle: parts.join(' · '), crumbs, icon, bannerUrl: ctx.categoryImage?.(node.slugPath, node.folder) ?? null })}
+<div class="wa-layout no-sidebar"><div class="wa-main">${subTiles}${subTiles && direct ? '<h2 class="wa-section-title">Articles</h2>' : ''}${direct}${
+    !subTiles && !direct ? '<p class="wa-empty">Nothing here yet.</p>' : ''
+  }</div></div>
+</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Timeline
+// ---------------------------------------------------------------------------
+
+export interface TimelineData {
+  eras: NoteMeta[];
+  events: NoteMeta[];
+}
+
+/** Dated notes for the timeline. Eras (`type: era`) become bands; session reports use real dates, so they're left out. */
+export function timelineData(notes: NoteMeta[]): TimelineData {
+  const dated = notes.filter((n) => n.year !== null && n.type !== 'session');
+  const byYear = (a: NoteMeta, b: NoteMeta) => a.year! - b.year! || collator.compare(a.title, b.title);
+  return { eras: dated.filter((n) => n.type === 'era').sort(byYear), events: dated.filter((n) => n.type !== 'era').sort(byYear) };
+}
+
+const fmtYear = (y: number) => (y < 0 ? `−${Math.abs(y)}` : String(y));
+
+export function renderTimelinePage(data: TimelineData, ctx: PageContext): string {
+  const events = data.events.filter((n) => ctx.noteHref(n.path));
+  const eras = data.eras.filter((n) => ctx.noteHref(n.path));
+  const heroHtml = hero({ title: 'Timeline', subtitle: `The history of ${ctx.worldTitle}`, crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }], icon: iconFor('history') });
+  if (!events.length && !eras.length) {
+    return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar"><div class="wa-main"><p class="wa-empty">No dated articles yet. Give an article a <code>date:</code> or <code>year:</code> to place it here, and create <code>type: era</code> articles with <code>year:</code> and <code>end:</code> to divide history into ages.</p></div></div></div>`;
+  }
+
+  // Era spans: an era without `end` lasts until the next era starts.
+  const spans = eras.map((e, i) => ({ era: e, start: e.year!, end: e.endYear ?? (eras[i + 1]?.year ?? Math.max(e.year!, ...events.map((v) => v.year!))) }));
+  const eraOf = (y: number) => [...spans].reverse().find((s) => y >= s.start && y <= s.end) ?? null;
+
+  const years = [...events.map((e) => e.year!), ...spans.flatMap((s) => [s.start, s.end])];
+  const min = Math.min(...years);
+  const max = Math.max(...years);
+  const span = max - min || 1;
+  const pos = (y: number) => (((y - min) / span) * 100).toFixed(2);
+
+  const ribbon = `<div class="wa-tl-ribbon" aria-hidden="true"><div class="wa-tl-track">${spans
+    .map((s, i) => `<span class="wa-tl-band band-${i % 4}" style="left:${pos(s.start)}%;width:${Math.max(0.6, ((s.end - s.start) / span) * 100).toFixed(2)}%" title="${escapeHtml(s.era.title)}"><b>${escapeHtml(s.era.title)}</b></span>`)
+    .join('')}${events
+    .map((e, i) => `<button type="button" class="wa-tl-tick" style="left:${pos(e.year!)}%" data-target="ev-${i}" title="${escapeHtml(`${e.date ?? fmtYear(e.year!)} · ${e.title}`)}"></button>`)
+    .join('')}</div><div class="wa-tl-axis"><span>${escapeHtml(fmtYear(min))}</span><span>${escapeHtml(fmtYear(Math.round((min + max) / 2)))}</span><span>${escapeHtml(fmtYear(max))}</span></div></div>`;
+
+  const cats = new Map<string, string>();
+  for (const e of events) {
+    const c = categoryOf(e);
+    cats.set(c.slug, c.label);
+  }
+  const controls = `<div class="wa-tl-controls"><input class="wa-tl-search" type="search" placeholder="Search history…" aria-label="Search the timeline"><div class="wa-tl-filters" role="group" aria-label="Filter by category"><button type="button" class="wa-chip active" data-filter="all">All</button>${[
+    ...cats,
+  ]
+    .map(([slug, label]) => `<button type="button" class="wa-chip" data-filter="${escapeHtml(slug)}">${escapeHtml(label)}</button>`)
+    .join('')}</div>${
+    spans.length ? `<div class="wa-tl-eras">${spans.map((s, i) => `<a href="#era-${i}" data-era="era-${i}">${escapeHtml(s.era.title)}</a>`).join('')}</div>` : ''
+  }</div>`;
+
+  const items: string[] = [];
+  let currentEra: (typeof spans)[number] | null = null;
+  const eraHeader = (s: (typeof spans)[number]) => {
+    const i = spans.indexOf(s);
+    const href = ctx.noteHref(s.era.path)!;
+    const text = blurb(s.era);
+    return `<li class="wa-tl-era band-${i % 4}" id="era-${i}"><div class="wa-tl-era-years">${escapeHtml(s.era.date ?? `${fmtYear(s.start)} – ${fmtYear(s.end)}`)}</div><h2><a href="${escapeHtml(href)}">${escapeHtml(s.era.title)}</a></h2>${
+      text ? `<p>${escapeHtml(text)}</p>` : ''
+    }</li>`;
+  };
+  // Eras with no events still get a header, in order.
+  const pending = [...spans];
+  events.forEach((e, i) => {
+    while (pending.length && pending[0].start <= e.year!) {
+      const s = pending.shift()!;
+      if (s !== currentEra) items.push(eraHeader(s));
+    }
+    currentEra = eraOf(e.year!);
+    const href = ctx.noteHref(e.path)!;
+    const c = categoryOf(e);
+    const img = ctx.fileUrl(e.image ?? e.banner);
+    const text = blurb(e);
+    items.push(
+      `<li class="wa-tl-item" id="ev-${i}" data-cat="${escapeHtml(c.slug)}" data-text="${escapeHtml(`${e.title} ${text ?? ''} ${e.date ?? ''}`.toLowerCase())}"><div class="wa-tl-date">${escapeHtml(e.date ?? fmtYear(e.year!))}</div><a class="wa-tl-card" href="${escapeHtml(href)}">${
+        img ? `<span class="wa-tl-thumb" style="${escapeHtml(`background-image:${cssUrl(img)}`)}"></span>` : ''
+      }<span class="wa-tl-text"><span class="wa-kicker">${escapeHtml(c.kind)}</span><h3>${escapeHtml(e.title)}</h3>${text ? `<p>${escapeHtml(text)}</p>` : ''}</span></a></li>`,
+    );
+  });
+  pending.forEach((s) => items.push(eraHeader(s)));
+
+  return `<div class="wa-article">
+${heroHtml}
+<div class="wa-layout no-sidebar"><div class="wa-main"><div class="wa-tl" data-timeline>${ribbon}${controls}<ol class="wa-timeline">${items.join('')}</ol><p class="wa-tl-none" hidden>No events match.</p></div></div></div>
+</div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Home page
+// ---------------------------------------------------------------------------
+
+export function renderTiles(categories: Category[], ctx: PageContext): string {
+  const tiles = categories.map((c) => tile(ctx.categoryHref(c.slug), c.label, c.notes.length, iconFor(c.label), '', ctx.categoryImage?.(c.slug, c.folder) ?? null));
+  if (ctx.timelineHref) tiles.push(tile(ctx.timelineHref, 'Timeline', 'History', iconFor('timeline'), ' wa-tile-timeline'));
+  return `<div class="wa-tiles">${tiles.join('')}</div>`;
+}
+
+export interface HomeOptions {
+  player: boolean;
+  categories: Category[];
+  recent: NoteMeta[];
+}
+
+/** The world's front page: emblem, title, intro, featured article and category tiles. */
+export function renderHomePage(home: { meta: NoteMeta; raw: string } | null, ctx: PageContext, opts: HomeOptions): { html: string; article: RenderedArticle | null } {
+  const a = home ? renderArticle(home.raw, articleEnv(ctx, opts.player), { player: opts.player }) : null;
+  const data = a?.data ?? {};
+  const subtitle = typeof data.subtitle === 'string' && data.subtitle.trim() ? data.subtitle.trim() : home?.meta.summary ? plain(home.meta.summary) : null;
+  const emblemTarget = typeof data.emblem === 'string' ? linkTarget(data.emblem) : null;
+  const emblemUrl = emblemTarget ? ctx.env.resolveFile(emblemTarget) : null;
+  const emblem = emblemUrl ? `<img class="wa-emblem" src="${escapeHtml(emblemUrl)}" alt="">` : EMBLEM;
+  const bannerStyle = a?.bannerUrl ? ` style="${escapeHtml(`--wa-banner:${cssUrl(a.bannerUrl)}`)}"` : '';
+
+  const featuredTarget = linkTarget(data.featured);
+  const featured = featuredTarget ? ctx.lookup(featuredTarget) : null;
+  const featuredHref = featured ? ctx.noteHref(featured.path) : null;
+  const featuredImg = featured ? ctx.fileUrl(featured.image ?? featured.banner) : null;
+  const featuredHtml =
+    featured && featuredHref
+      ? `<div class="wa-featured">${FLOURISH}<a class="wa-featured-card" href="${escapeHtml(featuredHref)}"><span class="wa-featured-media"${
+          featuredImg ? ` style="${escapeHtml(`background-image:${cssUrl(featuredImg)}`)}"` : ''
+        }>${featuredImg ? '' : EMBLEM}</span><span class="wa-featured-title">${escapeHtml(featured.title)}</span><span class="wa-featured-meta">${escapeHtml(categoryOf(featured).kind)}</span>${
+          blurb(featured) ? `<span class="wa-featured-text">${escapeHtml(blurb(featured)!)}</span>` : ''
+        }</a>${FLOURISH.replace('class="wa-flourish"', 'class="wa-flourish wa-flourish-r"')}</div>`
+      : '';
+
+  const html = `<div class="wa-article wa-home">
+<header class="wa-home-hero${a?.bannerUrl ? ' has-banner' : ''}"${bannerStyle}><div class="wa-home-emblem">${emblem}</div></header>
+<div class="wa-home-head"><h1 class="wa-home-title">${escapeHtml(ctx.worldTitle)}</h1><div class="wa-home-rule" aria-hidden="true"></div>${
+    subtitle ? `<div class="wa-home-subtitle">${escapeHtml(subtitle)}</div>` : ''
+  }</div>
+${a?.quote ? `<blockquote class="wa-epigraph"><p>${a.quote.text}</p>${a.quote.author ? `<cite>${a.quote.author}</cite>` : ''}</blockquote>` : ''}
+${a && a.html.trim() ? `<section class="wa-home-intro wa-body wa-dropcap">${a.html}</section>` : ''}
+<div class="wa-banner-heading"><span>Welcome to ${escapeHtml(ctx.worldTitle)}</span></div>
+${featuredHtml}
+<section class="wa-home-tiles">${renderTiles(opts.categories, ctx)}</section>
+${opts.recent.length ? `<section class="wa-home-recent"><h2 class="wa-section-title">Recently updated</h2>${cards(opts.recent, ctx)}</section>` : ''}
+</div>`;
+  return { html, article: a };
+}

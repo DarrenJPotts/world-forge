@@ -1,0 +1,223 @@
+/**
+ * Builds a static, read-only player site from the vault.
+ *
+ * Only published notes are included (`publish: true`, a publish folder, or the
+ * home note), never `gm: true` notes, drawings or templates. Secret blocks, GM
+ * heading sections, %% comments %%, HTML comments, gm_/secret_ fields and GM
+ * map pins are removed, and links to unpublished notes become plain text, so
+ * the site never reveals that a hidden article exists.
+ */
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from '../server/config';
+import { Vault } from '../server/vault';
+import { createResolver, basename } from '../shared/resolver';
+import { escapeHtml, slugify, type RenderEnv } from '../shared/markdown';
+import { build as esbuild } from 'esbuild';
+import {
+  allCategoryNodes, categorize, findCategoryCover, renderArticlePage, renderCategoryPage, renderHomePage,
+  renderTimelinePage, timelineData, type PageContext,
+} from '../shared/layout';
+import { categoryOf, type NoteMeta } from '../shared/types';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const MARKER = '.worldforge-site';
+
+const FONTS = [
+  ['@fontsource/cinzel-decorative/files/cinzel-decorative-latin-700-normal.woff2', 'Cinzel Decorative', 700, 'normal'],
+  ['@fontsource/eb-garamond/files/eb-garamond-latin-500-italic.woff2', 'EB Garamond', 500, 'italic'],
+  ['@fontsource/eb-garamond/files/eb-garamond-latin-600-italic.woff2', 'EB Garamond', 600, 'italic'],
+  ['@fontsource/cinzel/files/cinzel-latin-600-normal.woff2', 'Cinzel', 600, 'normal'],
+  ['@fontsource/cinzel/files/cinzel-latin-700-normal.woff2', 'Cinzel', 700, 'normal'],
+  ['@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2', 'EB Garamond', 400, 'normal'],
+  ['@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2', 'EB Garamond', 400, 'italic'],
+  ['@fontsource/eb-garamond/files/eb-garamond-latin-600-normal.woff2', 'EB Garamond', 600, 'normal'],
+] as const;
+
+const config = loadConfig();
+const outDir = config.site.outDir;
+const siteTitle = config.site.title;
+
+function assertSafeOutDir(vaultRoot: string) {
+  const rel = path.relative(outDir, vaultRoot);
+  const outContainsVault = rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  if (outContainsVault) throw new Error(`Refusing to build: the output folder ${outDir} contains the vault.`);
+  if (outDir === path.parse(outDir).root || outDir === process.cwd()) throw new Error(`Refusing to use ${outDir} as the output folder.`);
+  if (fs.existsSync(outDir) && fs.readdirSync(outDir).length && !fs.existsSync(path.join(outDir, MARKER))) {
+    throw new Error(`Refusing to overwrite ${outDir}: it is not empty and was not made by Worldforge.`);
+  }
+}
+
+async function main() {
+  const vault = new Vault(config.vault, { watch: false, publish: config.site });
+  assertSafeOutDir(vault.root);
+
+  const index = await vault.index();
+  const templatesPrefix = (await vault.templatesFolder()).toLowerCase() + '/';
+  const published = index.notes
+    .filter((n) => n.publish && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  const pubSet = new Set(published.map((n) => n.path));
+  const home = published.find((n) => n.home) ?? null;
+  const articles = published.filter((n) => n !== home);
+
+  // Page file names
+  const hrefOf = new Map<string, string>();
+  const used = new Set(['index', 'timeline', 'search']);
+  for (const n of published) {
+    if (n === home) {
+      hrefOf.set(n.path, 'index.html');
+      continue;
+    }
+    const base = slugify(basename(n.path).replace(/\.md$/i, '')) || 'article';
+    let slug = base;
+    for (let i = 2; used.has(slug); i++) slug = `${base}-${i}`;
+    used.add(slug);
+    hrefOf.set(n.path, `${slug}.html`);
+  }
+
+  // Attachments are copied only when a published page actually shows or links them.
+  const resolver = createResolver(index.notes, index.files);
+  const assets = new Map<string, string>();
+  const assetNames = new Set<string>();
+  const assetUrl = (file: string) => {
+    let name = assets.get(file);
+    if (!name) {
+      const b = basename(file);
+      const dot = b.lastIndexOf('.');
+      const stem = slugify(dot > 0 ? b.slice(0, dot) : b) || 'file';
+      const ext = dot > 0 ? b.slice(dot).toLowerCase() : '';
+      name = `${stem}${ext}`;
+      for (let i = 2; assetNames.has(name); i++) name = `${stem}-${i}${ext}`;
+      assetNames.add(name);
+      assets.set(file, name);
+    }
+    return `assets/${name}`;
+  };
+
+  const titles = new Map(index.notes.map((n) => [n.path, n.title]));
+  const env: RenderEnv = {
+    resolveNote: (target) => {
+      const p = resolver.note(target);
+      return p && pubSet.has(p) ? { href: hrefOf.get(p)!, title: titles.get(p) ?? p } : null;
+    },
+    resolveFile: (target) => {
+      const p = resolver.file(target);
+      return p && !p.toLowerCase().endsWith('.md') ? assetUrl(p) : null;
+    },
+  };
+
+  const categories = categorize(articles);
+  const timeline = timelineData(articles);
+  const hasTimeline = timeline.events.length + timeline.eras.length > 0;
+  const byPath = new Map(index.notes.map((n) => [n.path, n]));
+  const ctx: PageContext = {
+    env,
+    worldTitle: siteTitle,
+    homeHref: 'index.html',
+    timelineHref: hasTimeline ? 'timeline.html' : null,
+    // Players never see vault subfolder names: one flat page per category.
+    subfolders: false,
+    categoryImage: (slugPath, folder) => {
+      const p = findCategoryCover(slugPath, folder, { chosen: index.categoryImages, files: index.files, notes: index.notes, visible: (n) => pubSet.has(n.path) });
+      return p ? env.resolveFile(p) : null;
+    },
+    categoryHref: (slugPath) => `category-${slugPath.replace(/\//g, '--')}.html`,
+    noteHref: (p) => hrefOf.get(p) ?? null,
+    fileUrl: (target) => (target ? env.resolveFile(target) : null),
+    lookup: (target) => {
+      const p = resolver.note(target);
+      return p && pubSet.has(p) ? byPath.get(p) ?? null : null;
+    },
+  };
+  const recent = [...articles].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
+
+  const page = (opts: { title: string; main: string; active?: string }) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(opts.title === siteTitle ? siteTitle : `${opts.title} · ${siteTitle}`)}</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="wf-topbar">
+<a class="wf-brand" href="index.html">${escapeHtml(siteTitle)}</a>
+<nav class="wf-menu" aria-label="Categories">
+${categories.map((c) => `<a href="${ctx.categoryHref(c.slug)}"${opts.active === c.slug ? ' aria-current="page"' : ''}>${escapeHtml(c.label)}</a>`).join('\n')}
+${ctx.timelineHref ? `<a href="timeline.html"${opts.active === 'Timeline' ? ' aria-current="page"' : ''}>Timeline</a>` : ''}
+</nav>
+<div class="wf-search"><input id="wf-search" type="search" placeholder="Search the world…" aria-label="Search articles" autocomplete="off"><div id="wf-results" class="wf-results" hidden></div></div>
+</header>
+${opts.main}
+<footer class="wf-footer">${escapeHtml(siteTitle)} · Made with Worldforge</footer>
+<script src="search-index.js"></script>
+<script src="site.js"></script>
+<script>window.WF_AUTO_INIT=true</script>
+<script src="interactive.js"></script>
+</body>
+</html>
+`;
+
+  const mentionsOf = (n: NoteMeta) => published.filter((o) => o !== home && o.publicLinks.includes(n.path));
+
+  await fsp.rm(outDir, { recursive: true, force: true });
+  await fsp.mkdir(path.join(outDir, 'assets'), { recursive: true });
+  await fsp.mkdir(path.join(outDir, 'fonts'), { recursive: true });
+  await fsp.writeFile(path.join(outDir, MARKER), 'Built by Worldforge. This folder is replaced on every build.\n');
+
+  for (const n of articles) {
+    const raw = await vault.read(n.path);
+    const { html } = renderArticlePage(n, raw, ctx, { player: true, mentions: mentionsOf(n) });
+    await fsp.writeFile(path.join(outDir, hrefOf.get(n.path)!), page({ title: n.title, main: html, active: categoryOf(n).slug }));
+  }
+
+  const homeHtml = renderHomePage(home ? { meta: home, raw: await vault.read(home.path) } : null, ctx, { player: true, categories, recent }).html;
+  await fsp.writeFile(path.join(outDir, 'index.html'), page({ title: siteTitle, main: homeHtml }));
+
+  const nodes = allCategoryNodes(categories, ctx.subfolders);
+  for (const node of nodes) {
+    await fsp.writeFile(path.join(outDir, ctx.categoryHref(node.slugPath)), page({ title: node.label, main: renderCategoryPage(node, ctx), active: node.trail[0].slugPath }));
+  }
+  if (hasTimeline) {
+    await fsp.writeFile(path.join(outDir, 'timeline.html'), page({ title: 'Timeline', main: renderTimelinePage(timeline, ctx), active: 'Timeline' }));
+  }
+
+  const search = articles.map((n) => ({ t: n.title, a: n.aliases, k: categoryOf(n).kind, h: hrefOf.get(n.path) }));
+  await fsp.writeFile(path.join(outDir, 'search-index.js'), `window.WF_SEARCH=${JSON.stringify(search).replace(/</g, '\\u003c')};\n`);
+
+  for (const [file, name] of assets) await fsp.copyFile(vault.resolve(file), path.join(outDir, 'assets', name));
+
+  let fontCss = '';
+  for (const [src, family, weight, style] of FONTS) {
+    const file = basename(src);
+    await fsp.copyFile(path.join(root, 'node_modules', src), path.join(outDir, 'fonts', file));
+    fontCss += `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:swap;src:url(fonts/${file}) format('woff2')}\n`;
+  }
+  await fsp.writeFile(path.join(outDir, 'theme.css'), fontCss + (await fsp.readFile(path.join(root, 'shared', 'theme.css'), 'utf8')));
+  await fsp.copyFile(path.join(here, 'site.css'), path.join(outDir, 'site.css'));
+  await fsp.copyFile(path.join(here, 'site.js'), path.join(outDir, 'site.js'));
+  await esbuild({
+    entryPoints: [path.join(root, 'shared', 'interactive.ts')],
+    outfile: path.join(outDir, 'interactive.js'),
+    bundle: true,
+    format: 'iife',
+    minify: true,
+    target: 'es2019',
+    logLevel: 'warning',
+  });
+
+  console.log(
+    `Published ${articles.length + (home ? 1 : 0)} article(s), ${categories.length} categories, ${timeline.events.length} timeline event(s), ${timeline.eras.length} era(s) and ${assets.size} attachment(s) to ${outDir}`,
+  );
+  console.log(`Kept ${index.notes.length - published.length} note(s) private (not published, gm: true, drawings or templates).`);
+}
+
+main().catch((e) => {
+  console.error((e as Error).message);
+  process.exit(1);
+});

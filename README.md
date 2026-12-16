@@ -1,0 +1,166 @@
+# Worldforge
+
+A local-first worldbuilding wiki for game masters. You write in plain Markdown, in the same format as an Obsidian vault, so you can open your existing vaults directly. Worldforge turns them into a World Anvil-style codex, and publishes a read-only site for your players that never shows your secrets.
+
+- **Editor**: Markdown editor with `[[wikilink]]` autocomplete, live preview, backlinks, "articles to write" (red links) and autosave.
+- **World Anvil-style articles**: banner hero, epigraph quote, infobox sidebar with portrait, table of contents, "Mentioned in" cards and 20 article templates.
+- **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins.
+- **Player view**: one toggle shows exactly what players will see.
+- **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
+
+## Quick start
+
+```powershell
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The bundled sample world is in `sample-vault/`.
+
+### Use your own vault
+
+Point Worldforge at a vault folder with an environment variable:
+
+```powershell
+$env:WORLDFORGE_VAULT = "C:\path\to\My Vault"; npm run dev
+```
+
+Or write a config file and point at that instead. Relative paths are resolved from the config file's folder.
+
+```powershell
+$env:WORLDFORGE_CONFIG = "my-world.config.json"; npm run dev
+```
+
+> Worldforge saves your edits straight to the vault files. To try it on a vault you care about, copy the vault first.
+
+## Publishing the player site
+
+```powershell
+npm run site:build
+npm run site:serve
+```
+
+`site:build` writes the site to `site.outDir` (default `./site`), and `site:serve` previews it at http://127.0.0.1:4318. Upload the folder anywhere that serves static files.
+
+### What players see
+
+A note is published if any of these is true:
+
+- It has `publish: true`.
+- It is in one of `site.publishFolders` and doesn't say `publish: false`.
+- It is the home note (`home: true`, or `site.home` in the config).
+
+It is never published if it has `gm: true`, is in one of `site.excludeFolders`, is in your templates folder, or is an Excalidraw drawing.
+
+Inside published notes, these are removed:
+
+| Syntax | Example |
+| --- | --- |
+| Secret blocks | `:::secret` … `:::` |
+| GM heading sections | `## GM Notes`, `#### Secrets`, `## GM Guidance: …`, `## DM only` (down to the next heading of the same or higher level) |
+| Obsidian comments | `%% only for me %%` |
+| HTML comments | `<!-- … -->` |
+| GM frontmatter fields | `gm_motive:`, `secret_goal:` |
+| GM map pins | `{ x: 10, y: 20, label: Hideout, gm: true }` |
+
+Links to unpublished notes become plain text, so players can't tell that a hidden article exists. Map pins that point to unpublished notes are dropped.
+
+> Only text in those places is hidden. A secret written in an ordinary paragraph is published, so check articles with **Player view** before you publish.
+
+### Hiding folders and notes from players
+
+In the editor's **Files** tab, hover over a folder or note and click its eye:
+
+- **Folders** cycle between hidden (nothing inside is published), shown (everything inside is published unless a note says `publish: false`) and the default.
+- **Notes** switch between shown and hidden. The right-hand panel has the same button, plus **Reset**.
+
+The most specific setting wins: a note's own toggle, then the nearest folder toggle, then the config file and `publish:`. Notes marked `gm: true` are never shown. Players never see subfolder names; each category is one flat page on the site.
+
+Toggles are saved in the vault as `.worldforge/visibility.json`, so they travel with it. Obsidian ignores that folder, and your notes are not edited.
+
+### Slash commands and GM-only blocks
+
+In the editor, type **/** at the start of a line (or after a space) for a menu of blocks, like Homebrewery's snippets. Press **Tab** to jump between the parts of a block.
+
+| Command | Inserts |
+| --- | --- |
+| `/secret` (also `/gm`, `/dm`, `/hidden`) | `:::secret Title` … `:::`, a GM-only block. The title is optional. |
+| `/gmnotes` | A `## GM Notes` section, hidden down to the next heading. |
+| `/comment` | `%% … %%`, a note to yourself that is never shown. |
+| `/note` `/tip` `/warning` `/quote` `/readaloud` | Callouts. |
+| `/table` `/statblock` `/divider` `/h2` `/h3` `/link` `/image` | The rest. |
+
+The **+ GM only** button (or **Ctrl+Shift+G**) wraps the selected lines in a secret block. Everything players won't see is tinted red in the editor and labelled "GM only".
+
+### Images
+
+- **Articles:** in the editor, click **+ Add image** above the preview. Choose an image from the vault, or upload one by choosing a file, dropping it or pasting it. It is saved as the portrait (`image:`) or the banner (`banner:`). Uploads go to Obsidian's attachment folder (Settings → Files and links), and existing files are never overwritten.
+- **Cards** use `image:`, or else the first image players can see in the article.
+- **Categories and folders:** on a category or subfolder page, click **+ Cover image**. It appears on that section's tile and banner. Without one, a `cover.png` or `folder.png` in the folder is used, or else the image of the folder's own note (`Valehall/Valehall.md`). Chosen covers are saved in `.worldforge/images.json`.
+
+## Config file
+
+```json
+{
+  "vault": "./my-vault",
+  "port": 4317,
+  "site": {
+    "title": "My World",
+    "outDir": "./site",
+    "home": "Home.md",
+    "publishFolders": ["Characters", "Locations", "Lore"],
+    "excludeFolders": ["Secrets", "Sessions"]
+  }
+}
+```
+
+## Article frontmatter
+
+```yaml
+---
+type: character          # sets the category and template (character, settlement, organization, species, item, event, map…)
+publish: true
+summary: One line shown under the title and on cards.
+quote: The sea doesn't care what you owe.
+quote_author: Captain Ilsa Varn
+image: "[[ilsa.png]]"    # portrait in the infobox and on cards
+banner: "[[harbour.jpg]]" # wide header image
+aliases: [Ilsa]
+tags: [smuggler]
+location: "[[Thornhaven]]" # any other field becomes an infobox row, and wikilinks work
+gm_motive: Owes a debt…    # gm_/secret_ fields are GM only
+date: 212 years ago        # for the timeline
+year: -212                 # sort order on the timeline (otherwise taken from the first number in date)
+---
+```
+
+Notes without a `type` are grouped by their top-level folder, so `04 - NPCs/…` lands in the **NPCs** category.
+
+### Maps
+
+```yaml
+---
+type: map
+image: "[[Dolmir.webp]]"
+pins:
+  - { x: 41.2, y: 55, link: "[[Valehall]]", label: Valehall }
+---
+```
+
+In the editor's Read view, click **+ Add map pin**, then click the map. The pin is saved to the frontmatter.
+
+## Obsidian compatibility
+
+- **Links:** `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]`, `![[image.png|300]]`, links to PDFs and other files, and links with extra or missing folder prefixes.
+- **Formatting:** callouts (`> [!note]`), tables, frontmatter aliases and tags.
+- **Templates:** the Obsidian templates folder setting, and `{{title}}` / `{{date}}` variables.
+- **Plugins:** blocks from plugins such as Leaflet, Dataview and Excalidraw show a placeholder. Their contents are never published.
+
+## Project layout
+
+```
+server/    local API that reads and writes the vault (it only answers requests from this computer)
+shared/    Markdown parsing, link resolution, secrets, page layouts and theme (editor and site share these)
+src/       React editor
+publish/   player site generator
+```

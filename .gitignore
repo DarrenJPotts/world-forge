@@ -1,0 +1,10 @@
+node_modules/
+dist/
+site/
+*.log
+.DS_Store
+test-vaults/
+
+# Campaign content stays local
+reports/
+.claude/settings.local.json
