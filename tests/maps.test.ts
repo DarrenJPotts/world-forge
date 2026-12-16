@@ -33,7 +33,7 @@ test('maps draw category filters and layers, and GM pins stay out of player view
   assert.match(gm, /class="wa-map-filters"/);
   assert.match(gm, /data-layer="\/f\/b.png"[^>]*>Night</);
   assert.match(gm, /data-src="0"/);
-  assert.equal((gm.match(/class="wa-pin /g) ?? []).length, 3);
+  assert.equal((gm.match(/class="wa-pin[ "]/g) ?? []).length, 3);
   const player = renderMap(data, ctx, { player: true });
   assert.doesNotMatch(player, /Lair/);
 });
