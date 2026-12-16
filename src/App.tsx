@@ -3,7 +3,9 @@ import { api, newHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
 import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
-import { addPin, type MapPin } from '../shared/maps';
+import { addPin, plain, type MapPin } from '../shared/maps';
+import { initPreviews, setPreviewSource } from '../shared/interactive';
+import { categoryOf } from '../shared/types';
 import { setFrontmatterField } from '../shared/frontmatter';
 import { ImagePicker } from './components/ImagePicker';
 import type { NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
@@ -219,6 +221,21 @@ export default function App() {
       },
     };
   }, [resolver, index, isVisible, playerView, info]);
+
+  // Hover previews for links in the Read view (same cards as the published site).
+  useEffect(() => {
+    if (!index || !ctx) return;
+    const byPath = new Map(index.notes.map((n) => [n.path, n]));
+    setPreviewSource((href) => {
+      if (!href.startsWith('#/note/')) return null;
+      const n = byPath.get(decodeURIComponent(href.slice(7)));
+      if (!n || !isVisible(n)) return null;
+      const s = n.summary ? plain(n.summary) : n.excerpt;
+      const i = ctx.fileUrl(n.image ?? n.banner);
+      return { t: n.title, k: categoryOf(n).kind, ...(s ? { s } : {}), ...(i ? { i } : {}) };
+    });
+    initPreviews();
+  }, [index, ctx, isVisible]);
 
   const visibleNotes = useMemo(
     () => (index?.notes ?? []).filter((n) => isVisible(n) && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix)),

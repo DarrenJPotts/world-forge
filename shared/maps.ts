@@ -60,7 +60,7 @@ function linkTarget(link: string): string {
   return parseLinkInner(m ? m[1] : link).target;
 }
 
-const plain = (s: string) =>
+export const plain = (s: string) =>
   s.replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/!?\[\[([^\]]+)\]\]/g, (_m, t: string) => basename(t)).replace(/[*_`~]/g, '');
 
 const MARKER = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 .5C5.6.5.5 5.6.5 12c0 8.3 11.5 19.3 11.5 19.3S23.5 20.3 23.5 12C23.5 5.6 18.4.5 12 .5z"/><circle cx="12" cy="12" r="4.6"/></svg>';
