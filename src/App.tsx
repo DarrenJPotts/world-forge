@@ -274,7 +274,7 @@ export default function App() {
 
   const pageHtml = useMemo(() => {
     if (!ctx || view.kind === 'note' || view.kind === 'health') return null;
-    if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes), ctx);
+    if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'world') return renderHomePage(null, ctx, { player: playerView, categories, recent }).html;
     const node = findCategoryNode(categories, view.slug, ctx.subfolders);
     return node ? renderCategoryPage(node, ctx) : `<div class="wa-article"><div class="wa-layout no-sidebar"><p class="wa-empty">No articles in this category${playerView ? ' are visible to players' : ''}.</p></div></div>`;

@@ -37,7 +37,7 @@ export function Preview(props: {
   /** Vault files, for the image picker. */
   files: string[];
   /** Sets or removes one frontmatter field of this note. */
-  onSetField: (key: string, value: string | null) => void;
+  onSetField: (key: string, value: string | number | null) => void;
   onUploaded: () => Promise<void> | void;
 }) {
   const { text, meta, ctx, playerView, mentions, isHome, home } = props;
@@ -45,6 +45,7 @@ export function Preview(props: {
   const [pinMode, setPinMode] = useState(false);
   const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
   const [picking, setPicking] = useState(false);
+  const [dating, setDating] = useState(false);
 
   const page = useMemo(() => {
     if (meta.drawing) return null;
@@ -114,6 +115,12 @@ export function Preview(props: {
               <button onClick={(e) => (e.stopPropagation(), setPicking(true))} title="Choose or upload a picture for this article">
                 {fieldValue(fields[0].key) ? 'Change image' : '+ Add image'}
               </button>
+              {!isMap && !isHome && (
+                <button onClick={(e) => (e.stopPropagation(), setDating(true))} title="Place this article on the timeline">
+                  {meta.year !== null ? `Timeline: ${meta.date ?? meta.year}` : '+ Add to timeline'}
+                </button>
+              )}
+              {meta.chronology && <span className="muted small">Chronology: {meta.chronology.events.length} events on the timeline.</span>}
               {isMap && (
                 <button className={pinMode ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), setPinMode((p) => !p))}>
                   {pinMode ? 'Click the map to place a pin (Esc to stop)' : '+ Add map pin'}
@@ -142,6 +149,22 @@ export function Preview(props: {
           }}
           onUploaded={props.onUploaded}
           onClose={() => setPicking(false)}
+        />
+      )}
+      {dating && (
+        <TimelineDialog
+          year={meta.year}
+          end={meta.endYear}
+          date={meta.date}
+          era={meta.type === 'era'}
+          onCancel={() => setDating(false)}
+          onSave={(v) => {
+            props.onSetField('year', v.year);
+            props.onSetField('end', v.end);
+            props.onSetField('date', v.date);
+            if (v.era !== (meta.type === 'era')) props.onSetField('type', v.era ? 'era' : null);
+            setDating(false);
+          }}
         />
       )}
       {draft && (
@@ -196,6 +219,60 @@ function PinDialog(props: { titles: string[]; onCancel: () => void; onSave: (p: 
         <div className="modal-actions">
           <button type="button" onClick={props.onCancel}>Cancel</button>
           <button type="submit" className="primary" disabled={!link.trim() && !label.trim()}>Add pin</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function TimelineDialog(props: {
+  year: number | null;
+  end: number | null;
+  date: string | null;
+  era: boolean;
+  onCancel: () => void;
+  onSave: (v: { year: number | null; end: number | null; date: string | null; era: boolean }) => void;
+}) {
+  const [year, setYear] = useState(props.year?.toString() ?? '');
+  const [end, setEnd] = useState(props.end?.toString() ?? '');
+  const [date, setDate] = useState(props.date ?? '');
+  const [era, setEra] = useState(props.era);
+  const n = (s: string) => (s.trim() && Number.isFinite(Number(s)) ? Number(s) : null);
+  const valid = (!year.trim() || n(year) !== null) && (!end.trim() || n(end) !== null);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!valid) return;
+    props.onSave({ year: n(year), end: n(end), date: date.trim() || null, era });
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
+      <form className="modal" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+        <h2>Place on the timeline</h2>
+        <div className="form-row">
+          <label>
+            Year
+            <input autoFocus inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} placeholder="e.g. 2169 or -40" />
+          </label>
+          <label>
+            Until (optional)
+            <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="End year" />
+          </label>
+        </div>
+        <label>
+          Date as shown (optional)
+          <input value={date} onChange={(e) => setDate(e.target.value)} placeholder="e.g. Spring, 2169 AE" />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={era} onChange={(e) => setEra(e.target.checked)} />
+          This is an era (an age that groups events)
+        </label>
+        {!valid && <p className="form-error">Years must be whole numbers.</p>}
+        <div className="modal-actions">
+          {props.year !== null && <button type="button" onClick={() => props.onSave({ year: null, end: null, date: null, era: false })}>Remove from timeline</button>}
+          <button type="button" onClick={props.onCancel}>Cancel</button>
+          <button type="submit" className="primary" disabled={!valid || !year.trim()}>Save</button>
         </div>
       </form>
     </div>

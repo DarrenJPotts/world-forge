@@ -4,7 +4,7 @@ import YAML from 'yaml';
 const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 /** Sets (or with `null`, removes) one frontmatter key, keeping the rest as written. */
-export function setFrontmatterField(raw: string, key: string, value: string | null): string {
+export function setFrontmatterField(raw: string, key: string, value: string | number | null): string {
   const fm = FM_RE.exec(raw);
   if (!fm && value === null) return raw;
   const doc = YAML.parseDocument(fm?.[1] ?? '') as unknown as YAML.Document;
@@ -13,7 +13,7 @@ export function setFrontmatterField(raw: string, key: string, value: string | nu
   else doc.set(key, value);
   // Keep the note's own line endings (Windows-made vaults often use CRLF).
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
-  const yamlText = doc.toString({ lineWidth: 0 }).trimEnd().replace(/\r?\n/g, eol);
+  const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);
   const rest = fm ? raw.slice(fm[0].length) : raw;
   if (!yamlText || yamlText === '{}') return rest;
   return `---${eol}${yamlText}${eol}---${eol}${rest}`;

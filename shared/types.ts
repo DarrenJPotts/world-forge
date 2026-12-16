@@ -25,6 +25,9 @@ export interface NoteMeta {
   home: boolean;
   /** An Excalidraw drawing stored as Markdown: shown as a placeholder, never published. */
   drawing: boolean;
+  /** A whole history written in this note (see shared/chronology.ts): GM view, and with secrets removed. */
+  chronology?: import('./chronology').Chronology | null;
+  publicChronology?: import('./chronology').Chronology | null;
   /** Resolved note paths this note links to (GM view, secrets included). */
   links: string[];
   /** Resolved note paths linked from player-visible text only. */
