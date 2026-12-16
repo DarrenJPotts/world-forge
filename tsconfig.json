@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["src", "shared", "server", "publish", "vite.config.ts"]
+  "include": ["src", "shared", "server", "publish", "tests", "vite.config.ts"]
 }

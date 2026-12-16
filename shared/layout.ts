@@ -98,6 +98,28 @@ function hero(opts: { title: string; subtitle?: string | null; bannerUrl?: strin
   }</div></header>`;
 }
 
+/**
+ * Marks top-level paragraphs made only of links ("[[Home]] · [[Map]]") as nav
+ * lines, and the first real paragraph as the one that gets the drop cap.
+ */
+export function markDropcap(html: string): string {
+  let depth = 0;
+  let marked = false;
+  return html.replace(/<(\/?)(p|blockquote|aside|div|ul|ol|table|details|figure|section)\b([^>]*)>/g, (tag, close: string, name: string, attrs: string, offset: number) => {
+    if (name !== 'p') {
+      depth += close ? -1 : 1;
+      return tag;
+    }
+    if (close || depth > 0 || marked) return tag;
+    const end = html.indexOf('</p>', offset);
+    const inner = html.slice(offset + tag.length, end < 0 ? undefined : end);
+    const rest = inner.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, '').replace(/<[^>]+>/g, '').replace(/&[a-z]+;|[·•|,\-–—>\s]/g, '');
+    if (!rest && /<a\b/.test(inner)) return `<p${attrs} class="wa-navline">`;
+    marked = true;
+    return `<p${attrs} class="wa-first">`;
+  });
+}
+
 export function renderCard(n: NoteMeta, ctx: PageContext): string {
   const href = ctx.noteHref(n.path);
   if (!href) return '';
@@ -174,7 +196,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${map}<div class="wa-body wa-dropcap">${a.html}</div>${mentions}</div>
+<div class="wa-main">${quote}${lead}${map}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;
@@ -418,7 +440,7 @@ export function renderHomePage(home: { meta: NoteMeta; raw: string } | null, ctx
     subtitle ? `<div class="wa-home-subtitle">${escapeHtml(subtitle)}</div>` : ''
   }</div>
 ${a?.quote ? `<blockquote class="wa-epigraph"><p>${a.quote.text}</p>${a.quote.author ? `<cite>${a.quote.author}</cite>` : ''}</blockquote>` : ''}
-${a && a.html.trim() ? `<section class="wa-home-intro wa-body wa-dropcap">${a.html}</section>` : ''}
+${a && a.html.trim() ? `<section class="wa-home-intro wa-body wa-dropcap">${markDropcap(a.html)}</section>` : ''}
 <div class="wa-banner-heading"><span>Welcome to ${escapeHtml(ctx.worldTitle)}</span></div>
 ${featuredHtml}
 <section class="wa-home-tiles">${renderTiles(opts.categories, ctx)}</section>

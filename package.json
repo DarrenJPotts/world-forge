@@ -10,7 +10,8 @@
     "site:build": "tsx publish/build.ts",
     "site:serve": "tsx publish/serve.ts",
     "typecheck": "tsc --noEmit",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
