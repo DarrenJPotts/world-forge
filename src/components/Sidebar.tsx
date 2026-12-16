@@ -285,6 +285,7 @@ export function Sidebar(props: {
             {props.homePath ? navLink(noteHref(props.homePath), 'Home') : null}
             {navLink('#/world', 'World overview')}
             {navLink('#/timeline', 'Timeline')}
+            {props.subfolders && navLink('#/health', 'Vault health')}
             <div className="nav-heading">Categories</div>
             {trees.map((t) => <CategoryLink key={t.slugPath} node={t} currentHash={props.currentHash} depth={0} open={expanded.open} toggle={expanded.toggle} />)}
           </div>

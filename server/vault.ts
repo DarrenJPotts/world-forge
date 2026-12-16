@@ -5,6 +5,7 @@ import { extractWikilinks, splitFrontmatter, stripHidden, toStringList } from '.
 import { basename, createResolver } from '../shared/resolver';
 import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
+import { buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
 
@@ -426,12 +427,69 @@ export class Vault {
     const vis = await this.readVisibility();
     const nextVis = { hidden: renamePaths(vis.hidden, from, to), shown: renamePaths(vis.shown, from, to) };
     if (JSON.stringify(nextVis) !== JSON.stringify(vis)) await this.writeJson(this.visibilityPath, nextVis);
+    const hs = await this.readHealthSettings();
+    if (hs.ignoreMentions.length) {
+      const nextIgnore = renamePaths(hs.ignoreMentions, from, to);
+      if (JSON.stringify(nextIgnore) !== JSON.stringify(hs.ignoreMentions)) await this.writeJson(this.healthPath, { ignoreMentions: nextIgnore });
+    }
     const covers = await this.readCategoryImages();
     const nextCovers = Object.fromEntries(Object.entries(covers).map(([k, v]) => [k, renamePaths([v], from, to)[0]]));
     if (JSON.stringify(nextCovers) !== JSON.stringify(covers)) await this.writeJson(this.imagesPath, { categories: nextCovers });
 
     this.cache = null;
     return { moved: renames.size, updated };
+  }
+
+  // ---- Vault health -----------------------------------------------------------
+
+  private get healthPath() {
+    return path.join(this.root, '.worldforge', 'health.json');
+  }
+
+  private async readHealthSettings(): Promise<{ ignoreMentions: string[] }> {
+    try {
+      const raw = JSON.parse(await fsp.readFile(this.healthPath, 'utf8')) as { ignoreMentions?: unknown };
+      return { ignoreMentions: Array.isArray(raw.ignoreMentions) ? raw.ignoreMentions.filter((x): x is string => typeof x === 'string') : [] };
+    } catch {
+      return { ignoreMentions: [] };
+    }
+  }
+
+  /** Broken links, empty notes, orphans, duplicate names and unlinked mentions. */
+  async health(): Promise<HealthReport & { ignored: string[] }> {
+    const idx = await this.index();
+    const templates = (await this.templatesFolder()).toLowerCase() + '/';
+    const notes = idx.notes.filter((n) => !n.drawing && !n.path.toLowerCase().startsWith(templates));
+    const bodies = await Promise.all(notes.map((n) => fsp.readFile(path.join(this.root, n.path), 'utf8')));
+    const settings = await this.readHealthSettings();
+    const report = buildHealth(
+      notes.map((n, i) => ({ path: n.path, title: n.title, aliases: n.aliases, body: bodies[i], hub: n.home || /\b(home|index|hub|overview|journal)\b/i.test(n.title) })),
+      createResolver(idx.notes, idx.files),
+      settings,
+    );
+    return { ...report, ignored: settings.ignoreMentions };
+  }
+
+  /** Links the first plain mention of `phrase` in `notePath` to the note at `targetPath`. */
+  async linkMention(notePath: string, phrase: string, targetPath: string): Promise<boolean> {
+    const idx = await this.index();
+    if (!idx.notes.some((n) => n.path === targetPath)) throw new HttpError(404, `Not found: ${targetPath}`);
+    const name = basename(targetPath).replace(/\.md$/i, '');
+    const unique = idx.notes.filter((n) => basename(n.path).replace(/\.md$/i, '').toLowerCase() === name.toLowerCase()).length === 1;
+    const raw = await this.read(notePath);
+    const next = linkFirstMention(raw, phrase, unique ? name : targetPath.replace(/\.md$/i, ''));
+    if (next == null) return false;
+    await this.write(notePath, next);
+    return true;
+  }
+
+  /** Stops suggesting links to a note (or brings suggestions back). */
+  async ignoreMentions(targetPath: string, ignore: boolean): Promise<void> {
+    const settings = await this.readHealthSettings();
+    const set = new Set(settings.ignoreMentions);
+    if (ignore) set.add(targetPath);
+    else set.delete(targetPath);
+    await this.writeJson(this.healthPath, { ignoreMentions: [...set].sort() });
   }
 
   private async removeEmptyDirs(dir: string): Promise<void> {

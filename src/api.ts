@@ -1,4 +1,5 @@
 import type { VaultIndex, VaultInfo } from '../shared/types';
+import type { HealthReport } from '../shared/health';
 
 async function req(url: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(url, init);
@@ -34,6 +35,13 @@ export const api = {
       headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
       body: JSON.stringify({ slugPath, image }),
     }).then(() => undefined),
+  health: (): Promise<HealthReport & { ignored: string[] }> => req('/api/health').then((r) => r.json()),
+  linkMention: (path: string, phrase: string, target: string): Promise<boolean> =>
+    req('/api/link-mention', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify({ path, phrase, target }) })
+      .then((r) => r.json())
+      .then((j: { linked: boolean }) => j.linked),
+  ignoreMentions: (path: string, ignore: boolean) =>
+    req('/api/ignore-mentions', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify({ path, ignore }) }).then(() => undefined),
   rename: (from: string, to: string): Promise<{ moved: number; updated: string[] }> =>
     req('/api/rename', {
       method: 'POST',

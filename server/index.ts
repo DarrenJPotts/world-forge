@@ -71,6 +71,24 @@ app.put('/api/category-image', express.json({ limit: '10kb' }), async (req, res)
   res.status(204).end();
 });
 
+app.get('/api/health', async (_req, res) => {
+  res.json(await vault.health());
+});
+
+// One-click fixes from the health page.
+app.post('/api/link-mention', express.json({ limit: '10kb' }), async (req, res) => {
+  const { path: note, phrase, target } = (req.body ?? {}) as Record<string, unknown>;
+  if (typeof note !== 'string' || typeof phrase !== 'string' || typeof target !== 'string' || !phrase.trim()) throw new HttpError(400, 'Expected { path, phrase, target }');
+  res.json({ linked: await vault.linkMention(note, phrase, target) });
+});
+
+app.put('/api/ignore-mentions', express.json({ limit: '10kb' }), async (req, res) => {
+  const { path: target, ignore } = (req.body ?? {}) as Record<string, unknown>;
+  if (typeof target !== 'string' || typeof ignore !== 'boolean') throw new HttpError(400, 'Expected { path, ignore }');
+  await vault.ignoreMentions(target, ignore);
+  res.status(204).end();
+});
+
 // Rename or move a note, attachment or folder, updating links: { from, to }.
 app.post('/api/rename', express.json({ limit: '10kb' }), async (req, res) => {
   const { from, to } = (req.body ?? {}) as { from?: unknown; to?: unknown };
