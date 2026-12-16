@@ -3,7 +3,7 @@
  * its frontmatter, so it stays plain Markdown that Obsidian can still open:
  *
  *   type: map
- *   image: "[[Dolmir.webp]]"
+ *   image: "[[world-map.webp]]"
  *   pins:
  *     - { x: 41.2, y: 55, link: "[[Valehall]]", label: Valehall }
  *     - { x: 12, y: 30, label: Smugglers' cove, gm: true }
