@@ -442,3 +442,25 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .cm-live-preview .cm-lp-table a { color: var(--gold-bright); border-bottom: 1px solid rgba(220, 176, 90, 0.45); }
 .cm-live-preview .cm-lp-table a.missing { color: #d9817a; }
 .cm-live-preview .cm-lp-table, .cm-live-preview .cm-lp-table * { white-space: normal; word-break: normal; overflow-wrap: normal; }
+
+/* Tabs (TabBar.tsx) */
+.tab-bar { display: flex; align-items: stretch; background: var(--bg); border-bottom: 1px solid var(--line); min-height: 34px; position: relative; }
+.tab-strip { display: flex; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tab-strip::-webkit-scrollbar { display: none; }
+.tab { position: relative; display: flex; align-items: center; gap: 6px; flex: 0 1 190px; min-width: 90px; padding: 0 6px 0 12px; border-right: 1px solid var(--line); color: var(--muted); cursor: pointer; user-select: none; font-size: 13px; }
+.tab:hover { color: var(--text); background: var(--bg-2); }
+.tab.active { color: var(--text); background: var(--bg-2); box-shadow: inset 0 2px 0 var(--accent); }
+.tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-dirty { color: var(--accent-2); font-size: 10px; }
+.tab-close { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 15px; line-height: 1; opacity: 0; cursor: pointer; }
+.tab:hover .tab-close, .tab.active .tab-close, .tab:focus-visible .tab-close { opacity: 0.7; }
+.tab-close:hover { opacity: 1 !important; background: var(--bg-3); }
+.tab.drop-before::before, .tab.drop-after::after { content: ''; position: absolute; top: 4px; bottom: 4px; width: 2px; background: var(--accent); }
+.tab.drop-before::before { left: -1px; }
+.tab.drop-after::after { right: -1px; }
+.tab-new { flex: none; width: 34px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.tab-new:hover { color: var(--text); background: var(--bg-2); }
+.tab-menu { position: fixed; z-index: 50; display: flex; flex-direction: column; min-width: 140px; padding: 4px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
+.tab-menu button { text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 4px; color: var(--text); }
+.tab-menu button:hover:not(:disabled) { background: var(--bg-3); }
+.tab-menu button:disabled { color: var(--muted); }

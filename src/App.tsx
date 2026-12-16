@@ -25,6 +25,8 @@ import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
 import type { LiveLookups } from './components/livePreview';
 import type { EditorView } from '@codemirror/view';
+import { TabBar } from './components/TabBar';
+import { NO_TABS, closeOthers, closeTab, cycle, loadTabs, moveTab, navigate, openInNewTab, pruneMissing, restore, samePage, saveTabs, type Tab, type Tabs } from './components/tabs';
 
 type Mode = 'edit' | 'split' | 'read';
 interface Doc {
@@ -44,8 +46,7 @@ type Route =
   | { kind: 'sessions' }
   | null;
 
-function parseHash(): Route {
-  const h = window.location.hash;
+function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/note/')) return { kind: 'note', path: decodeURIComponent(h.slice(7)) };
   if (h.startsWith('#/new/')) return { kind: 'new', title: decodeURIComponent(h.slice(6)) };
   if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
@@ -92,6 +93,13 @@ export default function App() {
   const [assistant, setAssistant] = useState(() => localStorage.getItem('wf.assistant.open') === '1');
   const [assistantFocus, setAssistantFocus] = useState(0);
   const [selection, setSelection] = useState('');
+  // Open tabs: each remembers a page by its address; the address bar shows the active one.
+  const [tabs, setTabs] = useState<Tabs>(NO_TABS);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const tabsLoaded = useRef(false);
+  const closedTabs = useRef<string[]>([]);
+  const [switcherNewTab, setSwitcherNewTab] = useState(false);
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
@@ -176,6 +184,7 @@ export default function App() {
         return;
       }
       lastHash = window.location.hash;
+      if (r) setTabs((t) => navigate(t, window.location.hash));
       if (r?.kind === 'note') openPath(r.path);
       else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
@@ -341,6 +350,146 @@ export default function App() {
     () => (view.kind === 'category' && ctx ? findCategoryNode(categories, view.slug, ctx.subfolders) : null),
     [view, categories, ctx],
   );
+  // ---- Tabs ----
+  // Bring back last time's tabs for this vault once it's known, keeping the page now in view.
+  useEffect(() => {
+    if (!info || tabsLoaded.current) return;
+    tabsLoaded.current = true;
+    // Read now: the save below runs in this same pass, before the restored tabs are set.
+    const saved = loadTabs(info.root);
+    setTabs((cur) => restore(saved, cur));
+  }, [info]);
+  useEffect(() => {
+    if (info && tabsLoaded.current) saveTabs(info.root, tabs);
+  }, [info, tabs]);
+  // Tabs for notes that were deleted or renamed away go.
+  useEffect(() => {
+    if (!index) return;
+    const paths = new Set(index.notes.map((n) => n.path.toLowerCase()));
+    setTabs((t) => pruneMissing(t, (p) => paths.has(p.toLowerCase())));
+  }, [index]);
+
+  const showHash = (hash: string) => {
+    if (!samePage(window.location.hash, hash)) window.location.hash = hash;
+  };
+  const homeHash = useCallback(() => (homeMeta ? noteHref(homeMeta.path) : '#/world'), [homeMeta]);
+  const selectTab = useCallback((tab: Tab | null | undefined) => {
+    if (!tab) return;
+    setTabs((t) => ({ ...t, active: tab.id }));
+    showHash(tab.hash);
+  }, []);
+  const closeTabId = useCallback(
+    (id: string) => {
+      const before = tabsRef.current;
+      const closing = before.tabs.find((t) => t.id === id);
+      if (!closing) return;
+      closedTabs.current = [...closedTabs.current.slice(-19), closing.hash];
+      const after = closeTab(before, id);
+      if (!after.tabs.length) {
+        // Closing the last tab goes home, as a fresh tab.
+        const home = homeHash();
+        setTabs(navigate(NO_TABS, home));
+        showHash(home);
+        return;
+      }
+      setTabs(after);
+      const next = after.tabs.find((t) => t.id === after.active);
+      if (before.active === id && next) showHash(next.hash);
+    },
+    [homeHash],
+  );
+  const openTab = useCallback((href: string, background = false) => {
+    if (!href.startsWith('#/') || href.startsWith('#/new/')) {
+      window.location.hash = href;
+      return;
+    }
+    setTabs((t) => openInNewTab(t, href, undefined, !background));
+    if (!background) showHash(href);
+  }, []);
+
+  // Ctrl+click or middle-click a link: open it in a new tab. Tab shortcuts.
+  useEffect(() => {
+    const linkOf = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href^="#/"]') as HTMLAnchorElement | null;
+      return a?.getAttribute('href') ?? null;
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return;
+      const href = linkOf(e);
+      if (!href) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openTab(href);
+    };
+    const onAux = (e: MouseEvent) => {
+      if (e.button !== 1) return;
+      const href = linkOf(e);
+      if (!href) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openTab(href, true);
+    };
+    const onMiddleDown = (e: MouseEvent) => {
+      if (e.button === 1 && linkOf(e)) e.preventDefault(); // no autoscroll
+    };
+    const onOpenTab = (e: Event) => {
+      const { href, background } = (e as CustomEvent<{ href: string; background?: boolean }>).detail;
+      openTab(href, background);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = tabsRef.current;
+      const key = e.key.toLowerCase();
+      let handled = true;
+      if (key === 'w' && !e.shiftKey) {
+        if (t.active) closeTabId(t.active);
+      } else if (key === 't' && !e.shiftKey) {
+        setSwitcherNewTab(true);
+        setSwitcher(true);
+      } else if (key === 't' && e.shiftKey) {
+        const hash = closedTabs.current.pop();
+        if (hash) openTab(hash);
+      } else if (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') {
+        selectTab(cycle(t, e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1));
+      } else if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
+        selectTab(e.key === '9' ? t.tabs[t.tabs.length - 1] : t.tabs[Number(e.key) - 1]);
+      } else handled = false;
+      if (handled) e.preventDefault();
+    };
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('auxclick', onAux, true);
+    document.addEventListener('mousedown', onMiddleDown, true);
+    window.addEventListener('wf:open-tab', onOpenTab);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('auxclick', onAux, true);
+      document.removeEventListener('mousedown', onMiddleDown, true);
+      window.removeEventListener('wf:open-tab', onOpenTab);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openTab, closeTabId, selectTab]);
+
+  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', graph: 'Relationships', sessions: 'Session log' };
+  const tabTitle = useCallback(
+    (hash: string): { title: string; detail?: string } => {
+      const route = parseHash(hash);
+      if (route?.kind === 'note') {
+        const note = index?.notes.find((n) => n.path.toLowerCase() === route.path.toLowerCase());
+        const folder = route.path.includes('/') ? route.path.slice(0, route.path.lastIndexOf('/')) : '';
+        return { title: note?.title ?? route.path.split('/').pop()!.replace(/\.md$/i, ''), detail: folder || undefined };
+      }
+      if (route?.kind === 'category') {
+        const node = ctx ? findCategoryNode(categories, route.slug, ctx.subfolders) : null;
+        return { title: node?.label ?? route.slug, detail: 'Category' };
+      }
+      if (route) return { title: PAGE_TITLES[route.kind] ?? route.kind, detail: 'Page' };
+      return { title: hash };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [index, categories, ctx],
+  );
+
   const coverChosen = categoryNode ? index?.categoryImages[categoryNode.slugPath] ?? null : null;
   const coverPath =
     categoryNode && index
@@ -451,6 +600,24 @@ export default function App() {
       />
 
       <main className="main">
+        {tabs.tabs.length > 0 && (
+          <TabBar
+            tabs={tabs}
+            titleFor={tabTitle}
+            dirty={!!doc && doc.text !== doc.saved && view.kind === 'note'}
+            onSelect={(id) => selectTab(tabs.tabs.find((t) => t.id === id))}
+            onClose={closeTabId}
+            onCloseOthers={(id) => {
+              setTabs((t) => closeOthers(t, id));
+              selectTab(tabs.tabs.find((t) => t.id === id));
+            }}
+            onMove={(id, to) => setTabs((t) => moveTab(t, id, to))}
+            onNew={() => {
+              setSwitcherNewTab(true);
+              setSwitcher(true);
+            }}
+          />
+        )}
         <header className="toolbar">
           <div className="crumbs">
             {showingNote && doc ? (
@@ -611,8 +778,13 @@ export default function App() {
             { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
             { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
           ]}
-          onClose={() => setSwitcher(false)}
+          onClose={() => {
+            setSwitcher(false);
+            setSwitcherNewTab(false);
+          }}
           onNew={(title) => (window.location.hash = newHref(title))}
+          onOpen={switcherNewTab ? (href) => openTab(href) : undefined}
+          placeholder={switcherNewTab ? 'Open in a new tab…' : undefined}
         />
       )}
       {renaming && (

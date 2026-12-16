@@ -444,10 +444,13 @@ export function livePreview(lookups: () => LiveLookups): Extension {
         // and use the arrow keys to edit its text.)
         mousedown(e) {
           const el = (e.target as HTMLElement).closest<HTMLElement>('[data-lp-href],[data-lp-url]');
-          if (!el || e.button !== 0) return false;
+          if (!el || e.button > 1) return false;
           e.preventDefault();
           const href = el.dataset.lpHref;
-          if (href) window.location.hash = href.replace(/^#/, '');
+          // Ctrl+click or middle-click opens the note in a new tab (the app listens for this).
+          if (href && (e.button === 1 || e.ctrlKey || e.metaKey)) {
+            window.dispatchEvent(new CustomEvent('wf:open-tab', { detail: { href, background: e.button === 1 } }));
+          } else if (href) window.location.hash = href.replace(/^#/, '');
           else if (el.dataset.lpUrl) window.open(el.dataset.lpUrl, '_blank', 'noopener');
           return true;
         },
