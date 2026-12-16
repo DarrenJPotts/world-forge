@@ -549,6 +549,69 @@ export class Vault {
     await this.writeJson(this.healthPath, { ignoreMentions: [...set].sort() });
   }
 
+  /**
+   * Deletes a note, attachment or folder by moving it into the vault's .trash folder (where
+   * Obsidian's own trash goes), keeping its path inside, so it can be restored. Links to it are
+   * left as they are and show as missing.
+   */
+  async trash(rel: string): Promise<{ path: string; trashed: string; files: number }> {
+    const abs = this.resolve(rel);
+    const from = path.relative(this.root, abs).split(path.sep).join('/');
+    if (from.split('/')[0].toLowerCase() === '.worldforge') throw new HttpError(400, 'Worldforge’s own settings can’t be deleted here');
+    let stat: fs.Stats;
+    try {
+      stat = await fsp.stat(abs);
+    } catch {
+      throw new HttpError(404, `Not found: ${from}`);
+    }
+    // .trash/<path>, or .trash/<path> 2, 3… if something by that name was deleted before.
+    const ext = stat.isFile() ? path.posix.extname(from) : '';
+    const stem = from.slice(0, from.length - ext.length);
+    let trashed = `.trash/${from}`;
+    for (let n = 2; fs.existsSync(path.join(this.root, trashed)); n++) trashed = `.trash/${stem} ${n}${ext}`;
+    const files = await this.moveTree(abs, path.join(this.root, trashed));
+    this.cache = null;
+    return { path: from, trashed, files };
+  }
+
+  /** Puts something deleted with trash() back where it was. */
+  async restore(trashed: string, rel: string): Promise<{ path: string }> {
+    const src = path.resolve(this.root, trashed);
+    const trashRoot = path.join(this.root, '.trash');
+    if (typeof trashed !== 'string' || !src.startsWith(trashRoot + path.sep)) throw new HttpError(400, 'Not in the vault’s trash');
+    if (!fs.existsSync(src)) throw new HttpError(404, 'It is no longer in the trash');
+    const dest = this.resolve(rel);
+    if (fs.existsSync(dest)) throw new HttpError(409, `Something already exists at ${rel}`);
+    await this.moveTree(src, dest);
+    // Tidy the folders it leaves empty in the trash.
+    for (let dir = path.dirname(src); dir.startsWith(trashRoot + path.sep); dir = path.dirname(dir)) {
+      try {
+        await fsp.rmdir(dir);
+      } catch {
+        break;
+      }
+    }
+    this.cache = null;
+    return { path: path.relative(this.root, dest).split(path.sep).join('/') };
+  }
+
+  /** Moves a file, or a folder file by file (on Windows a watched folder can't be renamed whole). Returns the file count. */
+  private async moveTree(src: string, dest: string): Promise<number> {
+    const stat = await fsp.stat(src);
+    if (stat.isFile()) {
+      await fsp.mkdir(path.dirname(dest), { recursive: true });
+      await fsp.rename(src, dest);
+      return 1;
+    }
+    let count = 0;
+    await fsp.mkdir(dest, { recursive: true });
+    for (const e of await fsp.readdir(src, { withFileTypes: true })) {
+      count += await this.moveTree(path.join(src, e.name), path.join(dest, e.name));
+    }
+    await this.removeEmptyDirs(src);
+    return count;
+  }
+
   private async removeEmptyDirs(dir: string): Promise<void> {
     let entries: fs.Dirent[];
     try {

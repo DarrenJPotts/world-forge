@@ -120,6 +120,10 @@ interface VisibilityCtx {
 }
 const Visibility = createContext<VisibilityCtx | null>(null);
 
+/** Opens the right-click menu (Rename, Delete) for a note or folder. Null in Player view. */
+type OpenMenu = (e: MouseEvent, path: string, isFolder: boolean) => void;
+const RowMenu = createContext<OpenMenu | null>(null);
+
 const PLUS = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 
 const EYE = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z" /><circle cx="12" cy="12" r="3.2" /></svg>;
@@ -181,10 +185,11 @@ function NoteEye({ note }: { note: NoteMeta }) {
 }
 
 function NoteLink({ note, current, eye }: { note: NoteMeta; current: boolean; eye?: boolean }) {
+  const openMenu = useContext(RowMenu);
   const status = note.gm ? 'gm' : note.publish ? 'public' : 'private';
   const statusLabel = note.gm ? 'GM only' : note.publish ? 'Published' : 'Private';
   const link = (
-    <a href={noteHref(note.path)} className={`note-link ${current ? 'current' : ''}`} aria-current={current ? 'page' : undefined}>
+    <a href={noteHref(note.path)} className={`note-link ${current ? 'current' : ''}`} aria-current={current ? 'page' : undefined} onContextMenu={openMenu ? (e) => openMenu(e, note.path, false) : undefined}>
       <span className={`dot ${status}`} title={statusLabel} aria-label={statusLabel} />
       <span className="note-title">{note.title}</span>
     </a>
@@ -200,13 +205,14 @@ function NoteLink({ note, current, eye }: { note: NoteMeta; current: boolean; ey
 
 function FolderView({ folder, currentPath, depth }: { folder: Folder; currentPath: string | null; depth: number }) {
   const v = useContext(Visibility);
+  const openMenu = useContext(RowMenu);
   const folders = [...folder.folders.values()].sort((a, b) => collator.compare(a.name, b.name));
   const notes = [...folder.notes].sort((a, b) => collator.compare(a.title, b.title));
   return (
     <>
       {folders.map((f) => (
         <details key={f.name} open={depth === 0 && !f.name.startsWith('_')} className={v && folderState(f.path, v.rules).state === 'hidden' ? 'vis-hidden' : undefined}>
-          <summary>
+          <summary onContextMenu={openMenu ? (e) => openMenu(e, f.path, true) : undefined}>
             <span className="folder-name">{f.name}</span>
             {v && (
               <button type="button" className="folder-rename" title={`Rename or move “${f.name}” (links update automatically)`} aria-label={`Rename ${f.name}`} onClick={(e) => (stop(e), v.rename(f.path, true))}>
@@ -247,7 +253,36 @@ export function Sidebar(props: {
   onRename: (path: string, isFolder: boolean) => void;
   /** Off in Player view. */
   onNewIn?: (folder: string) => void;
+  /** Off in Player view. */
+  onDelete?: (path: string, isFolder: boolean) => void;
 }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; path: string; isFolder: boolean } | null>(null);
+  const openMenu = useMemo<OpenMenu | null>(
+    () =>
+      props.onDelete
+        ? (e, path, isFolder) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - 90), path, isFolder });
+          }
+        : null,
+    [props.onDelete],
+  );
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('mousedown', close);
+    window.addEventListener('blur', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [menu]);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'world' | 'files'>(() => (localStorage.getItem('wf.tab') as 'world' | 'files') || 'world');
   const tree = useMemo(() => buildTree(props.notes), [props.notes]);
@@ -292,6 +327,7 @@ export function Sidebar(props: {
           <button role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'active' : ''} onClick={() => switchTab('files')}>Files</button>
         </div>
       )}
+      <RowMenu.Provider value={openMenu}>
       <div className="tree">
         {results ? (
           results.length ? results.map((n) => <NoteLink key={n.path} note={n} current={n.path === props.currentPath} />) : <div className="muted pad">No matches</div>
@@ -312,6 +348,17 @@ export function Sidebar(props: {
           </Visibility.Provider>
         )}
       </div>
+      </RowMenu.Provider>
+      {menu && (
+        <div className="tab-menu" style={{ left: menu.x, top: menu.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>
+          <button type="button" role="menuitem" onClick={() => (setMenu(null), props.onRename(menu.path, menu.isFolder))}>
+            Rename or move…
+          </button>
+          <button type="button" role="menuitem" className="danger" onClick={() => (setMenu(null), props.onDelete?.(menu.path, menu.isFolder))}>
+            Delete…
+          </button>
+        </div>
+      )}
       <div className="legend">
         <span><span className="dot public" /> Published</span>
         <span><span className="dot private" /> Private</span>
