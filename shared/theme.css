@@ -411,3 +411,16 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 /* ---------- Secrets shared with one player ---------- */
 .wa-article aside.secret-for { border-color: #5fa8d3; background: rgba(95, 168, 211, 0.08); }
 .wa-article aside.secret-for .secret-label { color: #8cc4e6; }
+
+/* ---------- Session log ---------- */
+.wa-sessions { list-style: none; margin: 0; padding: 0; }
+.wa-session { display: flex; gap: 22px; padding: 22px 0; border-bottom: 1px solid rgba(195, 154, 69, 0.25); }
+.wa-session-num { flex: none; width: 74px; height: 74px; display: grid; place-content: center; text-align: center; border: 1px solid var(--gold); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px rgba(195, 154, 69, 0.5); font: 700 26px/1 var(--wa-heading); color: var(--heading); }
+.wa-session-num small { display: block; margin-bottom: 4px; font: 600 9px/1 var(--wa-heading); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
+.wa-session-body { min-width: 0; flex: 1; }
+.wa-session-body h2 { margin: 0 0 2px; font: 700 22px/1.25 var(--wa-heading); color: var(--heading); }
+.wa-session-date { font: italic 15px var(--wa-serif); color: var(--ink-soft); }
+.wa-session-recap { margin-top: 10px; }
+.wa-session-empty, .wa-session-note { margin: 10px 0 0; font: italic 15px/1.5 var(--wa-serif); color: var(--ink-soft); }
+.wa-session-notes { margin-top: 12px; }
+@media (max-width: 560px) { .wa-session { gap: 14px; } .wa-session-num { width: 56px; height: 56px; font-size: 20px; } }

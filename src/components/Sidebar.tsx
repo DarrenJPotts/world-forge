@@ -285,6 +285,7 @@ export function Sidebar(props: {
             {props.homePath ? navLink(noteHref(props.homePath), 'Home') : null}
             {navLink('#/world', 'World overview')}
             {navLink('#/timeline', 'Timeline')}
+            {navLink('#/sessions', 'Session log')}
             {navLink('#/graph', 'Relationships')}
             {props.subfolders && navLink('#/health', 'Vault health')}
             <div className="nav-heading">Categories</div>

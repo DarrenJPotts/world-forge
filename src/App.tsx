@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, newHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
-import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderRelationsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
+import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
 import { relationIndex } from '../shared/relations';
+import { sessionList } from '../shared/sessions';
 import { samePlayer } from '../shared/markdown';
 import { addPin, movePin, plain, type MapPin } from '../shared/maps';
 import { initPreviews, setPreviewSource } from '../shared/interactive';
@@ -16,6 +17,7 @@ import { Editor } from './components/Editor';
 import { Preview, PagePane } from './components/Preview';
 import { LinksPanel } from './components/LinksPanel';
 import { NewNoteDialog } from './components/NewNoteDialog';
+import { QuickSwitcher } from './components/QuickSwitcher';
 import { RenameDialog } from './components/RenameDialog';
 import { HealthPage } from './components/HealthPage';
 import { planRename } from '../shared/rename';
@@ -35,6 +37,7 @@ type Route =
   | { kind: 'world' }
   | { kind: 'health' }
   | { kind: 'graph' }
+  | { kind: 'sessions' }
   | null;
 
 function parseHash(): Route {
@@ -46,10 +49,11 @@ function parseHash(): Route {
   if (h === '#/world') return { kind: 'world' };
   if (h === '#/health') return { kind: 'health' };
   if (h === '#/graph') return { kind: 'graph' };
+  if (h === '#/sessions') return { kind: 'sessions' };
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' };
+type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -70,6 +74,7 @@ export default function App() {
   const [playerView, setPlayerView] = useState(false);
   // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
   const [viewAs, setViewAs] = useState<string | null>(null);
+  const [switcher, setSwitcher] = useState(false);
   const [newNote, setNewNote] = useState<{ title: string } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -142,6 +147,7 @@ export default function App() {
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
       else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health' }));
       else if (r?.kind === 'graph') flush().then(() => setView({ kind: 'graph' }));
+      else if (r?.kind === 'sessions') flush().then(() => setView({ kind: 'sessions' }));
     };
     onHash();
     window.addEventListener('hashchange', onHash);
@@ -164,6 +170,11 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'o')) {
+        e.preventDefault();
+        setSwitcher((v) => !v);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         flush();
@@ -222,6 +233,7 @@ export default function App() {
       homeHref: home ? noteHref(home.path) : '#/world',
       timelineHref: '#/timeline',
       graphHref: '#/graph',
+      sessionsHref: '#/sessions',
       viewer: playerView ? viewAs : null,
       relations: relationIndex(index.notes, { player: playerView, visible: (p) => isVisible(byPath.get(p)) }),
       categoryHref: (slug) => `#/category/${slug}`,
@@ -295,10 +307,11 @@ export default function App() {
     if (!ctx || view.kind === 'note' || view.kind === 'health') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage(ctx);
+    if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
     if (view.kind === 'world') return renderHomePage(null, ctx, { player: playerView, categories, recent }).html;
     const node = findCategoryNode(categories, view.slug, ctx.subfolders);
     return node ? renderCategoryPage(node, ctx) : `<div class="wa-article"><div class="wa-layout no-sidebar"><p class="wa-empty">No articles in this category${playerView ? ' are visible to players' : ''}.</p></div></div>`;
-  }, [ctx, view, visibleNotes, categories, playerView, recent]);
+  }, [ctx, view, visibleNotes, categories, playerView, recent, index]);
 
   const noteTitles = useMemo(() => [...new Set((index?.notes ?? []).filter((n) => !n.drawing).map((n) => n.title))].sort(), [index]);
 
@@ -393,7 +406,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -500,6 +513,20 @@ export default function App() {
 
       <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
 
+      {switcher && index && (
+        <QuickSwitcher
+          notes={index.notes}
+          pages={[
+            { label: 'Home', detail: 'Page', href: '#/world', keys: 'world overview' },
+            { label: 'Timeline', detail: 'Page', href: '#/timeline', keys: 'history' },
+            { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
+            { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
+            { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
+          ]}
+          onClose={() => setSwitcher(false)}
+          onNew={(title) => (window.location.hash = newHref(title))}
+        />
+      )}
       {renaming && (
         <RenameDialog path={renaming.path} isFolder={renaming.isFolder} folders={folderList} onCancel={() => setRenaming(null)} onRename={doRename} />
       )}
