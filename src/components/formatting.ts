@@ -261,6 +261,8 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Ctrl+Shift+T', label: 'Reopen the last closed tab' },
   { keys: 'Ctrl+Tab / Ctrl+Shift+Tab', label: 'Next / previous tab (also Ctrl+PgDn / Ctrl+PgUp)' },
   { keys: 'Ctrl+1 … 9', label: 'Go to tab 1 to 8, or the last tab' },
+  { keys: 'Ctrl+\\', label: 'Hide or show the sidebar' },
+  { keys: 'Ctrl+Shift+\\', label: 'Hide or show the links panel' },
   { keys: 'Ctrl+click', label: 'Open a link in a new tab (middle-click: in the background)' },
 ];
 
