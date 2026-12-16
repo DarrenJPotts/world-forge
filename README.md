@@ -179,7 +179,7 @@ Notes without a `type` are grouped by their top-level folder, so `04 - NPCs/…`
 ```yaml
 ---
 type: map
-image: "[[Marrow.webp]]"
+image: "[[world-map.webp]]"
 pins:
   - { x: 41.2, y: 55, link: "[[Marrowgate]]", label: Marrowgate }
 ---
