@@ -21,6 +21,7 @@ import {
   renderTimelinePage, timelineData, type PageContext,
 } from '../shared/layout';
 import { categoryOf, type NoteMeta } from '../shared/types';
+import { plain } from '../shared/maps';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -187,7 +188,12 @@ ${opts.main}
     await fsp.writeFile(path.join(outDir, 'timeline.html'), page({ title: 'Timeline', main: renderTimelinePage(timeline, ctx), active: 'Timeline' }));
   }
 
-  const search = articles.map((n) => ({ t: n.title, a: n.aliases, k: categoryOf(n).kind, h: hrefOf.get(n.path) }));
+  // Also the data for hover previews: summary (or the public excerpt) and card image.
+  const search = articles.map((n) => {
+    const img = ctx.fileUrl(n.image ?? n.banner);
+    const s = n.summary ? plain(n.summary) : n.excerpt;
+    return { t: n.title, a: n.aliases, k: categoryOf(n).kind, h: hrefOf.get(n.path), ...(s ? { s } : {}), ...(img ? { i: img } : {}) };
+  });
   await fsp.writeFile(path.join(outDir, 'search-index.js'), `window.WF_SEARCH=${JSON.stringify(search).replace(/</g, '\\u003c')};\n`);
 
   for (const [file, name] of assets) await fsp.copyFile(vault.resolve(file), path.join(outDir, 'assets', name));

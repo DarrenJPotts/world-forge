@@ -331,8 +331,115 @@ function initTimeline(tl: HTMLElement) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Hover previews for article links
+// ---------------------------------------------------------------------------
+
+/** What a hover card shows: title, kind, summary, image URL. */
+export interface PreviewData {
+  t: string;
+  k?: string;
+  s?: string;
+  i?: string;
+}
+
+let previewSource: ((href: string) => PreviewData | null) | null = null;
+let previewsReady = false;
+
+/** Sets how a link's href maps to its preview (the editor and site differ). */
+export function setPreviewSource(fn: (href: string) => PreviewData | null): void {
+  previewSource = fn;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/**
+ * Shows a small card when hovering or focusing a link to another article.
+ * Installed once per page, with delegated listeners.
+ */
+export function initPreviews(): void {
+  if (previewsReady || typeof document === 'undefined') return;
+  previewsReady = true;
+  const card = document.createElement('div');
+  card.className = 'wa-hovercard';
+  card.hidden = true;
+  card.setAttribute('role', 'tooltip');
+  document.body.appendChild(card);
+
+  let showTimer = 0;
+  let hideTimer = 0;
+  let current: HTMLAnchorElement | null = null;
+
+  const target = (el: EventTarget | null): HTMLAnchorElement | null => {
+    const a = (el as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!a || !a.closest('.wa-article')) return null;
+    if (a.closest('.wa-card, .wa-tile, .wa-pin, .wa-crumbs, .wa-map, .wa-toc, .wa-hovercard')) return null;
+    return a;
+  };
+
+  const hide = () => {
+    clearTimeout(showTimer);
+    card.hidden = true;
+    current = null;
+  };
+
+  const show = (a: HTMLAnchorElement) => {
+    const data = previewSource?.(a.getAttribute('href') ?? '');
+    if (!data) return;
+    current = a;
+    card.innerHTML =
+      (data.i ? `<div class="wa-hovercard-img" style="background-image:url('${esc(data.i).replace(/'/g, '%27')}')"></div>` : '') +
+      `<div class="wa-hovercard-text">${data.k ? `<small>${esc(data.k)}</small>` : ''}<strong>${esc(data.t)}</strong>${data.s ? `<p>${esc(data.s)}</p>` : ''}</div>`;
+    card.classList.toggle('has-img', !!data.i);
+    card.hidden = false;
+    const r = a.getBoundingClientRect();
+    const w = card.offsetWidth;
+    const h = card.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    const below = r.bottom + 8 + h < window.innerHeight || r.top - 8 - h < 0;
+    card.style.left = `${left}px`;
+    card.style.top = `${below ? r.bottom + 8 : r.top - 8 - h}px`;
+  };
+
+  const enter = (e: Event) => {
+    const a = target(e.target);
+    if (!a) return;
+    clearTimeout(hideTimer);
+    if (a === current) return;
+    clearTimeout(showTimer);
+    showTimer = window.setTimeout(() => show(a), e.type === 'focusin' ? 0 : 280);
+  };
+  const leave = (e: Event) => {
+    const a = target(e.target);
+    if (!a && !(e.target as HTMLElement)?.closest?.('.wa-hovercard')) return;
+    clearTimeout(showTimer);
+    hideTimer = window.setTimeout(hide, 180);
+  };
+
+  // Hover only where there is a real pointer; on touch, a tap just follows the link.
+  if (window.matchMedia?.('(hover: hover)').matches !== false) {
+    document.addEventListener('mouseover', enter);
+    document.addEventListener('mouseout', leave);
+  }
+  document.addEventListener('focusin', enter);
+  document.addEventListener('focusout', leave);
+  card.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+  card.addEventListener('mouseleave', () => (hideTimer = window.setTimeout(hide, 180)));
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && hide());
+  window.addEventListener('scroll', hide, true);
+  document.addEventListener('click', hide);
+}
+
 // On the player site, run automatically.
 if (typeof window !== 'undefined' && (window as unknown as { WF_AUTO_INIT?: boolean }).WF_AUTO_INIT) {
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => initInteractive());
-  else initInteractive();
+  const start = () => {
+    initInteractive();
+    // The search index doubles as preview data: { t, k, s, i, h } per published article.
+    const entries = ((window as unknown as { WF_SEARCH?: (PreviewData & { h: string })[] }).WF_SEARCH ?? []);
+    const byHref = new Map(entries.map((e) => [e.h, e]));
+    setPreviewSource((href) => byHref.get(href.split('#')[0]) ?? null);
+    initPreviews();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 }
