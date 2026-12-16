@@ -100,5 +100,6 @@ export const assistantApi = {
   providers: (): Promise<ProviderInfo[]> => req('/api/assistant/providers').then((r) => r.json()),
   saveProvider: (p: ProviderInput): Promise<ProviderInfo> => req('/api/assistant/providers', jsonInit('PUT', p)).then((r) => r.json()),
   deleteProvider: (id: string) => req(`/api/assistant/providers/${encodeURIComponent(id)}`, jsonInit('DELETE')).then(() => undefined),
+  providerStatus: (id: string): Promise<{ ok: boolean; text: string }> => req(`/api/assistant/providers/${encodeURIComponent(id)}/status`).then((r) => r.json()),
   models: (id: string): Promise<string[]> => req(`/api/assistant/providers/${encodeURIComponent(id)}/models`).then((r) => r.json()),
 };

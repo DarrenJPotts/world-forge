@@ -156,6 +156,7 @@ It works with whichever AI you choose. Click the ⚙ button in the panel and add
 
 | Provider | What you need |
 | --- | --- |
+| Codex CLI (ChatGPT sign-in) | Your ChatGPT plan, no API key: install the Codex CLI and run `codex login` once. **Check Codex** in the dialog confirms it is signed in. |
 | OpenAI (GPT models) | An API key from platform.openai.com. A ChatGPT Plus or Pro subscription does not include API use; the API is billed separately. |
 | Anthropic (Claude) | An API key from console.anthropic.com. |
 | Google Gemini | An API key from Google AI Studio. |
@@ -169,6 +170,8 @@ It works with whichever AI you choose. Click the ⚙ button in the panel and add
 - **Context:** the panel tells the assistant which note you have open and what you selected in it. Select a paragraph, click **Ask AI about selection**, and say what to do with it. Type `@` to point it at other notes.
 - **Permissions:** *Ask before edits* (the default) shows each change as a word-by-word diff, with Allow, or Deny with a note saying what to do instead. *Auto-accept edits* lets changes through. *Plan only* lets it look but not change anything, and it answers with a plan. Whatever you approve, it can only touch Markdown notes inside the vault, never `.obsidian` or anything outside.
 - **History:** **History** reopens earlier conversations in this vault. They are kept in `~/.worldforge/chats`.
+
+**With Codex CLI**, Worldforge runs `codex exec` on this computer for each message, in Codex's read-only sandbox and without your own Codex config (so none of your other Codex tools or MCP servers come along). Codex reads and changes notes only through Worldforge's note tools, which it reaches over a private local address that lasts one message, so edits still show the same diff and Allow / Deny card. Chats continue Codex's own conversation, and usage counts against your ChatGPT plan.
 
 Your messages and the notes the assistant reads are sent to the provider you picked (with Ollama or LM Studio they stay on your computer). Usage is billed by that provider.
 

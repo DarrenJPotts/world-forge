@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { PROVIDER_PRESETS, type ProviderInfo, type ProviderInput, type ProviderKind } from '../shared/assistant';
 import type { ToolSpec } from './assistant-tools';
+import { codexModels } from './assistant-codex';
 
 /**
  * AI providers for the assistant. Settings (with API keys) live in Worldforge's own folder
@@ -17,7 +18,7 @@ import type { ToolSpec } from './assistant-tools';
 export const DATA_DIR = process.env.WORLDFORGE_HOME ? path.resolve(process.env.WORLDFORGE_HOME) : path.join(os.homedir(), '.worldforge');
 const SETTINGS = path.join(DATA_DIR, 'assistant.json');
 
-interface StoredProvider {
+export interface StoredProvider {
   id: string;
   name: string;
   kind: ProviderKind;
@@ -25,6 +26,7 @@ interface StoredProvider {
   models: string[];
   apiKey?: string;
   envKey?: string;
+  command?: string;
 }
 
 async function readSettings(): Promise<StoredProvider[]> {
@@ -46,7 +48,7 @@ async function writeSettings(providers: StoredProvider[]): Promise<void> {
 const keyOf = (p: StoredProvider) => p.apiKey || (p.envKey ? process.env[p.envKey] : undefined) || '';
 
 function info(p: StoredProvider): ProviderInfo {
-  return { id: p.id, name: p.name, kind: p.kind, baseURL: p.baseURL, models: p.models, key: p.apiKey ? 'saved' : p.envKey && process.env[p.envKey] ? 'env' : 'none', envKey: p.envKey };
+  return { id: p.id, name: p.name, kind: p.kind, baseURL: p.baseURL, models: p.models, key: p.apiKey ? 'saved' : p.envKey && process.env[p.envKey] ? 'env' : 'none', envKey: p.envKey, command: p.command };
 }
 
 /**
@@ -70,9 +72,9 @@ export async function getProvider(id: string): Promise<StoredProvider | undefine
 }
 
 export async function saveProvider(input: ProviderInput): Promise<ProviderInfo> {
-  if (input.kind !== 'openai' && input.kind !== 'anthropic') throw new Error('Unknown provider type');
-  const baseURL = input.baseURL.trim();
-  if (!/^https?:\/\/[^\s]+$/i.test(baseURL)) throw new Error('The address must start with http:// or https://');
+  if (input.kind !== 'openai' && input.kind !== 'anthropic' && input.kind !== 'codex') throw new Error('Unknown provider type');
+  const baseURL = input.kind === 'codex' ? '' : input.baseURL.trim();
+  if (input.kind !== 'codex' && !/^https?:\/\/[^\s]+$/i.test(baseURL)) throw new Error('The address must start with http:// or https://');
   const providers = await allProviders();
   const existing = input.id ? providers.find((p) => p.id === input.id) : undefined;
   const next: StoredProvider = {
@@ -82,7 +84,8 @@ export async function saveProvider(input: ProviderInput): Promise<ProviderInfo> 
     baseURL,
     models: [...new Set(input.models.map((m) => m.trim()).filter(Boolean))],
     envKey: input.envKey?.trim() || existing?.envKey,
-    apiKey: input.apiKey === undefined ? existing?.apiKey : input.apiKey.trim() || undefined,
+    apiKey: input.kind === 'codex' ? undefined : input.apiKey === undefined ? existing?.apiKey : input.apiKey.trim() || undefined,
+    command: input.kind === 'codex' ? input.command?.trim().replace(/^"(.*)"$/, '$1') || undefined : undefined,
   };
   await writeSettings(existing ? providers.map((p) => (p.id === next.id ? next : p)) : [...providers, next]);
   return info(next);
@@ -105,6 +108,7 @@ function anthropic(p: StoredProvider) {
 
 /** The models a provider offers, from its own list. */
 export async function fetchModels(p: StoredProvider): Promise<string[]> {
+  if (p.kind === 'codex') return codexModels(p);
   const ids: string[] = [];
   if (p.kind === 'anthropic') {
     for await (const m of anthropic(p).models.list()) ids.push(m.id);
