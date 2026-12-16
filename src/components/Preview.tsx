@@ -34,6 +34,8 @@ export function Preview(props: {
   home?: { categories: Category[]; recent: NoteMeta[] };
   noteTitles: string[];
   onAddPin: (pin: MapPin) => void;
+  /** Moves frontmatter pin number `src` (drag in "Move pins" mode). */
+  onMovePin: (src: number, x: number, y: number) => void;
   /** Vault files, for the image picker. */
   files: string[];
   /** Sets or removes one frontmatter field of this note. */
@@ -46,6 +48,20 @@ export function Preview(props: {
   const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
   const [picking, setPicking] = useState(false);
   const [dating, setDating] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const onMovePin = useRef(props.onMovePin);
+  onMovePin.current = props.onMovePin;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onMove = (e: Event) => {
+      const d = (e as CustomEvent<{ src: number; x: number; y: number }>).detail;
+      onMovePin.current(d.src, d.x, d.y);
+    };
+    el.addEventListener('wf-pin-move', onMove);
+    return () => el.removeEventListener('wf-pin-move', onMove);
+  }, []);
 
   const page = useMemo(() => {
     if (meta.drawing) return null;
@@ -101,7 +117,7 @@ export function Preview(props: {
   };
 
   return (
-    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''}`} ref={ref} onClickCapture={pinMode ? onClick : undefined} onClick={pinMode ? undefined : onClick}>
+    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''}`} ref={ref} onClickCapture={pinMode ? onClick : undefined} onClick={pinMode ? undefined : onClick}>
       {(playerView && !props.visible) || page.error || !playerView ? (
         <div className="preview-notices">
           {playerView && !props.visible && (
@@ -122,8 +138,13 @@ export function Preview(props: {
               )}
               {meta.chronology && <span className="muted small">Chronology: {meta.chronology.events.length} events on the timeline.</span>}
               {isMap && (
-                <button className={pinMode ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), setPinMode((p) => !p))}>
+                <button className={pinMode ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), setMoving(false), setPinMode((p) => !p))}>
                   {pinMode ? 'Click the map to place a pin (Esc to stop)' : '+ Add map pin'}
+                </button>
+              )}
+              {isMap && Array.isArray(page.data.pins) && page.data.pins.length > 0 && (
+                <button className={moving ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), setPinMode(false), setMoving((m) => !m))} title="Drag pins to new places">
+                  {moving ? 'Done moving pins' : 'Move pins'}
                 </button>
               )}
               {isMap && <span className="muted small">Scroll or pinch to zoom, drag to pan. Pins are saved in this note’s frontmatter.</span>}
@@ -170,6 +191,7 @@ export function Preview(props: {
       {draft && (
         <PinDialog
           titles={props.noteTitles}
+          types={[...new Set((Array.isArray(page.data.pins) ? page.data.pins : []).map((p) => (p && typeof p === 'object' ? (p as { type?: unknown }).type : null)).filter((t): t is string => typeof t === 'string'))]}
           onCancel={() => setDraft(null)}
           onSave={(p) => {
             props.onAddPin({ ...draft, ...p });
@@ -182,9 +204,12 @@ export function Preview(props: {
   );
 }
 
-function PinDialog(props: { titles: string[]; onCancel: () => void; onSave: (p: Omit<MapPin, 'x' | 'y'>) => void }) {
+const PIN_TYPES = ['city', 'town', 'castle', 'temple', 'ruin', 'dungeon', 'forest', 'mountain', 'port', 'tavern', 'camp', 'battle', 'person'];
+
+function PinDialog(props: { titles: string[]; types: string[]; onCancel: () => void; onSave: (p: Omit<MapPin, 'x' | 'y'>) => void }) {
   const [link, setLink] = useState('');
   const [label, setLabel] = useState('');
+  const [type, setType] = useState('');
   const [gm, setGm] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
   useEffect(() => linkRef.current?.focus(), []);
@@ -192,7 +217,7 @@ function PinDialog(props: { titles: string[]; onCancel: () => void; onSave: (p: 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const target = link.trim().replace(/^\[\[|\]\]$/g, '');
-    props.onSave({ link: target ? `[[${target}]]` : undefined, label: label.trim() || undefined, gm });
+    props.onSave({ link: target ? `[[${target}]]` : undefined, label: label.trim() || undefined, gm, type: type.trim() || undefined });
   };
 
   return (
@@ -211,6 +236,15 @@ function PinDialog(props: { titles: string[]; onCancel: () => void; onSave: (p: 
         <label>
           Label
           <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={link || 'Shown on hover'} />
+        </label>
+        <label>
+          Category (sets the icon and legend filter)
+          <input list="wf-pin-types" value={type} onChange={(e) => setType(e.target.value)} placeholder="e.g. town, ruin, tavern; empty: from the article" />
+          <datalist id="wf-pin-types">
+            {[...new Set([...props.types, ...PIN_TYPES])].map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
         </label>
         <label className="check">
           <input type="checkbox" checked={gm} onChange={(e) => setGm(e.target.checked)} />

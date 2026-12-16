@@ -115,8 +115,45 @@ function initMap(fig: HTMLElement) {
   let moved = 0;
   let pinchDist = 0;
 
+  // Editor only: drag frontmatter pins to move them (the pane adds .pins-movable).
+  // The new spot is announced with a 'wf-pin-move' event: { src, x, y } in percent.
+  let draggingPin: HTMLElement | null = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin[data-src]');
+    if (!pin || !fig.closest('.pins-movable') || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    draggingPin = pin;
+    moved = 0;
+    pin.setPointerCapture(e.pointerId);
+    pin.classList.add('moving');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!draggingPin) return;
+    const r = canvas.getBoundingClientRect();
+    const px = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+    const py = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+    moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+    draggingPin.style.left = `${px}%`;
+    draggingPin.style.top = `${py}%`;
+    if (openPin === draggingPin) placePopup(draggingPin);
+  });
+  const dropPin = () => {
+    const pin = draggingPin;
+    if (!pin) return;
+    draggingPin = null;
+    pin.classList.remove('moving');
+    fig.dataset.dragged = moved > 2 ? '1' : '';
+    if (moved <= 2) return;
+    fig.dispatchEvent(
+      new CustomEvent('wf-pin-move', { bubbles: true, detail: { src: Number(pin.dataset.src), x: parseFloat(pin.style.left), y: parseFloat(pin.style.top) } }),
+    );
+  };
+  canvas.addEventListener('pointerup', dropPin);
+  canvas.addEventListener('pointercancel', dropPin);
+
   viewport.addEventListener('pointerdown', (e) => {
-    if ((e.target as HTMLElement).closest('.wa-map-tools')) return;
+    if ((e.target as HTMLElement).closest('.wa-map-tools, .wa-map-layers')) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = 0;
     if (pointers.size === 2) {
@@ -225,10 +262,46 @@ function initMap(fig: HTMLElement) {
     if (pin) flyTo(pin);
   });
   const search = fig.querySelector<HTMLInputElement>('.wa-map-search');
-  search?.addEventListener('input', () => {
-    const q = search.value.trim().toLowerCase();
-    legend?.querySelectorAll<HTMLElement>('li').forEach((li) => (li.hidden = !!q && !li.textContent!.toLowerCase().includes(q)));
-    pins.forEach((p) => p.classList.toggle('dim', !!q && !(p.dataset.label ?? '').toLowerCase().includes(q)));
+  // Category filters: chips in the legend switch groups of pins on and off.
+  const hiddenCats = new Set<string>();
+  const filterPins = () => {
+    const q = search?.value.trim().toLowerCase() ?? '';
+    legend?.querySelectorAll<HTMLElement>('li').forEach((li) => (li.hidden = hiddenCats.has(li.dataset.cat ?? '') || (!!q && !li.textContent!.toLowerCase().includes(q))));
+    pins.forEach((p) => {
+      p.hidden = hiddenCats.has(p.dataset.cat ?? '');
+      p.classList.toggle('dim', !!q && !(p.dataset.label ?? '').toLowerCase().includes(q));
+    });
+    if (openPin?.hidden) closePopup();
+  };
+  fig.querySelector('.wa-map-filters')?.addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-cat]');
+    if (!chip) return;
+    const cat = chip.dataset.cat!;
+    const chips = [...fig.querySelectorAll<HTMLElement>('.wa-map-filters [data-cat]')];
+    // A click toggles one category; a double-click shows only that one.
+    if ((e as MouseEvent).detail === 2) {
+      chips.forEach((c) => (c.dataset.cat === cat ? hiddenCats.delete(c.dataset.cat!) : hiddenCats.add(c.dataset.cat!)));
+    } else if (hiddenCats.has(cat)) hiddenCats.delete(cat);
+    else hiddenCats.add(cat);
+    chips.forEach((c) => {
+      const on = !hiddenCats.has(c.dataset.cat!);
+      c.classList.toggle('active', on);
+      c.setAttribute('aria-pressed', String(on));
+    });
+    filterPins();
+  });
+  search?.addEventListener('input', filterPins);
+
+  // Image layers (e.g. day/night, surface/underground) share the pins.
+  fig.querySelector('.wa-map-layers')?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-layer]');
+    if (!btn || img.getAttribute('src') === btn.dataset.layer) return;
+    img.src = btn.dataset.layer!;
+    img.addEventListener('load', ready, { once: true });
+    fig.querySelectorAll<HTMLElement>('.wa-map-layers [data-layer]').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
   });
   search?.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
