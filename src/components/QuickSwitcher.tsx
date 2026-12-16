@@ -24,7 +24,15 @@ export function matchScore(query: string, text: string): number {
 }
 
 /** Ctrl+K: jump to any note or page by typing part of its name. */
-export function QuickSwitcher(props: { notes: NoteMeta[]; pages: SwitcherItem[]; onClose: () => void; onNew: (title: string) => void }) {
+export function QuickSwitcher(props: {
+  notes: NoteMeta[];
+  pages: SwitcherItem[];
+  onClose: () => void;
+  onNew: (title: string) => void;
+  /** Opens the chosen page; by default it replaces the current one. */
+  onOpen?: (href: string) => void;
+  placeholder?: string;
+}) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -55,7 +63,7 @@ export function QuickSwitcher(props: { notes: NoteMeta[]; pages: SwitcherItem[];
   }, [active]);
 
   const go = (it: SwitcherItem | undefined) => {
-    if (it) window.location.hash = it.href;
+    if (it) (props.onOpen ?? ((href: string) => (window.location.hash = href)))(it.href);
     else if (query.trim()) props.onNew(query.trim());
     props.onClose();
   };
@@ -82,7 +90,7 @@ export function QuickSwitcher(props: { notes: NoteMeta[]; pages: SwitcherItem[];
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Go to a note or page…"
+          placeholder={props.placeholder ?? "Go to a note or page…"}
           role="combobox"
           aria-expanded="true"
           aria-controls="wf-switcher-list"

@@ -137,6 +137,10 @@ Folders or notes named like `Session 12 - The Joust` (or notes with `type: sessi
 
 The buttons above a note switch between the editor alone, the editor beside the finished page (**Split**), and the page alone. In Split view the two sides scroll together: scroll either one and the other moves to the same part of the note.
 
+### Tabs
+
+Open notes and pages in tabs, as in Obsidian or VS Code. Clicking a link or a sidebar entry changes the page in the current tab. **Ctrl+click** a link opens it in a new tab, and a **middle-click** opens it in the background. A page that's already open in a tab is brought forward rather than opened twice. **Ctrl+T** picks a note to open in a new tab, **Ctrl+W** closes the tab (in the desktop app; in a browser use the × or middle-click the tab), **Ctrl+Shift+T** reopens the last closed one, **Ctrl+Tab** and **Ctrl+1…9** switch between them. Drag tabs to reorder them; right-click for *Close others*. Tabs are remembered for each vault.
+
 ### Live preview
 
 The editor shows the note formatted as you type, the way Obsidian's live preview does: headings are sized, **bold** is bold, `[[links]]` show as links (click to follow), images and tables are drawn, and tasks are checkboxes you can tick. The markdown symbols are hidden except around the cursor, so the bit you're editing is always plain text. Frontmatter and code stay as written. The **Live preview** button above the editor switches to plain markdown and back, and the choice is remembered.

@@ -256,6 +256,12 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Ctrl+S', label: 'Save now' },
   { keys: 'Ctrl+K or Ctrl+O', label: 'Quick switcher (with nothing selected)' },
   { keys: 'Ctrl+Shift+L', label: 'Open the AI assistant' },
+  { keys: 'Ctrl+T', label: 'Open a note in a new tab' },
+  { keys: 'Ctrl+W', label: 'Close the tab (desktop app; in a browser, use × or middle-click)' },
+  { keys: 'Ctrl+Shift+T', label: 'Reopen the last closed tab' },
+  { keys: 'Ctrl+Tab / Ctrl+Shift+Tab', label: 'Next / previous tab (also Ctrl+PgDn / Ctrl+PgUp)' },
+  { keys: 'Ctrl+1 … 9', label: 'Go to tab 1 to 8, or the last tab' },
+  { keys: 'Ctrl+click', label: 'Open a link in a new tab (middle-click: in the background)' },
 ];
 
 const bindings: KeyBinding[] = [
