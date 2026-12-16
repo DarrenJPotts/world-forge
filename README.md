@@ -133,6 +133,10 @@ The **+ GM only** button (or **Ctrl+Shift+G**) wraps the selected lines in a sec
 
 Folders or notes named like `Session 12 - The Joust` (or notes with `type: session`) make up the **Session log**. Write what players should remember under a `## Player recap` (or `## Recap`) heading, or in a `recap:` field. Recaps are meant for players: they appear on the player site's Session log, with secrets removed, even when the session notes themselves stay private. A session note with `gm: true` keeps its recap private too.
 
+### Edit, Split and Read
+
+The buttons above a note switch between the editor alone, the editor beside the finished page (**Split**), and the page alone. In Split view the two sides scroll together: scroll either one and the other moves to the same part of the note.
+
 ### New articles and folders
 
 **+ New** in the sidebar makes an article anywhere. To add one inside a folder, hover over the folder in the sidebar (World or Files tab) and click its **+**, or use **+ New article here** and **+ New folder** at the top of a category page. A new folder is made with its first article: leave that article's title empty and it becomes the folder's own note (`Folder/Folder.md`).

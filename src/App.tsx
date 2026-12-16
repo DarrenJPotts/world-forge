@@ -22,6 +22,8 @@ import { AssistantPanel } from './components/AssistantPanel';
 import { RenameDialog } from './components/RenameDialog';
 import { HealthPage } from './components/HealthPage';
 import { planRename } from '../shared/rename';
+import { syncScroll } from './components/scrollSync';
+import type { EditorView } from '@codemirror/view';
 
 type Mode = 'edit' | 'split' | 'read';
 interface Doc {
@@ -72,6 +74,12 @@ export default function App() {
   const [view, setView] = useState<View>({ kind: 'note' });
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('wf.mode') as Mode) || 'split');
+  // In Split view the editor and the preview scroll together.
+  const [editorView, setEditorView] = useState<EditorView | null>(null);
+  useEffect(() => {
+    if (mode !== 'split' || !editorView) return;
+    return syncScroll(editorView, () => editorView.dom.closest('.workspace')?.querySelector<HTMLElement>('.preview-pane') ?? null);
+  }, [mode, editorView]);
   const [playerView, setPlayerView] = useState(false);
   // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
   const [viewAs, setViewAs] = useState<string | null>(null);
@@ -260,6 +268,7 @@ export default function App() {
       },
       missingHref: playerView ? undefined : (target) => newHref(target),
       toggleTasks: !playerView,
+      sourceLines: true,
     };
     const home = findHome(index.notes);
     return {
@@ -535,6 +544,7 @@ export default function App() {
                 suggestions={linkSuggestions}
                 onChange={(text) => setDoc((d) => (d ? { ...d, text } : d))}
                 onSelection={setSelection}
+                onView={setEditorView}
                 onAskClaude={() => {
                   setAssistant(true);
                   setAssistantFocus((k) => k + 1);

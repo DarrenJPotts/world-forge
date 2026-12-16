@@ -58,11 +58,15 @@ export function Editor(props: {
   suggestions: LinkSuggestion[];
   onSelection?: (text: string) => void;
   onAskClaude?: () => void;
+  /** The CodeMirror view once it exists (Split view scroll sync). */
+  onView?: (view: EditorView) => void;
 }) {
   const suggestionsRef = useRef(props.suggestions);
   suggestionsRef.current = props.suggestions;
   const onSelectionRef = useRef(props.onSelection);
   onSelectionRef.current = props.onSelection;
+  const onViewRef = useRef(props.onView);
+  onViewRef.current = props.onView;
   const [hasSelection, setHasSelection] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
   useEffect(() => {
@@ -224,7 +228,10 @@ export function Editor(props: {
         )}
       </div>
       <CodeMirror
-        onCreateEditor={(view) => (viewRef.current = view)}
+        onCreateEditor={(view) => {
+          viewRef.current = view;
+          onViewRef.current?.(view);
+        }}
         value={value}
         onChange={handleChange}
         extensions={extensions}
