@@ -370,3 +370,15 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .assistant-history li > button:first-child { flex: 1; min-width: 0; }
 .history-delete { flex: none; background: none !important; border: 0 !important; color: var(--muted); padding: 0 6px !important; font-size: 16px; }
 .history-delete:hover { color: var(--gm); }
+
+/* Keyboard shortcut help */
+.editor-tools { position: relative; flex-wrap: wrap; }
+.editor-tools .keys-button { margin-left: auto; }
+.keys-popover { width: min(420px, 92vw); max-height: 84vh; overflow: auto; padding: 12px 14px; background: var(--bg-2); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.keys-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.keys-head .link-button { font-size: 18px; line-height: 1; }
+.keys-popover p { margin: 0 0 8px; }
+.keys-popover dl { margin: 0; display: grid; gap: 4px; }
+.keys-popover dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: baseline; font-size: 13px; }
+.keys-popover dt { color: var(--muted); font-size: 12px; }
+.keys-popover dd { margin: 0; }

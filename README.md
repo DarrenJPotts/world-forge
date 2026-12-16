@@ -118,7 +118,24 @@ Folders or notes named like `Session 12 - The Joust` (or notes with `type: sessi
 
 ### Quick switcher
 
-Press **Ctrl+K** (or Ctrl+O) anywhere to jump to a note or page by typing part of its name. If nothing matches, Enter offers to create the note.
+Press **Ctrl+K** (or Ctrl+O) anywhere to jump to a note or page by typing part of its name. If nothing matches, Enter offers to create the note. (In the editor, Ctrl+K with text selected makes it a link instead.)
+
+### Keyboard shortcuts
+
+The editor has the usual formatting keys, and each one toggles: press it again to take the format off. The **Shortcuts** button above the editor lists them all. On a Mac use Cmd for Ctrl.
+
+| Keys | Does |
+| --- | --- |
+| Ctrl+B, Ctrl+I | Bold, italic (they stack: `***both***`) |
+| Ctrl+Shift+X, Ctrl+Shift+H, Ctrl+E | Strikethrough, ==highlight==, `code` |
+| Ctrl+K | Selection becomes a `[[link]]` (a web address becomes `[](url)`) |
+| Ctrl+/ | GM-only comment `%%…%%` |
+| Ctrl+Shift+1 … 6 | Heading level 1 to 6 |
+| Ctrl+Shift+8, 7, 9 | Bullet, numbered or task list |
+| Ctrl+Enter | Tick or untick a task |
+| Ctrl+Shift+. | Quote |
+
+With nothing selected, a format applies to the word under the cursor, or opens an empty pair to type into.
 
 ### Secrets for one player
 
