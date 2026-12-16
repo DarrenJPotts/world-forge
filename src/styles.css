@@ -345,3 +345,28 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .msg-text blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
 .msg-text table { border-collapse: collapse; margin-bottom: 8px; font-size: 13px; }
 .msg-text th, .msg-text td { border: 1px solid var(--line); padding: 3px 7px; }
+
+/* AI provider settings */
+.provider-dialog { width: min(560px, 94vw); max-height: 88vh; overflow: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.provider-dialog h2 { margin: 0; font: 600 16px/1.2 'Cinzel', Georgia, serif; letter-spacing: 0.08em; color: var(--accent-2); }
+.provider-dialog p { margin: 0; }
+.provider-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.provider-list li { display: flex; align-items: center; gap: 8px; }
+.provider-list li.current .provider-pick { border-color: var(--accent); }
+.provider-pick { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; }
+.provider-form { display: flex; flex-direction: column; gap: 9px; padding-top: 10px; border-top: 1px solid var(--line); }
+.provider-form > label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+.provider-form input, .provider-form select, .model-available input { padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text); font-size: 14px; }
+.inline-check { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
+.inline-check input { padding: 0; }
+.provider-models { display: flex; flex-direction: column; gap: 6px; }
+.model-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.model-chip { padding: 2px 9px; border-radius: 12px; font-size: 12px; }
+.model-add { display: flex; gap: 6px; }
+.model-add input { flex: 1; min-width: 0; }
+.model-available { display: flex; flex-direction: column; gap: 4px; }
+.model-available ul { list-style: none; margin: 0; padding: 4px 6px; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.assistant-history li { display: flex; align-items: stretch; gap: 2px; }
+.assistant-history li > button:first-child { flex: 1; min-width: 0; }
+.history-delete { flex: none; background: none !important; border: 0 !important; color: var(--muted); padding: 0 6px !important; font-size: 16px; }
+.history-delete:hover { color: var(--gm); }

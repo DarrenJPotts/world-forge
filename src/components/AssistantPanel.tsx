@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MarkdownIt from 'markdown-it';
-import { assistantApi, noteHref, type AssistantSession } from '../api';
-import { ASSISTANT_MODELS, ASSISTANT_MODES, applyEvent, describeTool, wordDiff, type AssistantEvent, type AssistantMode, type ChatItem } from '../../shared/assistant';
+import { assistantApi, noteHref, type AssistantChat } from '../api';
+import { ASSISTANT_MODES, applyEvent, describeTool, wordDiff, type AssistantEvent, type AssistantMode, type ChatItem, type ProviderInfo } from '../../shared/assistant';
 import type { NoteMeta } from '../../shared/types';
+import { ProviderSettings } from './ProviderSettings';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
 
@@ -15,11 +16,10 @@ const QUICK_NOTE = [
 const QUICK_ANY = ['Create a new NPC that fits the world, using the character template.', 'Which notes are thin or unfinished? List the five that need work most.'];
 
 interface Props {
-  vaultRoot: string;
   notes: NoteMeta[];
   notePath: string | null;
   selection: string;
-  /** Called before sending, so Claude reads what is on screen (saves the open note). */
+  /** Called before sending, so the assistant reads what is on screen (saves the open note). */
   beforeSend: () => Promise<void>;
   onChanged: (path: string) => void;
   onClose: () => void;
@@ -28,35 +28,45 @@ interface Props {
 
 const stored = (key: string) => localStorage.getItem(`wf.assistant.${key}`) ?? '';
 const store = (key: string, value: string | null) => (value ? localStorage.setItem(`wf.assistant.${key}`, value) : localStorage.removeItem(`wf.assistant.${key}`));
+const SEP = '␟';
 
 export function AssistantPanel(props: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(() => stored('session') || null);
-  const [model, setModel] = useState(() => stored('model'));
+  const [chatId, setChatId] = useState<string | null>(() => stored('chat') || null);
+  const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
+  const [choice, setChoice] = useState(() => stored('choice')); // providerId SEP model
   const [mode, setMode] = useState<AssistantMode>(() => (stored('mode') as AssistantMode) || 'default');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const [useNote, setUseNote] = useState(true);
-  const [history, setHistory] = useState<AssistantSession[] | null>(null);
+  const [history, setHistory] = useState<AssistantChat[] | null>(null);
+  const [settings, setSettings] = useState(false);
   const [mention, setMention] = useState<{ query: string; start: number; active: number } | null>(null);
   const mentions = useRef(new Map<string, string>()); // "@Title" -> path
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => store('model', model), [model]);
+  useEffect(() => store('choice', choice), [choice]);
   useEffect(() => store('mode', mode), [mode]);
-  useEffect(() => store('session', sessionId), [sessionId]);
+  useEffect(() => store('chat', chatId), [chatId]);
   useEffect(() => inputRef.current?.focus(), [props.focusKey]);
 
-  // Reopen the last conversation.
   useEffect(() => {
-    if (!sessionId) return;
-    assistantApi.session(sessionId).then(setItems, () => setSessionId(null));
+    assistantApi.providers().then(setProviders, () => setProviders([]));
+    // Reopen the last conversation.
+    if (chatId) assistantApi.loadChat(chatId).then((c) => setItems(c.items), () => setChatId(null));
     // Only on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep the picked model valid as providers change.
+  const options = useMemo(() => (providers ?? []).flatMap((p) => p.models.map((m) => ({ value: `${p.id}${SEP}${m}`, provider: p, model: m }))), [providers]);
+  useEffect(() => {
+    if (providers && options.length && !options.some((o) => o.value === choice)) setChoice(options[0].value);
+  }, [providers, options, choice]);
+  const picked = options.find((o) => o.value === choice);
 
   useEffect(() => {
     const el = listRef.current;
@@ -73,22 +83,28 @@ export function AssistantPanel(props: Props) {
     }
     return m;
   }, [props.notes]);
+  const byPath = useMemo(() => new Map(props.notes.map((n) => [n.path.toLowerCase(), n])), [props.notes]);
 
   const renderMd = useCallback(
     (text: string) => {
       // [[Note]] and [[Note|text]] become links to the note.
       const linked = text.replace(/\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/g, (all, target: string, _h, label?: string) => {
-        const n = byTitle.get(target.trim().toLowerCase());
+        const t = target.trim().toLowerCase();
+        const n = byTitle.get(t) ?? byPath.get(t) ?? byPath.get(`${t}.md`);
         return n ? `[${(label ?? target).replace(/[[\]]/g, '')}](${noteHref(n.path)})` : all;
       });
       return md.render(linked);
     },
-    [byTitle],
+    [byTitle, byPath],
   );
 
   const send = async (text: string) => {
     const prompt = text.trim();
     if (!prompt || busy) return;
+    if (!picked) {
+      setSettings(true);
+      return;
+    }
     setInput('');
     setMention(null);
     const used = [...mentions.current].filter(([tag]) => prompt.includes(tag)).map(([, p]) => p);
@@ -102,8 +118,9 @@ export function AssistantPanel(props: Props) {
       await assistantApi.chat(
         {
           prompt,
-          sessionId,
-          model,
+          chatId,
+          providerId: picked.provider.id,
+          model: picked.model,
           mode,
           notePath: useNote ? props.notePath : null,
           selection: useNote ? props.selection : null,
@@ -111,7 +128,7 @@ export function AssistantPanel(props: Props) {
         },
         (ev: AssistantEvent) => {
           if (ev.type === 'run') setRunId(ev.runId);
-          else if (ev.type === 'session') setSessionId(ev.sessionId);
+          else if (ev.type === 'chat') setChatId(ev.chatId);
           else if (ev.type === 'changed') props.onChanged(ev.path);
           setItems((it) => applyEvent(it, ev));
         },
@@ -128,19 +145,18 @@ export function AssistantPanel(props: Props) {
 
   const stop = () => {
     if (runId) assistantApi.stop(runId).catch(() => undefined);
-    setItems((it) => applyEvent(it, { type: 'error', message: 'Stopped.' }));
   };
 
-  const answer = (id: string, allow: boolean, always = false, message?: string) => {
+  const answer = (id: string, allow: boolean, message?: string) => {
     if (!runId) return;
     setItems((it) => it.map((x) => (x.kind === 'permission' && x.id === id ? { ...x, status: allow ? 'allowed' : 'denied' } : x)));
-    assistantApi.answer(runId, id, allow, always, message).catch((e) => setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]));
+    assistantApi.answer(runId, id, allow, message).catch((e) => setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]));
   };
 
   const newChat = () => {
     if (busy) return;
     setItems([]);
-    setSessionId(null);
+    setChatId(null);
     setHistory(null);
     inputRef.current?.focus();
   };
@@ -148,19 +164,29 @@ export function AssistantPanel(props: Props) {
   const openHistory = async () => {
     if (history) return setHistory(null);
     try {
-      setHistory(await assistantApi.sessions());
+      setHistory(await assistantApi.chats());
     } catch (e) {
       setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]);
     }
   };
 
-  const loadSession = async (id: string) => {
+  const loadChat = async (id: string) => {
     setHistory(null);
     try {
-      setItems(await assistantApi.session(id));
-      setSessionId(id);
+      const c = await assistantApi.loadChat(id);
+      setItems(c.items);
+      setChatId(id);
     } catch (e) {
       setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]);
+    }
+  };
+
+  const deleteChat = async (id: string) => {
+    await assistantApi.deleteChat(id);
+    setHistory((h) => h?.filter((c) => c.id !== id) ?? null);
+    if (id === chatId) {
+      setItems([]);
+      setChatId(null);
     }
   };
 
@@ -185,8 +211,7 @@ export function AssistantPanel(props: Props) {
     const tag = `@${n.title}`;
     mentions.current.set(tag, n.path);
     const end = mention.start + 1 + mention.query.length;
-    const next = `${input.slice(0, mention.start)}${tag} ${input.slice(end)}`;
-    setInput(next);
+    setInput(`${input.slice(0, mention.start)}${tag} ${input.slice(end)}`);
     setMention(null);
     requestAnimationFrame(() => {
       const el = inputRef.current;
@@ -225,17 +250,21 @@ export function AssistantPanel(props: Props) {
   const noteTitle = props.notePath ? (props.notes.find((n) => n.path === props.notePath)?.title ?? props.notePath) : null;
   const selectionWords = props.selection.trim() ? props.selection.trim().split(/\s+/).length : 0;
   const modeInfo = ASSISTANT_MODES.find((m) => m.id === mode)!;
+  const noProviders = providers !== null && options.length === 0;
 
   return (
-    <aside className="assistant" aria-label="Claude assistant">
+    <aside className="assistant" aria-label="Assistant">
       <header className="assistant-head">
-        <strong>Claude</strong>
+        <strong>Assistant</strong>
         <div className="assistant-head-actions">
           <button type="button" onClick={openHistory} aria-expanded={!!history} title="Earlier conversations in this vault">
             History
           </button>
           <button type="button" onClick={newChat} disabled={busy} title="Start a new conversation">
             New
+          </button>
+          <button type="button" onClick={() => setSettings(true)} title="AI providers and models" aria-label="AI providers and models">
+            ⚙
           </button>
           <button type="button" className="assistant-close" onClick={props.onClose} aria-label="Close the assistant">
             ×
@@ -244,11 +273,16 @@ export function AssistantPanel(props: Props) {
         {history && (
           <ul className="assistant-history">
             {history.length === 0 && <li className="muted small">No conversations yet.</li>}
-            {history.map((s) => (
-              <li key={s.id}>
-                <button type="button" className={s.id === sessionId ? 'current' : ''} onClick={() => loadSession(s.id)}>
-                  <span>{s.title}</span>
-                  <span className="muted small">{new Date(s.updated).toLocaleString()}</span>
+            {history.map((c) => (
+              <li key={c.id}>
+                <button type="button" className={c.id === chatId ? 'current' : ''} onClick={() => loadChat(c.id)}>
+                  <span>{c.title}</span>
+                  <span className="muted small">
+                    {new Date(c.updated).toLocaleString()} · {c.model}
+                  </span>
+                </button>
+                <button type="button" className="history-delete" onClick={() => deleteChat(c.id)} aria-label={`Delete “${c.title}”`} title="Delete this conversation">
+                  ×
                 </button>
               </li>
             ))}
@@ -259,20 +293,31 @@ export function AssistantPanel(props: Props) {
       <div className="assistant-log" ref={listRef}>
         {items.length === 0 && (
           <div className="assistant-empty">
-            <p className="muted">
-              Claude works in this vault: it can read and search your notes, write new ones and edit existing ones. It asks before changing anything. Type <kbd>@</kbd> to point it at a note.
-            </p>
-            <div className="assistant-quick">
-              {(props.notePath ? QUICK_NOTE : []).concat(QUICK_ANY).map((q) => (
-                <button key={q} type="button" onClick={() => send(q)} disabled={busy}>
-                  {q}
+            {noProviders ? (
+              <>
+                <p>The assistant can use any AI: OpenAI (ChatGPT models), Claude, Gemini, OpenRouter, or a free model running on this computer with Ollama.</p>
+                <button type="button" className="primary" onClick={() => setSettings(true)}>
+                  Set up a provider
                 </button>
-              ))}
-            </div>
+              </>
+            ) : (
+              <>
+                <p className="muted">
+                  The assistant works in this vault: it can search and read your notes, write new ones and edit existing ones. It asks before changing anything. Type <kbd>@</kbd> to point it at a note.
+                </p>
+                <div className="assistant-quick">
+                  {(props.notePath ? QUICK_NOTE : []).concat(QUICK_ANY).map((q) => (
+                    <button key={q} type="button" onClick={() => send(q)} disabled={busy}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
         {items.map((it, i) => (
-          <Item key={i} item={it} root={props.vaultRoot} renderMd={renderMd} onAnswer={answer} live={busy} />
+          <Item key={i} item={it} renderMd={renderMd} onAnswer={answer} live={busy} />
         ))}
         {busy && !items.some((x) => x.kind === 'permission' && x.status === 'pending') && <div className="assistant-working">Working…</div>}
       </div>
@@ -280,7 +325,7 @@ export function AssistantPanel(props: Props) {
       <div className="assistant-compose">
         <div className="assistant-context">
           {noteTitle && (
-            <label className={`chip ${useNote ? 'on' : ''}`} title="Tell Claude which note you have open (and what you selected in it)">
+            <label className={`chip ${useNote ? 'on' : ''}`} title="Tell the assistant which note you have open (and what you selected in it)">
               <input type="checkbox" checked={useNote} onChange={(e) => setUseNote(e.target.checked)} />
               {noteTitle}
               {useNote && selectionWords > 0 && <span className="chip-sel"> · selection, {selectionWords} words</span>}
@@ -292,7 +337,7 @@ export function AssistantPanel(props: Props) {
             ref={inputRef}
             value={input}
             rows={3}
-            placeholder={selectionWords && useNote ? 'What should Claude do with the selection?' : 'Ask Claude about your world, or tell it what to write…'}
+            placeholder={selectionWords && useNote ? 'What should the assistant do with the selection?' : 'Ask about your world, or say what to write…'}
             onChange={(e) => onInput(e.target.value, e.target.selectionStart)}
             onKeyDown={onKeyDown}
           />
@@ -315,12 +360,24 @@ export function AssistantPanel(props: Props) {
               </option>
             ))}
           </select>
-          <select value={model} onChange={(e) => setModel(e.target.value)} aria-label="Model" disabled={busy}>
-            {ASSISTANT_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
+          <select
+            value={picked ? choice : ''}
+            onChange={(e) => (e.target.value === '__settings' ? setSettings(true) : setChoice(e.target.value))}
+            aria-label="Model"
+            disabled={busy}
+            title={picked ? `${picked.provider.name}: ${picked.model}` : 'Pick a model'}
+          >
+            {!picked && <option value="">No model yet</option>}
+            {(providers ?? []).map((p) => (
+              <optgroup key={p.id} label={p.name}>
+                {p.models.map((m) => (
+                  <option key={m} value={`${p.id}${SEP}${m}`}>
+                    {m}
+                  </option>
+                ))}
+              </optgroup>
             ))}
+            <option value="__settings">Providers and models…</option>
           </select>
           {busy ? (
             <button type="button" onClick={stop}>
@@ -333,24 +390,25 @@ export function AssistantPanel(props: Props) {
           )}
         </div>
       </div>
+      {settings && <ProviderSettings onClose={() => setSettings(false)} onChanged={setProviders} />}
     </aside>
   );
 }
 
-function Item({ item, root, renderMd, onAnswer, live }: { item: ChatItem; root: string; renderMd: (t: string) => string; onAnswer: (id: string, allow: boolean, always?: boolean, message?: string) => void; live: boolean }) {
+function Item({ item, renderMd, onAnswer, live }: { item: ChatItem; renderMd: (t: string) => string; onAnswer: (id: string, allow: boolean, message?: string) => void; live: boolean }) {
   switch (item.kind) {
     case 'user':
       return <div className="msg-user">{item.text}</div>;
     case 'text':
       return <div className="msg-text" dangerouslySetInnerHTML={{ __html: renderMd(item.text) }} />;
     case 'tool':
-      return <ToolRow item={item} root={root} />;
+      return <ToolRow item={item} />;
     case 'permission':
-      return <PermissionCard item={item} root={root} renderMd={renderMd} onAnswer={onAnswer} live={live} />;
+      return <PermissionCard item={item} onAnswer={onAnswer} live={live} />;
     case 'result':
       return (
         <div className={`msg-result ${item.ok ? '' : 'bad'}`}>
-          {item.ok ? 'Done' : item.error && item.error !== 'see above' ? `Stopped: ${item.error}` : 'Not finished'} · {(item.durationMs / 1000).toFixed(1)}s{item.costUsd != null ? ` · $${item.costUsd.toFixed(3)}` : ''}
+          {item.ok ? 'Done' : item.error && item.error !== 'see above' ? `Stopped: ${item.error}` : 'Not finished'} · {(item.durationMs / 1000).toFixed(1)}s{item.tokens ? ` · ${item.tokens.toLocaleString()} tokens` : ''}
         </div>
       );
     case 'error':
@@ -358,9 +416,11 @@ function Item({ item, root, renderMd, onAnswer, live }: { item: ChatItem; root: 
   }
 }
 
-function ToolRow({ item, root }: { item: Extract<ChatItem, { kind: 'tool' }>; root: string }) {
-  const label = describeTool(item.name, item.input, root);
+function ToolRow({ item }: { item: Extract<ChatItem, { kind: 'tool' }> }) {
   const state = item.result === undefined ? 'running' : item.isError ? 'failed' : 'done';
+  // Changes not made yet (waiting, refused or failed) should not read as done.
+  const pendingWrite = state !== 'done' && /^(edit|write|rename)_note$/.test(item.name);
+  const label = pendingWrite ? describeTool(item.name, item.input).replace(/^Edited/, 'Edit').replace(/^Wrote/, 'Write').replace(/^Moved/, 'Move') : describeTool(item.name, item.input);
   return (
     <details className={`msg-tool ${state}`}>
       <summary>
@@ -370,10 +430,6 @@ function ToolRow({ item, root }: { item: Extract<ChatItem, { kind: 'tool' }>; ro
       {item.result !== undefined && <pre>{item.result.length > 1500 ? `${item.result.slice(0, 1500)}…` : item.result || '(no output)'}</pre>}
     </details>
   );
-}
-
-function rel(root: string, p: unknown): string {
-  return describeTool('Read', { file_path: p }, root).slice(5);
 }
 
 function Diff({ from, to }: { from: string; to: string }) {
@@ -386,55 +442,42 @@ function Diff({ from, to }: { from: string; to: string }) {
   );
 }
 
-function PermissionCard({ item, root, renderMd, onAnswer, live }: { item: Extract<ChatItem, { kind: 'permission' }>; root: string; renderMd: (t: string) => string; onAnswer: (id: string, allow: boolean, always?: boolean, message?: string) => void; live: boolean }) {
+function PermissionCard({ item, onAnswer, live }: { item: Extract<ChatItem, { kind: 'permission' }>; onAnswer: (id: string, allow: boolean, message?: string) => void; live: boolean }) {
   const [instead, setInstead] = useState('');
   const pending = item.status === 'pending' && live;
-  const input = item.input;
-  const isPlan = item.tool === 'ExitPlanMode';
-  let title = describeTool(item.tool, input, root);
-  let body: React.ReactNode = <pre className="perm-raw">{JSON.stringify(input, null, 2)}</pre>;
-  if (item.tool === 'Edit') {
-    title = `Edit ${rel(root, input.file_path)}`;
-    body = <Diff from={String(input.old_string ?? '')} to={String(input.new_string ?? '')} />;
-  } else if (item.tool === 'MultiEdit' && Array.isArray(input.edits)) {
-    title = `Edit ${rel(root, input.file_path)} (${input.edits.length} changes)`;
-    body = (input.edits as { old_string?: string; new_string?: string }[]).map((e, i) => <Diff key={i} from={e.old_string ?? ''} to={e.new_string ?? ''} />);
-  } else if (item.tool === 'Write') {
-    title = `Write ${rel(root, input.file_path)}`;
-    const content = String(input.content ?? '');
-    body = <pre className="perm-raw">{content.length > 2500 ? `${content.slice(0, 2500)}\n…` : content}</pre>;
-  } else if (item.tool === 'Bash') {
-    title = 'Run a command';
+  const input = item.input as Record<string, string>;
+  let title = describeTool(item.tool, input);
+  let body: React.ReactNode = null;
+  if (item.tool === 'edit_note') {
+    title = `Edit ${input.path}`;
+    body = <Diff from={input.old_text ?? ''} to={input.new_text ?? ''} />;
+  } else if (item.tool === 'write_note') {
+    const content = input.content ?? '';
+    title = item.before == null ? `Create ${input.path}` : `Replace all of ${input.path}`;
+    body = item.before == null ? <pre className="perm-raw">{content.length > 4000 ? `${content.slice(0, 4000)}\n…` : content}</pre> : <Diff from={item.before.replace(/\r\n/g, '\n')} to={content} />;
+  } else if (item.tool === 'rename_note') {
+    title = 'Move a note';
     body = (
-      <>
-        {typeof input.description === 'string' && <p className="small">{input.description}</p>}
-        <pre className="perm-raw">{String(input.command ?? '')}</pre>
-      </>
+      <p className="small">
+        {input.from} → {input.to}
+        <br />
+        <span className="muted">Links to it in other notes are updated.</span>
+      </p>
     );
-  } else if (isPlan) {
-    title = 'Claude’s plan';
-    body = <div className="msg-text perm-plan" dangerouslySetInnerHTML={{ __html: renderMd(String(input.plan ?? '')) }} />;
-  } else if (item.tool === 'Read' || item.tool === 'Glob' || item.tool === 'Grep') {
-    body = item.reason ? <p className="small muted">{item.reason}</p> : null;
   }
 
   return (
     <div className={`perm ${item.status}`}>
       <div className="perm-title">{title}</div>
-      <div className="perm-body">{body}</div>
+      {body && <div className="perm-body">{body}</div>}
       {pending ? (
         <div className="perm-actions">
           <button type="button" className="primary" onClick={() => onAnswer(item.id, true)}>
-            {isPlan ? 'Approve plan' : 'Allow'}
+            Allow
           </button>
-          {item.canAlways && (
-            <button type="button" onClick={() => onAnswer(item.id, true, true)} title="Don’t ask again for this kind of change in this conversation">
-              Allow for this chat
-            </button>
-          )}
-          <input value={instead} onChange={(e) => setInstead(e.target.value)} placeholder={isPlan ? 'Or say what to change…' : 'Or tell Claude what to do instead…'} onKeyDown={(e) => e.key === 'Enter' && onAnswer(item.id, false, false, instead)} />
-          <button type="button" onClick={() => onAnswer(item.id, false, false, instead)}>
-            {isPlan ? 'Keep planning' : 'Deny'}
+          <input value={instead} onChange={(e) => setInstead(e.target.value)} placeholder="Or say what to do instead…" onKeyDown={(e) => e.key === 'Enter' && onAnswer(item.id, false, instead)} />
+          <button type="button" onClick={() => onAnswer(item.id, false, instead)}>
+            Deny
           </button>
         </div>
       ) : (

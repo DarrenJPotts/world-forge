@@ -129,16 +129,29 @@ List your players in the config (`"players": ["Ilsa", "Bran"]` under `site`). Th
 - In the editor, turn on **Player view** and pick **As Ilsa** to see exactly her edition.
 - `npm run site:build -- --player Ilsa` builds her edition into `<outDir>-ilsa`. `npm run site:build -- --players` builds the shared site and every player's edition. Give each player only the link to their own copy.
 
-### Claude assistant
+### AI assistant
 
-Click **✦ Claude** in the toolbar (or press Ctrl+Shift+L) to open a chat panel where Claude Code works inside your vault, like the Claudian plugin does in Obsidian. It can read and search your notes, answer questions about your world, write new notes and edit existing ones.
+Click **✦ Assistant** in the toolbar (or press Ctrl+Shift+L) to open a chat panel where an AI works inside your vault, like the Claudian plugin does in Obsidian. It can search and read your notes, answer questions about your world, write new notes, edit existing ones and move them (links are updated).
 
-- **Context:** the panel tells Claude which note you have open and what you selected in it. Select a paragraph, click **Ask Claude about selection**, and say what to do with it. Type `@` to point Claude at other notes.
-- **Permissions:** *Ask before edits* (the default) shows each change as a word-by-word diff, with Allow, Allow for this chat, or Deny with a note saying what to do instead. *Auto-accept edits* lets edits through, though commands still ask. *Plan only* has Claude propose a plan without changing anything. Whatever you approve, Claude cannot write outside the vault or into `.obsidian`.
-- **Model and history:** pick Opus, Sonnet or Haiku. **History** reopens earlier conversations in this vault.
-- **Your own instructions:** a `CLAUDE.md` in the vault's root folder, and commands in `.claude/commands`, are used too.
+It works with whichever AI you choose. Click the ⚙ button in the panel and add a provider:
 
-It needs Claude Code installed and signed in on this computer: run `claude auth login` once in a terminal (or set `ANTHROPIC_API_KEY`). Your messages, the notes Claude reads and its tool output go to Anthropic. Usage counts against your Claude plan or API key.
+| Provider | What you need |
+| --- | --- |
+| OpenAI (GPT models) | An API key from platform.openai.com. A ChatGPT Plus or Pro subscription does not include API use; the API is billed separately. |
+| Anthropic (Claude) | An API key from console.anthropic.com. |
+| Google Gemini | An API key from Google AI Studio. |
+| OpenRouter | One key for hundreds of models from many companies. |
+| Ollama or LM Studio | Nothing: free models running on your own computer. Start Ollama, pull a model that supports tools (for example `ollama pull qwen3`), then add it. |
+| Anything else | Any service with an OpenAI-compatible address (Groq, Mistral, DeepSeek, xAI, Together…). Enter its base URL and key. |
+
+**Load models** asks the provider which models it has, so you can tick the ones you want in the picker.
+
+- **Keys:** stored on this computer in `~/.worldforge/assistant.json`, outside the vault and this repository, and never sent back to the browser. Instead of saving a key you can set the usual environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`) before starting Worldforge; with none saved, providers with a key in the environment show up on their own. Set `WORLDFORGE_HOME` to keep settings and chats somewhere else.
+- **Context:** the panel tells the assistant which note you have open and what you selected in it. Select a paragraph, click **Ask AI about selection**, and say what to do with it. Type `@` to point it at other notes.
+- **Permissions:** *Ask before edits* (the default) shows each change as a word-by-word diff, with Allow, or Deny with a note saying what to do instead. *Auto-accept edits* lets changes through. *Plan only* lets it look but not change anything, and it answers with a plan. Whatever you approve, it can only touch Markdown notes inside the vault, never `.obsidian` or anything outside.
+- **History:** **History** reopens earlier conversations in this vault. They are kept in `~/.worldforge/chats`.
+
+Your messages and the notes the assistant reads are sent to the provider you picked (with Ollama or LM Studio they stay on your computer). Usage is billed by that provider.
 
 ### Images
 

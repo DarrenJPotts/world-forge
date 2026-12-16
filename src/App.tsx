@@ -136,14 +136,14 @@ export default function App() {
     [flush],
   );
 
-  // Claude changed a file: reload the index, and the open note unless it has unsaved typing.
+  // The assistant changed a file: reload the index, and the open note unless it has unsaved typing.
   const onAssistantChanged = useCallback(
     async (path: string) => {
       refreshIndex();
       const d = docRef.current;
       if (!d || d.path.toLowerCase() !== path.toLowerCase()) return;
       if (d.text !== d.saved) {
-        setNotice('Claude changed this note while you had unsaved typing in it. Your version is still in the editor; saving it will undo Claude’s change.');
+        setNotice('The assistant changed this note while you had unsaved typing in it. Your version is still in the editor; saving it will undo the assistant’s change.');
         return;
       }
       try {
@@ -442,8 +442,8 @@ export default function App() {
             )}
           </div>
           <div className="toolbar-actions">
-            <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="Claude, working in this vault (Ctrl+Shift+L)">
-              ✦ Claude
+            <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
+              ✦ Assistant
             </button>
             <label className={`player-toggle ${playerView ? 'on' : ''}`} title="Preview exactly what players will see on the published site">
               <input type="checkbox" checked={playerView} onChange={(e) => setPlayerView(e.target.checked)} />
@@ -558,7 +558,6 @@ export default function App() {
 
       {assistant && info ? (
         <AssistantPanel
-          vaultRoot={info.root}
           notes={index?.notes ?? []}
           notePath={showingNote ? doc?.path ?? null : null}
           selection={showingNote && mode !== 'read' ? selection : ''}

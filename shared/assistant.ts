@@ -1,27 +1,70 @@
 /**
- * The in-app assistant: Claude Code (through the Agent SDK) working inside the vault,
- * the way the Claudian plugin does in Obsidian. These are the pieces shared by the
- * server and the editor: the stream protocol, and pure helpers that are easy to test.
+ * The in-app assistant: an AI model working inside the vault through Worldforge's own
+ * tools (list, search, read, edit, write and rename notes), with any provider: OpenAI,
+ * Anthropic, Google Gemini, OpenRouter, a local Ollama or LM Studio, or any other
+ * OpenAI-compatible service. These pieces are shared by the server and the editor.
  */
 
 export type AssistantMode = 'default' | 'acceptEdits' | 'plan';
 export const ASSISTANT_MODES: { id: AssistantMode; label: string; hint: string }[] = [
-  { id: 'default', label: 'Ask before edits', hint: 'Claude reads freely and asks before changing a note or running a command.' },
-  { id: 'acceptEdits', label: 'Auto-accept edits', hint: 'Edits to notes in the vault go through without asking. Commands still ask.' },
-  { id: 'plan', label: 'Plan only', hint: 'Claude looks around and proposes a plan, without changing anything.' },
+  { id: 'default', label: 'Ask before edits', hint: 'The assistant reads freely and asks before changing a note.' },
+  { id: 'acceptEdits', label: 'Auto-accept edits', hint: 'Changes to notes go through without asking.' },
+  { id: 'plan', label: 'Plan only', hint: 'The assistant looks around and proposes a plan, without changing anything.' },
 ];
 
-export const ASSISTANT_MODELS: { id: string; label: string }[] = [
-  { id: '', label: 'Default model' },
-  { id: 'opus', label: 'Opus' },
-  { id: 'sonnet', label: 'Sonnet' },
-  { id: 'haiku', label: 'Haiku' },
+/** How Worldforge talks to a provider: the OpenAI Chat Completions protocol (most services) or Anthropic's API. */
+export type ProviderKind = 'openai' | 'anthropic';
+
+export interface ProviderPreset {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  baseURL: string;
+  /** Environment variable that can hold the key instead of the settings file. */
+  envKey?: string;
+  needsKey: boolean;
+  models: string[];
+  note?: string;
+}
+
+export const PROVIDER_PRESETS: ProviderPreset[] = [
+  { id: 'openai', name: 'OpenAI (ChatGPT models)', kind: 'openai', baseURL: 'https://api.openai.com/v1', envKey: 'OPENAI_API_KEY', needsKey: true, models: ['gpt-5', 'gpt-5-mini', 'gpt-4.1'], note: 'Needs an API key from platform.openai.com. A ChatGPT subscription is separate and does not include API use.' },
+  { id: 'anthropic', name: 'Anthropic (Claude)', kind: 'anthropic', baseURL: 'https://api.anthropic.com', envKey: 'ANTHROPIC_API_KEY', needsKey: true, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], note: 'Needs an API key from console.anthropic.com.' },
+  { id: 'gemini', name: 'Google Gemini', kind: 'openai', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', envKey: 'GEMINI_API_KEY', needsKey: true, models: ['gemini-2.5-pro', 'gemini-2.5-flash'], note: 'Needs an API key from aistudio.google.com.' },
+  { id: 'openrouter', name: 'OpenRouter (many models)', kind: 'openai', baseURL: 'https://openrouter.ai/api/v1', envKey: 'OPENROUTER_API_KEY', needsKey: true, models: [], note: 'One key for models from many companies. Use “Load models” to list them.' },
+  { id: 'ollama', name: 'Ollama (on this computer)', kind: 'openai', baseURL: 'http://localhost:11434/v1', needsKey: false, models: [], note: 'Free and private. Pick a model that supports tools, such as qwen3 or llama3.1.' },
+  { id: 'lmstudio', name: 'LM Studio (on this computer)', kind: 'openai', baseURL: 'http://localhost:1234/v1', needsKey: false, models: [] },
+  { id: 'custom', name: 'Other OpenAI-compatible service', kind: 'openai', baseURL: '', needsKey: true, models: [], note: 'Groq, Mistral, DeepSeek, xAI, Together and most others offer an OpenAI-compatible address.' },
 ];
+
+/** A provider as the editor sees it (the key itself never leaves the server). */
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  baseURL: string;
+  models: string[];
+  /** Where its key comes from. */
+  key: 'saved' | 'env' | 'none';
+  envKey?: string;
+}
+
+/** What the editor sends to add or change a provider. apiKey: leave out to keep it, '' to remove it. */
+export interface ProviderInput {
+  id?: string;
+  name: string;
+  kind: ProviderKind;
+  baseURL: string;
+  models: string[];
+  apiKey?: string;
+  envKey?: string;
+}
 
 export interface AssistantRequest {
   prompt: string;
-  sessionId?: string | null;
-  model?: string;
+  chatId?: string | null;
+  providerId: string;
+  model: string;
   mode?: AssistantMode;
   /** The note open in the editor, and the text selected in it. */
   notePath?: string | null;
@@ -33,24 +76,24 @@ export interface AssistantRequest {
 /** One line of the newline-delimited JSON stream the server sends back. */
 export type AssistantEvent =
   | { type: 'run'; runId: string }
-  | { type: 'session'; sessionId: string; model: string }
+  | { type: 'chat'; chatId: string; model: string }
   | { type: 'text_delta'; text: string }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; input: Record<string, unknown> }
   | { type: 'tool_result'; id: string; text: string; isError: boolean }
   | { type: 'changed'; path: string }
-  | { type: 'permission'; id: string; tool: string; input: Record<string, unknown>; canAlways: boolean; reason?: string }
+  | { type: 'permission'; id: string; tool: string; input: Record<string, unknown>; before?: string | null }
   | { type: 'permission_closed'; id: string; allowed: boolean }
-  | { type: 'result'; ok: boolean; costUsd: number | null; durationMs: number; error?: string }
+  | { type: 'result'; ok: boolean; durationMs: number; tokens?: number; error?: string }
   | { type: 'error'; message: string };
 
-/** What the chat panel shows, built from the events above (or from a saved session). */
+/** What the chat panel shows, built from the events above (and saved with the chat). */
 export type ChatItem =
   | { kind: 'user'; text: string }
   | { kind: 'text'; text: string; streaming?: boolean }
   | { kind: 'tool'; id: string; name: string; input: Record<string, unknown>; result?: string; isError?: boolean }
-  | { kind: 'permission'; id: string; tool: string; input: Record<string, unknown>; canAlways: boolean; reason?: string; status: 'pending' | 'allowed' | 'denied' }
-  | { kind: 'result'; ok: boolean; costUsd: number | null; durationMs: number; error?: string }
+  | { kind: 'permission'; id: string; tool: string; input: Record<string, unknown>; before?: string | null; status: 'pending' | 'allowed' | 'denied' }
+  | { kind: 'result'; ok: boolean; durationMs: number; tokens?: number; error?: string }
   | { kind: 'error'; text: string };
 
 export function applyEvent(items: ChatItem[], ev: AssistantEvent): ChatItem[] {
@@ -67,11 +110,11 @@ export function applyEvent(items: ChatItem[], ev: AssistantEvent): ChatItem[] {
     case 'tool_result':
       return items.map((it) => (it.kind === 'tool' && it.id === ev.id ? { ...it, result: ev.text, isError: ev.isError } : it));
     case 'permission':
-      return [...items, { kind: 'permission', id: ev.id, tool: ev.tool, input: ev.input, canAlways: ev.canAlways, reason: ev.reason, status: 'pending' }];
+      return [...items, { kind: 'permission', id: ev.id, tool: ev.tool, input: ev.input, before: ev.before, status: 'pending' }];
     case 'permission_closed':
       return items.map((it) => (it.kind === 'permission' && it.id === ev.id ? { ...it, status: ev.allowed ? 'allowed' : 'denied' } : it));
     case 'result':
-      return [...items.map((it) => (it.kind === 'text' && it.streaming ? { ...it, streaming: false } : it)), { kind: 'result', ok: ev.ok, costUsd: ev.costUsd, durationMs: ev.durationMs, error: ev.error }];
+      return [...items.map((it) => (it.kind === 'text' && it.streaming ? { ...it, streaming: false } : it)), { kind: 'result', ok: ev.ok, durationMs: ev.durationMs, tokens: ev.tokens, error: ev.error }];
     case 'error':
       return [...items, { kind: 'error', text: ev.message }];
     default:
@@ -79,116 +122,36 @@ export function applyEvent(items: ChatItem[], ev: AssistantEvent): ChatItem[] {
   }
 }
 
-const CONTEXT_OPEN = '<worldforge-context>';
-const CONTEXT_RE = /\s*<worldforge-context>[\s\S]*?(?:<\/worldforge-context>|$)\s*/g; // also a cut-off one (session titles)
-
-/**
- * The prompt sent to Claude: the user's words first (so saved sessions are titled by
- * them), then what the editor knows: the open note, the selection and @-mentioned notes.
- */
-export function buildPrompt(req: Pick<AssistantRequest, 'prompt' | 'notePath' | 'selection' | 'mentions'>): string {
+/** The editor's context for one message: the open note, the selection and @-mentioned notes. */
+export function contextBlock(req: Pick<AssistantRequest, 'notePath' | 'selection' | 'mentions'>): string {
   const lines: string[] = [];
-  if (req.notePath) lines.push(`The user has this note open in Worldforge: ${req.notePath}`);
+  if (req.notePath) lines.push(`The user has this note open: ${req.notePath}`);
   const selection = req.selection?.trim();
   if (selection) {
-    lines.push(`They selected this text in it (when they say "this" or "the selection", they mean it; edit it in place in that note):`);
+    lines.push('They selected this text in it (when they say "this" or "the selection", they mean it; change it in place in that note):');
     lines.push('"""', selection.length > 8000 ? `${selection.slice(0, 8000)}\n[…]` : selection, '"""');
   }
   const mentions = [...new Set(req.mentions ?? [])];
   if (mentions.length) lines.push(`Notes they referenced with @ (read them): ${mentions.join(', ')}`);
-  if (!lines.length) return req.prompt;
-  return `${req.prompt}\n\n${CONTEXT_OPEN}\n${lines.join('\n')}\n</worldforge-context>`;
-}
-
-/** The user's own words from a prompt made by buildPrompt. */
-export function userText(prompt: string): string {
-  return prompt.replace(CONTEXT_RE, '').trim();
-}
-
-type Block = { type?: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: unknown; is_error?: boolean };
-
-/** The text of a tool result's content (a string, or a list of text and image blocks). */
-export function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((b: Block) => (b?.type === 'text' ? b.text ?? '' : b?.type === 'image' ? '[image]' : '')).join('\n');
-  return '';
-}
-
-/** Rebuilds the chat from a saved Claude Code session's messages. */
-export function historyItems(messages: { type: string; message: unknown; parent_tool_use_id?: string | null }[]): ChatItem[] {
-  let items: ChatItem[] = [];
-  for (const m of messages) {
-    if (m.parent_tool_use_id) continue; // a subagent's own steps
-    const msg = m.message as { content?: unknown } | null;
-    const content = msg?.content;
-    if (m.type === 'user') {
-      if (typeof content === 'string') {
-        const text = userText(content);
-        if (text) items.push({ kind: 'user', text });
-        continue;
-      }
-      if (!Array.isArray(content)) continue;
-      const texts: string[] = [];
-      for (const b of content as Block[]) {
-        if (b.type === 'tool_result' && b.tool_use_id) {
-          items = applyEvent(items, { type: 'tool_result', id: b.tool_use_id, text: resultText(b.content), isError: !!b.is_error });
-        } else if (b.type === 'text' && b.text) texts.push(b.text);
-      }
-      const text = userText(texts.join('\n'));
-      // Claude Code adds its own bookkeeping turns (command output, caveats); keep the user's words.
-      if (text && !text.startsWith('<') && !text.startsWith('Caveat:')) items.push({ kind: 'user', text });
-    } else if (m.type === 'assistant' && Array.isArray(content)) {
-      for (const b of content as Block[]) {
-        if (b.type === 'text' && b.text?.trim()) items.push({ kind: 'text', text: b.text });
-        else if (b.type === 'tool_use' && b.id && b.name) items.push({ kind: 'tool', id: b.id, name: b.name, input: (b.input as Record<string, unknown>) ?? {} });
-      }
-    }
-  }
-  return items;
-}
-
-const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-
-/** The file a tool writes to, if it is one that changes files. */
-export function writtenPath(tool: string, input: Record<string, unknown>): string | null {
-  if (!WRITE_TOOLS.has(tool)) return null;
-  const p = input.file_path ?? input.notebook_path;
-  return typeof p === 'string' ? p : null;
+  return lines.length ? `<editor-context>\n${lines.join('\n')}\n</editor-context>` : '';
 }
 
 /** One line describing a tool call, for the chat. */
-export function describeTool(name: string, input: Record<string, unknown>, root = ''): string {
-  const rel = (p: unknown) => {
-    if (typeof p !== 'string') return '';
-    const norm = p.replace(/\\/g, '/');
-    const base = root.replace(/\\/g, '/').replace(/\/$/, '');
-    return base && norm.toLowerCase().startsWith(base.toLowerCase() + '/') ? norm.slice(base.length + 1) : norm;
-  };
+export function describeTool(name: string, input: Record<string, unknown>): string {
+  const s = (v: unknown) => (typeof v === 'string' ? v : '');
   switch (name) {
-    case 'Read':
-      return `Read ${rel(input.file_path)}`;
-    case 'Write':
-      return `Wrote ${rel(input.file_path)}`;
-    case 'Edit':
-    case 'MultiEdit':
-      return `Edited ${rel(input.file_path)}`;
-    case 'Glob':
-      return `Listed ${String(input.pattern ?? '')}`;
-    case 'Grep':
-      return `Searched for “${String(input.pattern ?? '')}”`;
-    case 'Bash':
-      return `Ran ${String(input.command ?? '')}`;
-    case 'WebSearch':
-      return `Searched the web for “${String(input.query ?? '')}”`;
-    case 'WebFetch':
-      return `Opened ${String(input.url ?? '')}`;
-    case 'TodoWrite':
-      return 'Updated its to-do list';
-    case 'Task':
-    case 'Agent':
-      return `Sent a helper: ${String(input.description ?? '')}`;
-    case 'ExitPlanMode':
-      return 'Proposed a plan';
+    case 'list_notes':
+      return input.folder ? `Listed notes in ${s(input.folder)}` : input.query ? `Looked for notes named “${s(input.query)}”` : 'Listed the notes';
+    case 'search_vault':
+      return `Searched for “${s(input.query)}”`;
+    case 'read_note':
+      return `Read ${s(input.path)}`;
+    case 'edit_note':
+      return `Edited ${s(input.path)}`;
+    case 'write_note':
+      return `Wrote ${s(input.path)}`;
+    case 'rename_note':
+      return `Moved ${s(input.from)} to ${s(input.to)}`;
     default:
       return name;
   }

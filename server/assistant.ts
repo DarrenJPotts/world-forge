@@ -1,24 +1,33 @@
+import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
-import express, { type Express, type Response } from 'express';
-import { getSessionMessages, listSessions, query, type PermissionResult, type PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import { buildPrompt, historyItems, resultText, userText, writtenPath, type AssistantEvent, type AssistantMode, type AssistantRequest } from '../shared/assistant';
-import { HttpError } from './vault';
+import { createHash, randomUUID } from 'node:crypto';
+import express, { type Express } from 'express';
+import { applyEvent, contextBlock, type AssistantEvent, type AssistantMode, type AssistantRequest, type ChatItem, type ProviderInput } from '../shared/assistant';
+import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, providerError, runTurn, saveProvider, type NeutralMessage } from './assistant-providers';
+import { TOOLS, ToolError, WRITE_TOOLS, prepareWrite, runReadTool, validateInput } from './assistant-tools';
+import { HttpError, type Vault } from './vault';
 
 /**
- * The assistant panel's server half. Each message runs Claude Code (the Agent SDK) with
- * the vault as its working folder and streams what happens back as JSON lines. Claude
- * asks before it changes anything (unless the user picks "Auto-accept edits"), and it
- * can never write outside the vault or into .obsidian, whatever the user approves.
+ * The assistant panel's server half: an agent loop over Worldforge's note tools with
+ * whichever AI provider the user picks. Each message streams back as JSON lines. Changes
+ * to notes wait for the user's yes unless they chose "Auto-accept edits".
  */
 
-const SYSTEM_APPEND = `
-You are working inside a worldbuilding vault in Worldforge, an editor for Obsidian-style
-Markdown vaults that also publishes a player wiki. The user is usually a game master.
+const SYSTEM = `
+You are the assistant inside Worldforge, an editor for a worldbuilding vault of
+Obsidian-style Markdown notes that also publishes a wiki for the players. The user is
+usually a game master running a tabletop campaign.
 
+Work with the tools: list_notes and search_vault to find things, read_note to read,
+edit_note to change part of a note, write_note to create one, rename_note to move one.
+Paths are relative to the vault, like "03 - Characters/Anima Vossel.md". Look things up
+before you answer questions about the world, and never present facts the notes don't hold
+without saying they are new ideas.
+
+Writing notes:
 - Notes are Markdown with YAML frontmatter. Link to other notes with [[Note title]] or
-  [[Note title|shown text]], using the exact title of a note that exists; search the vault
-  before you invent names, and prefer extending an existing note over making a duplicate.
+  [[Note title|shown text]], using the exact title of a note that exists. Prefer extending
+  an existing note over making a duplicate.
 - Useful frontmatter: type (character, location, faction, item, map, session…), tags,
   image, aliases, gm: true (the whole note stays private), year/date/era (the timeline),
   parents, children, spouse, siblings, allies, enemies, mentor, faction, members, leader
@@ -27,14 +36,20 @@ Markdown vaults that also publishes a player wiki. The user is usually a game ma
   ":::secret for=Name Title" blocks (only that player sees them), %%comments%%, and keys
   starting with gm_ or secret_. Keep spoilers in those when you write player-facing notes.
 - Session notes can hold a "## Player recap" section; that section goes on the player site.
-- New notes follow the templates in the vault's templates folder when one fits.
-- Never touch the .obsidian folder or files outside the vault.
-- Answer in plain prose. When you change notes, say which ones and what you changed.
+- New notes should follow a template from the vault's templates folder when one fits.
+
+Answer in plain prose, briefly. When you change notes, say which ones and what changed.
 `.trim();
+
+const PLAN = `
+Plan-only mode: you can look at notes but not change them. Investigate, then answer with
+a clear, numbered plan of the changes you would make (which notes, what to add or change).
+`.trim();
+
+const MAX_STEPS = 40;
 
 interface Decision {
   allow: boolean;
-  always?: boolean;
   message?: string;
 }
 
@@ -43,24 +58,118 @@ interface Run {
   pending: Map<string, (d: Decision) => void>;
 }
 
-const runs = new Map<string, Run>();
-const ALWAYS_ASK = new Set(['Bash', 'ExitPlanMode']);
-
-function inside(root: string, file: string): boolean {
-  const abs = path.resolve(root, file);
-  return abs === root || abs.startsWith(root + path.sep);
+interface Chat {
+  id: string;
+  title: string;
+  created: number;
+  updated: number;
+  providerId: string;
+  model: string;
+  messages: NeutralMessage[];
+  items: ChatItem[];
 }
 
-export function mountAssistant(app: Express, vaultRoot: string) {
-  const root = path.resolve(vaultRoot);
+const runs = new Map<string, Run>();
+
+export function mountAssistant(app: Express, vault: Vault) {
   const json = express.json({ limit: '1mb' });
+  // Chats are kept per vault, next to the provider settings, outside the vault itself.
+  const chatDir = path.join(DATA_DIR, 'chats', createHash('sha1').update(vault.root.toLowerCase()).digest('hex').slice(0, 12));
+  const chatFile = (id: string) => {
+    if (!/^[\w-]{6,64}$/.test(id)) throw new HttpError(400, 'Bad chat id');
+    return path.join(chatDir, `${id}.json`);
+  };
+  const loadChat = async (id: string): Promise<Chat | null> => {
+    try {
+      return JSON.parse(await fsp.readFile(chatFile(id), 'utf8')) as Chat;
+    } catch {
+      return null;
+    }
+  };
+  const saveChat = async (chat: Chat) => {
+    await fsp.mkdir(chatDir, { recursive: true });
+    await fsp.writeFile(chatFile(chat.id), JSON.stringify(chat), 'utf8');
+  };
+
+  app.get('/api/assistant/providers', async (_req, res) => {
+    res.json(await listProviders());
+  });
+
+  app.put('/api/assistant/providers', json, async (req, res) => {
+    const body = (req.body ?? {}) as ProviderInput;
+    if (typeof body.name !== 'string' || typeof body.baseURL !== 'string' || !Array.isArray(body.models)) throw new HttpError(400, 'Expected { name, kind, baseURL, models }');
+    try {
+      res.json(await saveProvider(body));
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+  });
+
+  app.delete('/api/assistant/providers/:id', async (req, res) => {
+    await deleteProvider(req.params.id);
+    res.status(204).end();
+  });
+
+  app.get('/api/assistant/providers/:id/models', async (req, res) => {
+    const p = await getProvider(req.params.id);
+    if (!p) throw new HttpError(404, 'No such provider');
+    try {
+      res.json(await fetchModels(p));
+    } catch (e) {
+      throw new HttpError(502, providerError(e, p));
+    }
+  });
+
+  app.get('/api/assistant/chats', async (_req, res) => {
+    let names: string[] = [];
+    try {
+      names = (await fsp.readdir(chatDir)).filter((n) => n.endsWith('.json'));
+    } catch {
+      // No chats yet.
+    }
+    const chats = (await Promise.all(names.map((n) => loadChat(n.slice(0, -5))))).filter((c): c is Chat => !!c);
+    chats.sort((a, b) => b.updated - a.updated);
+    res.json(chats.slice(0, 60).map((c) => ({ id: c.id, title: c.title, updated: c.updated, model: c.model })));
+  });
+
+  app.get('/api/assistant/chats/:id', async (req, res) => {
+    const chat = await loadChat(req.params.id);
+    if (!chat) throw new HttpError(404, 'Chat not found');
+    res.json({ id: chat.id, items: chat.items, providerId: chat.providerId, model: chat.model });
+  });
+
+  app.delete('/api/assistant/chats/:id', async (req, res) => {
+    await fsp.rm(chatFile(req.params.id), { force: true });
+    res.status(204).end();
+  });
 
   app.post('/api/assistant/chat', json, async (req, res) => {
     const body = (req.body ?? {}) as AssistantRequest;
     if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw new HttpError(400, 'Missing prompt');
+    if (typeof body.model !== 'string' || !body.model.trim()) throw new HttpError(400, 'Pick a model first');
+    const provider = typeof body.providerId === 'string' ? await getProvider(body.providerId) : undefined;
+    if (!provider) throw new HttpError(400, 'Pick a provider first (the gear button in the assistant panel)');
+    const model = body.model.trim();
     const mode: AssistantMode = body.mode === 'acceptEdits' || body.mode === 'plan' ? body.mode : 'default';
-    const mentions = (Array.isArray(body.mentions) ? body.mentions : []).filter((p): p is string => typeof p === 'string' && inside(root, p));
-    const notePath = typeof body.notePath === 'string' && inside(root, body.notePath) ? body.notePath : null;
+    const str = (v: unknown) => (typeof v === 'string' ? v : null);
+    const mentions = (Array.isArray(body.mentions) ? body.mentions : []).filter((p): p is string => typeof p === 'string');
+
+    const now = Date.now();
+    const chat: Chat = (body.chatId ? await loadChat(body.chatId) : null) ?? {
+      id: randomUUID(),
+      title: body.prompt.trim().replace(/\s+/g, ' ').slice(0, 100),
+      created: now,
+      updated: now,
+      providerId: provider.id,
+      model,
+      messages: [],
+      items: [],
+    };
+    chat.providerId = provider.id;
+    chat.model = model;
+    const context = contextBlock({ notePath: str(body.notePath), selection: str(body.selection), mentions });
+    chat.messages.push({ role: 'user', text: context ? `${body.prompt.trim()}\n\n${context}` : body.prompt.trim() });
+    chat.items.push({ kind: 'user', text: body.prompt.trim() });
 
     const runId = randomUUID();
     const run: Run = { abort: new AbortController(), pending: new Map() };
@@ -68,10 +177,10 @@ export function mountAssistant(app: Express, vaultRoot: string) {
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
     let open = true;
     const send = (ev: AssistantEvent) => {
+      if (ev.type !== 'run' && ev.type !== 'chat' && ev.type !== 'text_delta' && ev.type !== 'changed') chat.items = applyEvent(chat.items, ev);
       if (open) res.write(JSON.stringify(ev) + '\n');
     };
     // Closing the panel or reloading the page stops the run.
@@ -80,123 +189,98 @@ export function mountAssistant(app: Express, vaultRoot: string) {
       run.abort.abort();
     });
     send({ type: 'run', runId });
+    send({ type: 'chat', chatId: chat.id, model });
 
-    let resultSent = false;
-    let lastText = '';
-    const toolInputs = new Map<string, { name: string; input: Record<string, unknown> }>();
+    const tools = mode === 'plan' ? TOOLS.filter((t) => !WRITE_TOOLS.has(t.name)) : TOOLS;
+    const system = mode === 'plan' ? `${SYSTEM}\n\n${PLAN}` : SYSTEM;
+    const started = Date.now();
+    let tokens = 0;
 
-    const canUseTool = async (
-      toolName: string,
-      input: Record<string, unknown>,
-      opts: { signal: AbortSignal; suggestions?: PermissionUpdate[]; decisionReason?: string },
-    ): Promise<PermissionResult> => {
-      const target = writtenPath(toolName, input);
-      if (target) {
-        const abs = path.resolve(root, target);
-        if (!inside(root, abs)) return { behavior: 'deny', message: 'Worldforge only lets you change files inside the vault.' };
-        if (path.relative(root, abs).split(path.sep)[0] === '.obsidian') return { behavior: 'deny', message: 'Leave the .obsidian folder alone.' };
-      }
+    const ask = (tool: string, input: Record<string, unknown>, before: string | null): Promise<Decision> => {
       const id = randomUUID();
       const decision = new Promise<Decision>((resolve) => {
         run.pending.set(id, resolve);
-        const onAbort = () => resolve({ allow: false, message: 'Stopped by the user.' });
-        opts.signal.addEventListener('abort', onAbort, { once: true });
-        run.abort.signal.addEventListener('abort', onAbort, { once: true });
+        run.abort.signal.addEventListener('abort', () => resolve({ allow: false, message: 'Stopped by the user.' }), { once: true });
       });
-      send({ type: 'permission', id, tool: toolName, input, canAlways: !ALWAYS_ASK.has(toolName) && !!opts.suggestions?.length, reason: opts.decisionReason });
-      const d = await decision;
-      run.pending.delete(id);
-      send({ type: 'permission_closed', id, allowed: d.allow });
-      if (!d.allow) return { behavior: 'deny', message: d.message || 'The user said no. Ask what they want instead.', interrupt: run.abort.signal.aborted };
-      return d.always && opts.suggestions?.length ? { behavior: 'allow', updatedInput: input, updatedPermissions: opts.suggestions } : { behavior: 'allow', updatedInput: input };
+      send({ type: 'permission', id, tool, input, before });
+      return decision.then((d) => {
+        run.pending.delete(id);
+        send({ type: 'permission_closed', id, allowed: d.allow });
+        return d;
+      });
     };
 
     try {
-      const q = query({
-        prompt: buildPrompt({ prompt: body.prompt, notePath, selection: typeof body.selection === 'string' ? body.selection : null, mentions }),
-        options: {
-          cwd: root,
-          model: typeof body.model === 'string' && body.model ? body.model : undefined,
-          permissionMode: mode,
-          resume: typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : undefined,
-          includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: SYSTEM_APPEND },
-          // The vault's own CLAUDE.md and .claude/commands apply; personal allow-rules do not,
-          // so nothing is approved behind the panel's back.
-          settingSources: ['project'],
-          disallowedTools: ['AskUserQuestion'],
-          abortController: run.abort,
-          canUseTool,
-        },
-      });
+      let finished = false;
+      for (let step = 0; step < MAX_STEPS && !finished; step++) {
+        const turn = await runTurn(provider, model, system, chat.messages, tools, (d) => send({ type: 'text_delta', text: d }), run.abort.signal);
+        tokens += turn.tokens;
+        if (turn.text.trim()) send({ type: 'text', text: turn.text });
+        chat.messages.push({ role: 'assistant', text: turn.text, toolCalls: turn.toolCalls, ...(turn.raw ? { raw: { providerId: provider.id, model, content: turn.raw } } : {}) });
 
-      for await (const msg of q) {
-        if (msg.type === 'system' && msg.subtype === 'init') {
-          send({ type: 'session', sessionId: msg.session_id, model: msg.model });
-        } else if (msg.type === 'stream_event') {
-          if (msg.parent_tool_use_id) continue;
-          const ev = msg.event as { type: string; delta?: { type: string; text?: string } };
-          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) send({ type: 'text_delta', text: ev.delta.text });
-        } else if (msg.type === 'assistant') {
-          if (msg.parent_tool_use_id) continue;
-          if (msg.error) {
-            // Sign-in, billing and similar failures arrive as a stand-in assistant message.
-            const said = msg.message.content.map((b) => (b.type === 'text' ? b.text : '')).join(' ').trim();
-            lastText = said;
-            send({ type: 'error', message: friendlyError(new Error(said || msg.error.replace(/_/g, ' '))) });
-            continue;
-          }
-          for (const block of msg.message.content) {
-            if (block.type === 'text' && block.text.trim()) {
-              lastText = block.text;
-              send({ type: 'text', text: block.text });
-            }
-            else if (block.type === 'tool_use') {
-              const input = (block.input ?? {}) as Record<string, unknown>;
-              toolInputs.set(block.id, { name: block.name, input });
-              send({ type: 'tool', id: block.id, name: block.name, input });
-            }
-          }
-        } else if (msg.type === 'user') {
-          if (msg.parent_tool_use_id) continue;
-          const content = msg.message.content;
-          if (!Array.isArray(content)) continue;
-          for (const block of content) {
-            if (block.type !== 'tool_result') continue;
-            const isError = !!block.is_error;
-            send({ type: 'tool_result', id: block.tool_use_id, text: resultText(block.content).slice(0, 4000), isError });
-            const call = toolInputs.get(block.tool_use_id);
-            const file = call && !isError ? writtenPath(call.name, call.input) : null;
-            if (file) send({ type: 'changed', path: path.relative(root, path.resolve(root, file)).replace(/\\/g, '/') });
-          }
-        } else if (msg.type === 'result') {
-          const ok = msg.subtype === 'success' && !msg.is_error;
-          resultSent = true;
-          const error = ok ? undefined : msg.subtype === 'success' ? msg.result : msg.subtype.replace(/_/g, ' ');
-          send({
-            type: 'result',
-            ok,
-            costUsd: typeof msg.total_cost_usd === 'number' ? msg.total_cost_usd : null,
-            durationMs: msg.duration_ms,
-            // Claude Code also says what went wrong as text; don't repeat it.
-            error: error && error.trim() === lastText.trim() ? 'see above' : error,
-          });
+        if (turn.stop === 'refusal') throw new Error('The model declined this request.');
+        if (turn.stop === 'length') throw new Error('The reply was cut off because it got too long. Ask for something smaller.');
+        if (turn.stop !== 'tool') {
+          finished = true;
+          break;
         }
+
+        const results: { id: string; content: string; isError: boolean }[] = [];
+        for (const call of turn.toolCalls) {
+          const shown = (call.input && typeof call.input === 'object' ? call.input : {}) as Record<string, unknown>;
+          send({ type: 'tool', id: call.id, name: call.name, input: shown });
+          let content: string;
+          let isError = false;
+          try {
+            if (call.invalid !== undefined) throw new ToolError(`The tool input was not valid JSON: ${call.invalid.slice(0, 500)}`);
+            const input = validateInput(call.name, call.input);
+            if (WRITE_TOOLS.has(call.name)) {
+              if (mode === 'plan') throw new ToolError('Plan-only mode: describe the change instead of making it.');
+              const prepared = await prepareWrite(vault, call.name, input);
+              if (mode !== 'acceptEdits') {
+                const d = await ask(call.name, input, prepared.before);
+                if (!d.allow) throw new ToolError(d.message ? `The user said no: ${d.message}` : 'The user said no to this change. Ask what they would like instead.');
+              }
+              const done = await prepared.run();
+              content = done.text;
+              for (const p of done.changed) send({ type: 'changed', path: p });
+            } else {
+              content = await runReadTool(vault, call.name, input);
+            }
+          } catch (e) {
+            if (run.abort.signal.aborted) throw e;
+            isError = true;
+            content = e instanceof Error ? e.message : String(e);
+          }
+          send({ type: 'tool_result', id: call.id, text: content.length > 4000 ? `${content.slice(0, 4000)}…` : content, isError });
+          results.push({ id: call.id, content, isError });
+        }
+        chat.messages.push({ role: 'tool', results });
       }
+      if (!finished) throw new Error(`Stopped after ${MAX_STEPS} steps. Say “continue” to let it go on.`);
+      send({ type: 'result', ok: true, durationMs: Date.now() - started, tokens: tokens || undefined });
     } catch (e) {
-      if (!run.abort.signal.aborted && !resultSent) send({ type: 'error', message: friendlyError(e) });
+      const message = run.abort.signal.aborted ? 'Stopped.' : providerError(e, provider);
+      // A turn that ended mid-tool leaves calls without results; answer them so the chat can continue.
+      const last = chat.messages[chat.messages.length - 1];
+      if (last?.role === 'assistant' && last.toolCalls.length) chat.messages.push({ role: 'tool', results: last.toolCalls.map((c) => ({ id: c.id, content: message, isError: true })) });
+      send({ type: 'error', message });
+      send({ type: 'result', ok: false, durationMs: Date.now() - started, tokens: tokens || undefined, error: 'see above' });
     } finally {
       runs.delete(runId);
+      chat.items = chat.items.map((it) => (it.kind === 'permission' && it.status === 'pending' ? { ...it, status: 'denied' } : it));
+      chat.updated = Date.now();
+      await saveChat(chat).catch((e) => console.error('Could not save the chat:', e));
       if (open) res.end();
     }
   });
 
-  // The user's answer to a permission card: { runId, id, allow, always? }.
+  // The user's answer to a permission card: { runId, id, allow, message? }.
   app.post('/api/assistant/permission', json, (req, res) => {
-    const { runId, id, allow, always, message } = (req.body ?? {}) as Record<string, unknown>;
+    const { runId, id, allow, message } = (req.body ?? {}) as Record<string, unknown>;
     const resolve = typeof runId === 'string' && typeof id === 'string' ? runs.get(runId)?.pending.get(id) : undefined;
     if (!resolve) throw new HttpError(404, 'That request is no longer waiting');
-    resolve({ allow: allow === true, always: always === true, message: typeof message === 'string' ? message.trim() : undefined });
+    resolve({ allow: allow === true, message: typeof message === 'string' && message.trim() ? message.trim() : undefined });
     res.status(204).end();
   });
 
@@ -205,30 +289,4 @@ export function mountAssistant(app: Express, vaultRoot: string) {
     if (typeof runId === 'string') runs.get(runId)?.abort.abort();
     res.status(204).end();
   });
-
-  app.get('/api/assistant/sessions', async (_req, res) => {
-    const list = await listSessions({ dir: root, limit: 40 });
-    res.json(
-      list.map((s) => ({
-        id: s.sessionId,
-        title: userText(s.customTitle || s.summary || s.firstPrompt || 'Conversation').replace(/\s+/g, ' ').slice(0, 120),
-        updated: s.lastModified,
-      })),
-    );
-  });
-
-  app.get('/api/assistant/sessions/:id', async (req, res) => {
-    const id = req.params.id;
-    if (!/^[\w-]{8,}$/.test(id)) throw new HttpError(400, 'Bad session id');
-    res.json(historyItems(await getSessionMessages(id, { dir: root })));
-  });
-}
-
-function friendlyError(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e);
-  if (/not found|ENOENT|spawn/i.test(text) && /claude|binary|executable/i.test(text)) {
-    return `Claude Code could not start (${text}). Install it and sign in once with “claude” in a terminal.`;
-  }
-  if (/auth|login|api key|401/i.test(text)) return `Claude Code is not signed in. Run “claude auth login” in a terminal, then try again. (${text})`;
-  return text;
 }

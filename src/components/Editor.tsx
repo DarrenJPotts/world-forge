@@ -101,8 +101,8 @@ export function Editor(props: { value: string; onChange: (text: string) => void;
         </button>
         <button type="button" onClick={insertSlash} title="Insert a block: secret, callout, table, stat block…">/ Insert</button>
         {props.onAskClaude && (
-          <button type="button" className="ask-claude" onClick={props.onAskClaude} title="Open the Claude assistant with this note (and the selection) as context">
-            {hasSelection ? 'Ask Claude about selection' : 'Ask Claude'}
+          <button type="button" className="ask-claude" onClick={props.onAskClaude} title="Open the AI assistant with this note (and the selection) as context">
+            {hasSelection ? 'Ask AI about selection' : 'Ask AI'}
           </button>
         )}
         <span className="muted small">Type <kbd>/</kbd> for blocks, <kbd>[[</kbd> for links</span>
