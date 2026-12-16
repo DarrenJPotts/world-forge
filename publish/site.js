@@ -45,3 +45,14 @@
     if (!box.contains(ev.target) && ev.target !== input) box.hidden = true;
   });
 })();
+
+// The category menu scrolls sideways on small screens: fade its edge while there is more.
+(() => {
+  const menu = document.querySelector('.wf-menu');
+  if (!menu) return;
+  const update = () => menu.classList.toggle('more', menu.scrollLeft + menu.clientWidth < menu.scrollWidth - 4);
+  menu.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+  menu.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+})();

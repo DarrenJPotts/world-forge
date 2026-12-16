@@ -40,7 +40,26 @@ npm run site:build
 npm run site:serve
 ```
 
-`site:build` writes the site to `site.outDir` (default `./site`), and `site:serve` previews it at http://127.0.0.1:4318. Upload the folder anywhere that serves static files.
+`site:build` writes the site to `site.outDir` (default `./site`), and `site:serve` previews it at http://127.0.0.1:4318. The site is plain static files, so any static host works. It includes `404.html`, a `.nojekyll` file for GitHub Pages, and a `robots.txt` that asks search engines to stay away (set `"indexable": true` under `site` to allow them).
+
+### Putting it online
+
+- **Netlify:** open app.netlify.com/drop and drag the site folder onto the page. Drag it again after each build to update it.
+- **GitHub Pages:** push the *contents* of the site folder to a repository (for example to a `gh-pages` branch) and turn on Pages for that branch in the repository settings. Keep the vault itself out of that repository.
+- **Anywhere else:** copy the folder to any web server.
+
+### Password
+
+Set a password and the whole site is encrypted, not just hidden behind a form:
+
+```powershell
+$env:WORLDFORGE_SITE_PASSWORD = "choose-something-long"
+npm run site:build
+```
+
+Every page's content, its title and the search index are encrypted with AES-256-GCM, using a key derived from the password (PBKDF2-SHA-256, 310,000 rounds). Visitors type the password once per tab, or tick *Remember on this device*. A player edition can have its own password: `WORLDFORGE_SITE_PASSWORD_ILSA` for Ilsa's edition. A `"password"` in the config also works, but the environment variable keeps it out of files you might share.
+
+What is not encrypted: images and attachments, and page file names (made from note names, like `anima-vossel.html`). Opening the site needs https (as on Netlify and GitHub Pages) or localhost.
 
 ### What players see
 
@@ -166,7 +185,14 @@ pins:
 ---
 ```
 
-In the editor's Read view, click **+ Add map pin**, then click the map. The pin is saved to the frontmatter.
+In the editor's Read view:
+
+- **+ Add map pin**, then click the map. Give the pin a category (town, ruin, tavern…) for its icon and the legend filters.
+- **Move pins**: drag pins to new places.
+- **+ Draw region**: click around an area, then click the first point (or press Enter). Regions can link to an article.
+- **+ Fog of war**: covers the map for players. Click to reveal an area, Alt-click to cover it again. Pins under the fog are left out of the player page. The map image itself is not hidden: players who open the image file see all of it.
+
+Add `layers: [{ name: Night, image: "[[map-night.png]]" }]` for switchable images. Leaflet blocks with several images get the same switcher.
 
 ## Obsidian compatibility
 

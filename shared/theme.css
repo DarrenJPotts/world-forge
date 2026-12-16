@@ -424,3 +424,10 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 .wa-session-empty, .wa-session-note { margin: 10px 0 0; font: italic 15px/1.5 var(--wa-serif); color: var(--ink-soft); }
 .wa-session-notes { margin-top: 12px; }
 @media (max-width: 560px) { .wa-session { gap: 14px; } .wa-session-num { width: 56px; height: 56px; font-size: 20px; } }
+
+/* Headings never wrap around the drop cap; smaller pins on phones. */
+.wa-dropcap > :is(h2, h3, h4, h5, h6) { clear: left; }
+@media (max-width: 640px) {
+  .wa-pin-marker svg { width: 19px; height: 25px; }
+  .wa-pin-label { font-size: 11px; }
+}

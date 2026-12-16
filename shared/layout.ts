@@ -127,6 +127,9 @@ export function markDropcap(html: string): string {
     const rest = inner.replace(/<a\b[^>]*>[\s\S]*?<\/a>/g, '').replace(/<[^>]+>/g, '').replace(/&[a-z]+;|[·•|,\-–—>\s]/g, '');
     if (!rest && /<a\b/.test(inner)) return `<p${attrs} class="wa-navline">`;
     marked = true;
+    // No drop cap on a paragraph that opens with a symbol ("/Anima…", "— 1. …"): it would enlarge the symbol.
+    const text = inner.replace(/<[^>]+>/g, '').replace(/&[a-z0-9#]+;/gi, ' ').trimStart();
+    if (!/^[\p{L}\p{N}"'“‘«]/u.test(text)) return tag;
     return `<p${attrs} class="wa-first">`;
   });
 }
