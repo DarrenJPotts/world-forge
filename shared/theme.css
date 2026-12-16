@@ -431,3 +431,11 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
   .wa-pin-marker svg { width: 19px; height: 25px; }
   .wa-pin-label { font-size: 11px; }
 }
+
+/* Task lists */
+.wa-article ul.task-list, .wa-article ol.task-list { padding-left: 1.6em; }
+.wa-article ul.task-list > li.task-item { list-style: none; }
+.wa-article li.task-item > .task-check, .wa-article li.task-item > p > .task-check { margin: 0 0.45em 0 -1.4em; vertical-align: -0.1em; width: 1em; height: 1em; accent-color: var(--gold); }
+.wa-article .task-check:disabled { opacity: 1; cursor: default; }
+.wa-article .task-check:not(:disabled) { cursor: pointer; }
+.wa-article li.task-item:has(> .task-check:checked), .wa-article li.task-item:has(> p > .task-check:checked) { color: var(--ink-soft); text-decoration: line-through; }

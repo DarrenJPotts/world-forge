@@ -4,6 +4,7 @@ import { initInteractive } from '../../shared/interactive';
 import { addRegion, editFog, type MapPin, type MapRegion } from '../../shared/maps';
 import type { NoteMeta } from '../../shared/types';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
+import { toggleTask } from '../../shared/markdown';
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
@@ -152,6 +153,14 @@ export function Preview(props: {
   const editing = pinMode || drawing || fogMode;
   const onClick = (e: MouseEvent) => {
     if (handleTocClick(e, ref.current)) return;
+    // Ticking a task box edits the note (the box redraws from the new text).
+    const box = (e.target as HTMLElement).closest<HTMLInputElement>('input.task-check');
+    if (box && !box.disabled) {
+      e.preventDefault();
+      const n = Number(box.dataset.task);
+      props.onEdit((raw) => toggleTask(raw, n));
+      return;
+    }
     if (!editing) return;
     const fig = (e.target as HTMLElement).closest<HTMLElement>('.wa-map[data-own]');
     const canvas = fig?.querySelector('.wa-map-canvas');

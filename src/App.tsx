@@ -259,6 +259,7 @@ export default function App() {
         return p ? api.fileUrl(p) : null;
       },
       missingHref: playerView ? undefined : (target) => newHref(target),
+      toggleTasks: !playerView,
     };
     const home = findHome(index.notes);
     return {
