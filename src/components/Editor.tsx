@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { keymap } from '@codemirror/view';
 import { gmHighlight, slashSource, wrapInSecret } from './editorExtensions';
 import CodeMirror from '@uiw/react-codemirror';
@@ -39,9 +39,12 @@ function wikilinkSource(getSuggestions: () => LinkSuggestion[]) {
 // editor, which drops snippet fields (Tab stops) and other state added on the fly.
 const BASIC_SETUP = { lineNumbers: false, foldGutter: false, highlightActiveLine: false, autocompletion: false };
 
-export function Editor(props: { value: string; onChange: (text: string) => void; suggestions: LinkSuggestion[] }) {
+export function Editor(props: { value: string; onChange: (text: string) => void; suggestions: LinkSuggestion[]; onSelection?: (text: string) => void; onAskClaude?: () => void }) {
   const suggestionsRef = useRef(props.suggestions);
   suggestionsRef.current = props.suggestions;
+  const onSelectionRef = useRef(props.onSelection);
+  onSelectionRef.current = props.onSelection;
+  const [hasSelection, setHasSelection] = useState(false);
 
   const extensions = useMemo(
     () => [
@@ -50,6 +53,20 @@ export function Editor(props: { value: string; onChange: (text: string) => void;
       autocompletion({ override: [wikilinkSource(() => suggestionsRef.current), slashSource], icons: false }),
       gmHighlight,
       keymap.of([{ key: 'Mod-Shift-g', run: wrapInSecret }]),
+      // Tell the assistant panel what is selected (after the selection settles).
+      (() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        return EditorView.updateListener.of((u) => {
+          if (!u.selectionSet && !u.docChanged) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            const { from, to } = u.view.state.selection.main;
+            const text = from === to ? '' : u.view.state.sliceDoc(from, to);
+            setHasSelection(!!text.trim());
+            onSelectionRef.current?.(text);
+          }, 200);
+        });
+      })(),
     ],
     [],
   );
@@ -83,6 +100,11 @@ export function Editor(props: { value: string; onChange: (text: string) => void;
           + GM only
         </button>
         <button type="button" onClick={insertSlash} title="Insert a block: secret, callout, table, stat block…">/ Insert</button>
+        {props.onAskClaude && (
+          <button type="button" className="ask-claude" onClick={props.onAskClaude} title="Open the Claude assistant with this note (and the selection) as context">
+            {hasSelection ? 'Ask Claude about selection' : 'Ask Claude'}
+          </button>
+        )}
         <span className="muted small">Type <kbd>/</kbd> for blocks, <kbd>[[</kbd> for links</span>
       </div>
       <CodeMirror

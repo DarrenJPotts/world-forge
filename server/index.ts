@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { loadConfig } from './config';
 import { HttpError, Vault } from './vault';
 import type { VaultInfo } from '../shared/types';
+import { mountAssistant } from './assistant';
 
 const config = loadConfig();
 const vault = new Vault(config.vault, { publish: config.site });
@@ -95,6 +96,8 @@ app.post('/api/rename', express.json({ limit: '10kb' }), async (req, res) => {
   if (typeof from !== 'string' || typeof to !== 'string' || !from.trim() || !to.trim()) throw new HttpError(400, 'Expected { from, to }');
   res.json(await vault.rename(from.trim(), to.trim()));
 });
+
+mountAssistant(app, vault.root);
 
 app.get('/api/file', (req, res, next) => {
   const abs = vault.resolve(pathParam(req));
