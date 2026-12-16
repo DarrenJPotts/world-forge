@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760">
+  <defs>
+    <radialGradient id="sea" cx="30%" cy="40%" r="90%">
+      <stop offset="0" stop-color="#1d3a4a"/>
+      <stop offset="1" stop-color="#0b1820"/>
+    </radialGradient>
+    <linearGradient id="land" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cdb98c"/>
+      <stop offset="1" stop-color="#a68c5c"/>
+    </linearGradient>
+    <pattern id="waves" width="60" height="30" patternUnits="userSpaceOnUse">
+      <path d="M0 15 q15 -10 30 0 t30 0" fill="none" stroke="#2f5568" stroke-width="1.2" opacity="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="760" fill="url(#sea)"/>
+  <rect width="1200" height="760" fill="url(#waves)"/>
+  <!-- mainland -->
+  <path d="M640 0 L1200 0 L1200 760 L760 760 C720 690 770 640 720 590 C680 545 610 560 590 500 C570 440 640 420 620 360 C600 300 520 310 520 250 C520 190 600 180 610 120 C620 70 600 40 640 0 Z" fill="url(#land)" stroke="#5b4a2c" stroke-width="3"/>
+  <!-- islands -->
+  <path d="M250 180 C300 150 360 170 370 215 C380 260 330 290 280 280 C230 270 205 210 250 180 Z" fill="url(#land)" stroke="#5b4a2c" stroke-width="3"/>
+  <path d="M180 520 C210 500 250 510 255 540 C260 570 225 590 195 580 C165 570 155 535 180 520 Z" fill="url(#land)" stroke="#5b4a2c" stroke-width="3"/>
+  <path d="M430 610 C455 595 490 605 492 628 C494 650 465 662 442 655 C420 648 412 622 430 610 Z" fill="url(#land)" stroke="#5b4a2c" stroke-width="3"/>
+  <!-- forests and hills -->
+  <g fill="#6f7a46" opacity="0.75">
+    <circle cx="900" cy="200" r="16"/><circle cx="925" cy="215" r="14"/><circle cx="880" cy="225" r="13"/>
+    <circle cx="1010" cy="420" r="16"/><circle cx="1035" cy="440" r="14"/><circle cx="990" cy="445" r="13"/>
+  </g>
+  <g fill="none" stroke="#6b5631" stroke-width="3" opacity="0.8">
+    <path d="M820 520 l25 -35 l25 35"/><path d="M860 540 l25 -35 l25 35"/><path d="M1040 140 l25 -35 l25 35"/>
+  </g>
+  <!-- drowned abbey tower -->
+  <g transform="translate(470 420)">
+    <circle r="26" fill="none" stroke="#7fb3c8" stroke-width="1.5" opacity="0.5"/>
+    <rect x="-7" y="-14" width="14" height="22" fill="#4c5a60" stroke="#20282b"/>
+  </g>
+  <!-- compass -->
+  <g transform="translate(110 660)" fill="none" stroke="#c8a15a" stroke-width="2">
+    <circle r="40"/><path d="M0 -52 L8 0 L0 52 L-8 0 Z" fill="#c8a15a" opacity="0.6"/>
+    <text y="-60" fill="#c8a15a" stroke="none" font-family="Georgia" font-size="18" text-anchor="middle">N</text>
+  </g>
+  <text x="930" y="660" fill="#3b2f1a" font-family="Georgia" font-style="italic" font-size="34" text-anchor="middle" opacity="0.7">The Mainland</text>
+  <text x="300" y="80" fill="#9cc3d3" font-family="Georgia" font-style="italic" font-size="30" opacity="0.6">The Sundered Sea</text>
+</svg>

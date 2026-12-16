@@ -1,0 +1,110 @@
+import { escapeHtml, renderInline, renderMarkdown, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
+
+/** Frontmatter keys that drive the app rather than appear in the infobox. */
+const RESERVED = new Set([
+  'type', 'tags', 'aliases', 'publish', 'gm', 'summary', 'title', 'home', 'image', 'banner', 'cover',
+  'cssclasses', 'cssclass', 'order', 'position', 'quote', 'quote_author', 'quote-author', 'pins',
+  'year', 'excalidraw-plugin',
+]);
+
+/** Keys like `gm_notes`, `secret-motive` or `secret` never reach players. */
+export function isSecretKey(key: string): boolean {
+  return /^(gm|secret)([_\- ]|$)/i.test(key);
+}
+
+function labelFor(key: string): string {
+  const spaced = key.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function valueHtml(value: unknown, env: RenderEnv): string | null {
+  if (value == null || value === '') return null;
+  if (Array.isArray(value)) {
+    const parts = value.map((v) => valueHtml(v, env)).filter((v): v is string => !!v);
+    return parts.length ? parts.join(', ') : null;
+  }
+  if (typeof value === 'object') return null;
+  return renderInline(String(value), env);
+}
+
+export function imageTarget(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const m = /^!?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(value.trim());
+  return (m ? m[1] : value).trim();
+}
+
+/** Infobox rows as `<div class="wa-row"><dt/><dd/></div>` HTML. */
+export function renderInfoboxRows(data: Frontmatter, env: RenderEnv, opts: { player: boolean }): string {
+  const rows: string[] = [];
+  for (const [key, value] of Object.entries(data)) {
+    if (RESERVED.has(key.toLowerCase())) continue;
+    const secret = isSecretKey(key);
+    if (secret && opts.player) continue;
+    const html = valueHtml(value, env);
+    if (!html) continue;
+    rows.push(
+      `<div class="wa-row${secret ? ' wa-secret-row' : ''}"><dt>${escapeHtml(labelFor(key))}${secret ? ' <span class="wa-gm-tag">GM</span>' : ''}</dt><dd>${html}</dd></div>`,
+    );
+  }
+  return rows.join('');
+}
+
+export interface TocEntry {
+  id: string;
+  level: number;
+  text: string;
+}
+
+export interface RenderedArticle {
+  data: Frontmatter;
+  /** Body HTML, without a leading `# Heading` (that becomes the title). */
+  html: string;
+  /** Text of the note's own leading `# Heading`, if it has one. */
+  ownTitle: string | null;
+  rows: string;
+  imageUrl: string | null;
+  bannerUrl: string | null;
+  summary: string | null;
+  quote: { text: string; author: string | null } | null;
+  toc: TocEntry[];
+  error?: string;
+}
+
+const stripTags = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
+
+/** Renders a note. `player: true` removes everything players must not see. */
+export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean }): RenderedArticle {
+  const { data, body, error } = splitFrontmatter(raw);
+  const visible = stripHidden(body, { secrets: opts.player });
+  let html = renderMarkdown(visible, env);
+
+  let ownTitle: string | null = null;
+  const h1 = /^\s*<h1[^>]*>([\s\S]*?)<\/h1>\s*/.exec(html);
+  if (h1) {
+    ownTitle = stripTags(h1[1]);
+    html = html.slice(h1[0].length);
+  }
+
+  const toc: TocEntry[] = [];
+  for (const m of html.matchAll(/<h([23])\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g)) {
+    toc.push({ level: Number(m[1]), id: m[2], text: stripTags(m[3]) });
+  }
+
+  const quoteText = typeof data.quote === 'string' && data.quote.trim() ? data.quote.trim() : null;
+  const author = data.quote_author ?? data['quote-author'];
+  const imgTarget = imageTarget(data.image);
+  const bannerTarget = imageTarget(data.banner ?? data.cover);
+
+  return {
+    data,
+    html,
+    ownTitle,
+    rows: renderInfoboxRows(data, env, opts),
+    imageUrl: imgTarget ? env.resolveFile(imgTarget) : null,
+    bannerUrl: bannerTarget ? env.resolveFile(bannerTarget) : null,
+    summary: typeof data.summary === 'string' && data.summary.trim() ? renderInline(data.summary, env) : null,
+    quote: quoteText ? { text: renderInline(quoteText, env), author: typeof author === 'string' && author.trim() ? renderInline(author, env) : null } : null,
+    toc,
+    error,
+  };
+}

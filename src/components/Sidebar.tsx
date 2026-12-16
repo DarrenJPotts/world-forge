@@ -1,0 +1,297 @@
+import { createContext, useContext, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { noteHref } from '../api';
+import { categoryTree, type Category, type CategoryNode } from '../../shared/layout';
+import type { NoteMeta } from '../../shared/types';
+import { folderState, rulesFrom, type Override, type VisibilityInfo, type VisibilityRules } from '../../shared/visibility';
+
+interface Folder {
+  name: string;
+  path: string;
+  folders: Map<string, Folder>;
+  notes: NoteMeta[];
+}
+
+function buildTree(notes: NoteMeta[]): Folder {
+  const root: Folder = { name: '', path: '', folders: new Map(), notes: [] };
+  for (const n of notes) {
+    const parts = n.path.split('/');
+    parts.pop();
+    let cur = root;
+    for (const p of parts) {
+      let next = cur.folders.get(p);
+      if (!next) {
+        next = { name: p, path: cur.path ? `${cur.path}/${p}` : p, folders: new Map(), notes: [] };
+        cur.folders.set(p, next);
+      }
+      cur = next;
+    }
+    cur.notes.push(n);
+  }
+  return root;
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/** Which category groups are expanded: remembered, and opened to show where you are. */
+function useExpanded(currentHash: string | null) {
+  const [open, setOpen] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('wf.openCategories') ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const save = (next: Set<string>) => {
+    setOpen(next);
+    localStorage.setItem('wf.openCategories', JSON.stringify([...next]));
+  };
+  // Navigating into a section opens its parents once; you can still close them.
+  useEffect(() => {
+    const m = currentHash?.match(/^#\/category\/(.+)$/);
+    if (!m) return;
+    const parts = m[1].split('/');
+    const parents = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+    setOpen((prev) => {
+      if (parents.every((p) => prev.has(p))) return prev;
+      const next = new Set(prev);
+      parents.forEach((p) => next.add(p));
+      localStorage.setItem('wf.openCategories', JSON.stringify([...next]));
+      return next;
+    });
+  }, [currentHash]);
+  const toggle = (slugPath: string) => {
+    const next = new Set(open);
+    if (next.has(slugPath)) next.delete(slugPath);
+    else next.add(slugPath);
+    save(next);
+  };
+  return { open, toggle };
+}
+
+/** One row of the category tree: an arrow to expand or collapse it, and the name to open it. */
+function CategoryLink(props: { node: CategoryNode; currentHash: string | null; depth: number; open: Set<string>; toggle: (slugPath: string) => void }) {
+  const { node, currentHash, depth, open, toggle } = props;
+  const href = `#/category/${node.slugPath}`;
+  const hasChildren = node.children.length > 0;
+  const expanded = hasChildren && open.has(node.slugPath);
+  return (
+    <>
+      <div className={`cat-row ${currentHash === href ? 'current' : ''}`} style={{ paddingLeft: 4 + depth * 14 }}>
+        {hasChildren ? (
+          <button
+            type="button"
+            className={`cat-toggle ${expanded ? 'open' : ''}`}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.label}`}
+            onClick={() => toggle(node.slugPath)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+          </button>
+        ) : (
+          <span className="cat-toggle-spacer" />
+        )}
+        <a href={href} className="cat-link" aria-current={currentHash === href ? 'page' : undefined}>
+          <span className="cat-name">{node.label}</span>
+          <span className="count">{node.total}</span>
+        </a>
+      </div>
+      {expanded && (
+        <div className="cat-children" role="group">
+          {node.children.map((c) => (
+            <CategoryLink key={c.slugPath} node={c} currentHash={currentHash} depth={depth + 1} open={open} toggle={toggle} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Eye toggles (player visibility) for folders and notes in the Files tab.
+interface VisibilityCtx {
+  rules: VisibilityRules;
+  set: (path: string, state: Override | null) => void;
+}
+const Visibility = createContext<VisibilityCtx | null>(null);
+
+const EYE = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z" /><circle cx="12" cy="12" r="3.2" /></svg>;
+const EYE_OFF = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 4.5c6.5 0 10.5 7.5 10.5 7.5a17 17 0 0 1-3.3 4.2M6.4 6.4C3.4 8.4 1.5 12 1.5 12s4 7.5 10.5 7.5a9.9 9.9 0 0 0 5.6-1.9M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
+const EYE_PART = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z" strokeDasharray="3 3" /><circle cx="12" cy="12" r="3.2" /></svg>;
+
+function stop(e: MouseEvent) {
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function FolderEye({ path }: { path: string }) {
+  const v = useContext(Visibility);
+  if (!v) return null;
+  const cur = folderState(path, v.rules);
+  const inherited = folderState(path, v.rules, true).state;
+  const next: Override | null = cur.state === 'default' ? 'hidden' : cur.state === 'hidden' ? (inherited === 'hidden' || inherited === 'default' ? 'shown' : null) : inherited === 'default' ? null : 'hidden';
+  const why = cur.own ? 'set here' : cur.from === 'config' ? 'from the site config' : cur.from ? `from “${cur.from}”` : '';
+  const label =
+    cur.state === 'shown'
+      ? `Shown to players${why ? ` (${why})` : ''}. Notes inside are published unless they say publish: false.`
+      : cur.state === 'hidden'
+        ? `Hidden from players${why ? ` (${why})` : ''}. Nothing inside is published.`
+        : 'Default: only notes marked publish: true are published.';
+  const action = next === 'hidden' ? 'Click to hide it.' : next === 'shown' ? 'Click to show it.' : inherited === 'default' ? 'Click to go back to the default.' : `Click to ${inherited === 'shown' ? 'show' : 'hide'} it again, as its parent folder or the site config says.`;
+  return (
+    <button
+      type="button"
+      className={`eye eye-${cur.state}${cur.own ? ' own' : ''}`}
+      title={`${label} ${action}`}
+      aria-label={`${label} ${action}`}
+      onClick={(e) => (stop(e), v.set(path, next))}
+    >
+      {cur.state === 'shown' ? EYE : cur.state === 'hidden' ? EYE_OFF : EYE_PART}
+    </button>
+  );
+}
+
+function NoteEye({ note }: { note: NoteMeta }) {
+  const v = useContext(Visibility);
+  if (!v) return null;
+  const locked = note.gm || note.drawing;
+  const own = v.rules.overrides[note.path.toLowerCase()];
+  const label = locked
+    ? `Never shown to players (${note.gm ? 'gm: true' : 'drawing'}).`
+    : `${note.publish ? 'Shown to players' : 'Hidden from players'}${own ? ' (set here)' : ''}. Click to ${note.publish ? 'hide' : 'show'} it.`;
+  return (
+    <button
+      type="button"
+      className={`eye eye-${note.publish && !locked ? 'shown' : 'hidden'}${own ? ' own' : ''}`}
+      title={label}
+      aria-label={label}
+      disabled={locked}
+      onClick={(e) => (stop(e), v.set(note.path, note.publish ? 'hidden' : 'shown'))}
+    >
+      {note.publish && !locked ? EYE : EYE_OFF}
+    </button>
+  );
+}
+
+function NoteLink({ note, current, eye }: { note: NoteMeta; current: boolean; eye?: boolean }) {
+  const status = note.gm ? 'gm' : note.publish ? 'public' : 'private';
+  const statusLabel = note.gm ? 'GM only' : note.publish ? 'Published' : 'Private';
+  const link = (
+    <a href={noteHref(note.path)} className={`note-link ${current ? 'current' : ''}`} aria-current={current ? 'page' : undefined}>
+      <span className={`dot ${status}`} title={statusLabel} aria-label={statusLabel} />
+      <span className="note-title">{note.title}</span>
+    </a>
+  );
+  if (!eye) return link;
+  return (
+    <div className="note-row">
+      {link}
+      <NoteEye note={note} />
+    </div>
+  );
+}
+
+function FolderView({ folder, currentPath, depth }: { folder: Folder; currentPath: string | null; depth: number }) {
+  const v = useContext(Visibility);
+  const folders = [...folder.folders.values()].sort((a, b) => collator.compare(a.name, b.name));
+  const notes = [...folder.notes].sort((a, b) => collator.compare(a.title, b.title));
+  return (
+    <>
+      {folders.map((f) => (
+        <details key={f.name} open={depth === 0 && !f.name.startsWith('_')} className={v && folderState(f.path, v.rules).state === 'hidden' ? 'vis-hidden' : undefined}>
+          <summary>
+            <span className="folder-name">{f.name}</span>
+            <FolderEye path={f.path} />
+          </summary>
+          <div className="folder-children">
+            <FolderView folder={f} currentPath={currentPath} depth={depth + 1} />
+          </div>
+        </details>
+      ))}
+      {notes.map((n) => (
+        <NoteLink key={n.path} note={n} current={n.path === currentPath} eye />
+      ))}
+    </>
+  );
+}
+
+export function Sidebar(props: {
+  vaultName: string;
+  notes: NoteMeta[];
+  categories: Category[];
+  /** Off in Player view, as on the published site. */
+  subfolders: boolean;
+  visibility: VisibilityInfo | null;
+  onVisibility: (path: string, state: Override | null) => void;
+  homePath: string | null;
+  currentPath: string | null;
+  currentHash: string | null;
+  onNew: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'world' | 'files'>(() => (localStorage.getItem('wf.tab') as 'world' | 'files') || 'world');
+  const tree = useMemo(() => buildTree(props.notes), [props.notes]);
+  const visCtx = useMemo<VisibilityCtx | null>(
+    () => (props.visibility ? { rules: rulesFrom(props.visibility), set: props.onVisibility } : null),
+    [props.visibility, props.onVisibility],
+  );
+  const expanded = useExpanded(props.currentHash);
+  const trees = useMemo(() => props.categories.map((c) => categoryTree(c, props.subfolders)), [props.categories, props.subfolders]);
+
+  const switchTab = (t: 'world' | 'files') => {
+    setTab(t);
+    localStorage.setItem('wf.tab', t);
+  };
+
+  const q = query.trim().toLowerCase();
+  const results = q
+    ? props.notes
+        .filter((n) => [n.title, ...n.aliases, ...n.tags, n.type ?? ''].some((s) => s.toLowerCase().includes(q)))
+        .sort((a, b) => a.title.localeCompare(b.title))
+    : null;
+
+  const navLink = (href: string, label: string, count?: number) => (
+    <a key={href} href={href} className={`world-link ${props.currentHash === href ? 'current' : ''}`}>
+      <span>{label}</span>
+      {count !== undefined && <span className="count">{count}</span>}
+    </a>
+  );
+
+  return (
+    <nav className="sidebar" aria-label="Articles">
+      <div className="sidebar-head">
+        <a className="vault-name" href={props.homePath ? noteHref(props.homePath) : '#/world'} title={props.vaultName}>
+          {props.vaultName}
+        </a>
+        <button className="primary" onClick={props.onNew}>+ New</button>
+      </div>
+      <input className="search" type="search" placeholder="Search articles…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {!results && (
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'world'} className={tab === 'world' ? 'active' : ''} onClick={() => switchTab('world')}>World</button>
+          <button role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'active' : ''} onClick={() => switchTab('files')}>Files</button>
+        </div>
+      )}
+      <div className="tree">
+        {results ? (
+          results.length ? results.map((n) => <NoteLink key={n.path} note={n} current={n.path === props.currentPath} />) : <div className="muted pad">No matches</div>
+        ) : tab === 'world' ? (
+          <div className="world-nav">
+            {props.homePath ? navLink(noteHref(props.homePath), 'Home') : null}
+            {navLink('#/world', 'World overview')}
+            {navLink('#/timeline', 'Timeline')}
+            <div className="nav-heading">Categories</div>
+            {trees.map((t) => <CategoryLink key={t.slugPath} node={t} currentHash={props.currentHash} depth={0} open={expanded.open} toggle={expanded.toggle} />)}
+          </div>
+        ) : (
+          <Visibility.Provider value={visCtx}>
+            <FolderView folder={tree} currentPath={props.currentPath} depth={0} />
+          </Visibility.Provider>
+        )}
+      </div>
+      <div className="legend">
+        <span><span className="dot public" /> Published</span>
+        <span><span className="dot private" /> Private</span>
+        <span><span className="dot gm" /> GM only</span>
+      </div>
+    </nav>
+  );
+}

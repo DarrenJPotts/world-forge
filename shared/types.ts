@@ -1,0 +1,124 @@
+export interface NoteMeta {
+  /** Vault-relative path with forward slashes, e.g. "Characters/Ilsa Varn.md". */
+  path: string;
+  title: string;
+  type: string | null;
+  aliases: string[];
+  tags: string[];
+  summary: string | null;
+  /** First lines of player-visible text, for cards when there is no summary. */
+  excerpt: string | null;
+  /** Portrait / card image target (frontmatter `image`), unresolved. */
+  image: string | null;
+  /** Banner image target (frontmatter `banner` or `cover`), unresolved. */
+  banner: string | null;
+  /** In-world date as written (frontmatter `date`). */
+  date: string | null;
+  /** Sortable year for the timeline (frontmatter `year`, or the first number in `date`). */
+  year: number | null;
+  /** For eras and long events: the year it ends (frontmatter `end`). */
+  endYear: number | null;
+  /** Opt-in: only notes with `publish: true` reach the player site. */
+  publish: boolean;
+  /** `gm: true` keeps a note off the player site even if publish is set. */
+  gm: boolean;
+  home: boolean;
+  /** An Excalidraw drawing stored as Markdown: shown as a placeholder, never published. */
+  drawing: boolean;
+  /** Resolved note paths this note links to (GM view, secrets included). */
+  links: string[];
+  /** Resolved note paths linked from player-visible text only. */
+  publicLinks: string[];
+  /** Link targets that match no note ("red links"). */
+  unresolved: string[];
+  mtime: number;
+}
+
+export interface VaultIndex {
+  notes: NoteMeta[];
+  /** Every file in the vault (notes and attachments), vault-relative. */
+  files: string[];
+  /** Eye-toggle overrides and the site's folder rules, for drawing folder states. */
+  visibility: import('./visibility').VisibilityInfo;
+  /** Cover images chosen in the editor, by category slug path. */
+  categoryImages: Record<string, string>;
+}
+
+export interface VaultInfo {
+  name: string;
+  root: string;
+  templatesFolder: string;
+}
+
+/** Category name (plural) and article kind (singular) for each article type. */
+export const TYPES: Record<string, { category: string; singular: string }> = {
+  character: { category: 'Characters', singular: 'Character' },
+  location: { category: 'Locations', singular: 'Location' },
+  settlement: { category: 'Settlements', singular: 'Settlement' },
+  building: { category: 'Buildings & Landmarks', singular: 'Landmark' },
+  faction: { category: 'Organizations', singular: 'Organization' },
+  organization: { category: 'Organizations', singular: 'Organization' },
+  species: { category: 'Species', singular: 'Species' },
+  creature: { category: 'Bestiary', singular: 'Creature' },
+  item: { category: 'Items', singular: 'Item' },
+  event: { category: 'History', singular: 'Historical event' },
+  conflict: { category: 'Conflicts', singular: 'Military conflict' },
+  deity: { category: 'Religions & Deities', singular: 'Deity' },
+  religion: { category: 'Religions & Deities', singular: 'Religion' },
+  myth: { category: 'Myths & Legends', singular: 'Myth' },
+  spell: { category: 'Magic', singular: 'Spell' },
+  condition: { category: 'Conditions & Diseases', singular: 'Condition' },
+  language: { category: 'Languages', singular: 'Language' },
+  document: { category: 'Documents', singular: 'Document' },
+  profession: { category: 'Professions', singular: 'Profession' },
+  vehicle: { category: 'Vehicles', singular: 'Vehicle' },
+  map: { category: 'Maps', singular: 'Map' },
+  era: { category: 'Eras', singular: 'Era' },
+  lore: { category: 'Lore', singular: 'Lore' },
+  session: { category: 'Session Reports', singular: 'Session report' },
+};
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function typeLabel(type: string | null): string {
+  if (!type) return 'Articles';
+  return TYPES[type]?.category ?? capitalize(type) + 's';
+}
+
+export function typeSingular(type: string | null): string {
+  if (!type) return 'Article';
+  return TYPES[type]?.singular ?? capitalize(type);
+}
+
+const slugText = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'articles';
+
+/** "Heroic Paths" → "Heroic Path", "NPCs" → "NPC", "Atlas" stays. */
+function singularize(label: string): string {
+  return label.replace(/([^\s]{2,}?[^aiousAIOUS])s$/, '$1');
+}
+
+export interface CategoryInfo {
+  slug: string;
+  label: string;
+  /** Singular kind shown above titles, e.g. "Character". */
+  kind: string;
+  /** Sort key: the raw folder name keeps "01 - …, 02 - …" vault order. */
+  sort: string;
+  /** True when the category comes from the top-level folder rather than `type`. */
+  fromFolder: boolean;
+}
+
+/**
+ * An article's category: from its `type`, or else from its top-level folder
+ * (numbering like "04 - " is dropped), so folder-organised vaults work too.
+ */
+export function categoryOf(n: { type: string | null; path: string }): CategoryInfo {
+  if (n.type) {
+    const label = typeLabel(n.type);
+    return { slug: slugText(label), label, kind: typeSingular(n.type), sort: label, fromFolder: false };
+  }
+  const top = n.path.includes('/') ? n.path.slice(0, n.path.indexOf('/')) : '';
+  const label = top.replace(/^\d+\s*[-.)]\s*/, '').trim();
+  if (label) return { slug: slugText(label), label, kind: singularize(label), sort: top, fromFolder: true };
+  return { slug: 'articles', label: 'Articles', kind: 'Article', sort: '￿', fromFolder: false };
+}

@@ -1,0 +1,408 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api, newHref, noteHref } from './api';
+import { createResolver } from '../shared/resolver';
+import type { RenderEnv } from '../shared/markdown';
+import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
+import { addPin, type MapPin } from '../shared/maps';
+import { setFrontmatterField } from '../shared/frontmatter';
+import { ImagePicker } from './components/ImagePicker';
+import type { NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
+import { Sidebar } from './components/Sidebar';
+import { Editor } from './components/Editor';
+import { Preview, PagePane } from './components/Preview';
+import { LinksPanel } from './components/LinksPanel';
+import { NewNoteDialog } from './components/NewNoteDialog';
+
+type Mode = 'edit' | 'split' | 'read';
+interface Doc {
+  path: string;
+  text: string;
+  saved: string;
+}
+
+type Route =
+  | { kind: 'note'; path: string }
+  | { kind: 'new'; title: string }
+  | { kind: 'category'; slug: string }
+  | { kind: 'timeline' }
+  | { kind: 'world' }
+  | null;
+
+function parseHash(): Route {
+  const h = window.location.hash;
+  if (h.startsWith('#/note/')) return { kind: 'note', path: decodeURIComponent(h.slice(7)) };
+  if (h.startsWith('#/new/')) return { kind: 'new', title: decodeURIComponent(h.slice(6)) };
+  if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
+  if (h === '#/timeline') return { kind: 'timeline' };
+  if (h === '#/world') return { kind: 'world' };
+  return null;
+}
+
+type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'timeline' } | { kind: 'world' };
+
+function findHome(notes: NoteMeta[]): NoteMeta | undefined {
+  const rootNotes = notes.filter((n) => !n.path.includes('/'));
+  return (
+    notes.find((n) => n.home) ??
+    rootNotes.find((n) => /\bhome\b/i.test(n.title)) ??
+    rootNotes.find((n) => /\b(index|readme)\b/i.test(n.title))
+  );
+}
+
+export default function App() {
+  const [info, setInfo] = useState<VaultInfo | null>(null);
+  const [index, setIndex] = useState<VaultIndex | null>(null);
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [view, setView] = useState<View>({ kind: 'note' });
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('wf.mode') as Mode) || 'split');
+  const [playerView, setPlayerView] = useState(false);
+  const [newNote, setNewNote] = useState<{ title: string } | null>(null);
+  const docRef = useRef<Doc | null>(null);
+  docRef.current = doc;
+
+  useEffect(() => localStorage.setItem('wf.mode', mode), [mode]);
+
+  const refreshIndex = useCallback(async () => {
+    try {
+      setIndex(await api.index());
+    } catch (e) {
+      setError(`Could not load the vault: ${(e as Error).message}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    api.info().then(setInfo, (e) => setError(`Could not reach the Worldforge server: ${(e as Error).message}`));
+    refreshIndex();
+  }, [refreshIndex]);
+
+  const save = useCallback(
+    async (path: string, text: string) => {
+      try {
+        await api.save(path, text);
+        setDoc((d) => (d && d.path === path ? { ...d, saved: text } : d));
+        refreshIndex();
+      } catch (e) {
+        setError(`Save failed: ${(e as Error).message}`);
+      }
+    },
+    [refreshIndex],
+  );
+
+  const flush = useCallback(async () => {
+    const d = docRef.current;
+    if (d && d.text !== d.saved) await save(d.path, d.text);
+  }, [save]);
+
+  const openPath = useCallback(
+    async (path: string) => {
+      await flush();
+      try {
+        const text = await api.read(path);
+        setDoc({ path, text, saved: text });
+        setView({ kind: 'note' });
+        setError(null);
+      } catch (e) {
+        setError(`Could not open ${path}: ${(e as Error).message}`);
+      }
+    },
+    [flush],
+  );
+
+  // Hash routing: #/note/<path>, #/new/<title>, #/category/<slug>, #/timeline, #/world
+  useEffect(() => {
+    let lastHash = '';
+    const onHash = () => {
+      const r = parseHash();
+      if (r?.kind === 'new') {
+        setNewNote({ title: r.title });
+        history.replaceState(null, '', lastHash || window.location.pathname + window.location.search);
+        return;
+      }
+      lastHash = window.location.hash;
+      if (r?.kind === 'note') openPath(r.path);
+      else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
+      else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
+      else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
+    };
+    onHash();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [openPath, flush]);
+
+  // With nothing in the URL, open the vault's home note (or the world overview).
+  useEffect(() => {
+    if (!index || docRef.current || parseHash()) return;
+    const home = findHome(index.notes);
+    window.location.hash = home ? noteHref(home.path) : '#/world';
+  }, [index]);
+
+  // Autosave shortly after typing stops.
+  useEffect(() => {
+    if (!doc || doc.text === doc.saved) return;
+    const t = setTimeout(() => save(doc.path, doc.text), 800);
+    return () => clearTimeout(t);
+  }, [doc, save]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        flush();
+      }
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      const d = docRef.current;
+      if (d && d.text !== d.saved) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [flush]);
+
+  const resolver = useMemo(() => (index ? createResolver(index.notes, index.files) : null), [index]);
+  const meta = index?.notes.find((n) => n.path === doc?.path) ?? null;
+  const templatesPrefix = (info?.templatesFolder ?? '_templates').toLowerCase() + '/';
+
+  // In player view, everything behaves as on the published site.
+  const isVisible = useCallback(
+    (n: NoteMeta | undefined) =>
+      !!n && (!playerView || (n.publish && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))),
+    [playerView, templatesPrefix],
+  );
+
+  const ctx = useMemo<PageContext | null>(() => {
+    if (!resolver || !index) return null;
+    const byPath = new Map(index.notes.map((n) => [n.path, n]));
+    const env: RenderEnv = {
+      resolveNote: (target) => {
+        const p = resolver.note(target);
+        return p && isVisible(byPath.get(p)) ? { href: noteHref(p), title: byPath.get(p)?.title ?? p } : null;
+      },
+      resolveFile: (target) => {
+        const p = resolver.file(target);
+        return p ? api.fileUrl(p) : null;
+      },
+      missingHref: playerView ? undefined : (target) => newHref(target),
+    };
+    const home = findHome(index.notes);
+    return {
+      env,
+      worldTitle: info?.name ?? 'World',
+      homeHref: home ? noteHref(home.path) : '#/world',
+      timelineHref: '#/timeline',
+      categoryHref: (slug) => `#/category/${slug}`,
+      noteHref: (p) => (isVisible(byPath.get(p)) ? noteHref(p) : null),
+      fileUrl: (target) => (target ? env.resolveFile(target) : null),
+      lookup: (target) => {
+        const p = resolver.note(target);
+        const n = p ? byPath.get(p) : undefined;
+        return n && isVisible(n) ? n : null;
+      },
+      // Player view matches the published site, which hides subfolder names.
+      subfolders: !playerView,
+      categoryImage: (slugPath, folder) => {
+        const p = findCategoryCover(slugPath, folder, { chosen: index.categoryImages, files: index.files, notes: index.notes, visible: (n) => isVisible(n) });
+        return p ? api.fileUrl(p) : null;
+      },
+    };
+  }, [resolver, index, isVisible, playerView, info]);
+
+  const visibleNotes = useMemo(
+    () => (index?.notes ?? []).filter((n) => isVisible(n) && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix)),
+    [index, isVisible, templatesPrefix],
+  );
+  const homeMeta = index ? findHome(index.notes) : undefined;
+  const categories = useMemo(() => categorize(visibleNotes.filter((n) => n !== homeMeta)), [visibleNotes, homeMeta]);
+
+  const mentions = useMemo(() => {
+    if (!meta) return [];
+    return visibleNotes.filter((n) => n !== homeMeta && (playerView ? n.publicLinks : n.links).includes(meta.path));
+  }, [meta, visibleNotes, playerView, homeMeta]);
+
+  const recent = useMemo(() => [...visibleNotes].filter((n) => n !== homeMeta).sort((a, b) => b.mtime - a.mtime).slice(0, 8), [visibleNotes, homeMeta]);
+  const homeData = useMemo(() => ({ categories, recent }), [categories, recent]);
+
+  const categoryNode = useMemo(
+    () => (view.kind === 'category' && ctx ? findCategoryNode(categories, view.slug, ctx.subfolders) : null),
+    [view, categories, ctx],
+  );
+  const coverChosen = categoryNode ? index?.categoryImages[categoryNode.slugPath] ?? null : null;
+  const coverPath =
+    categoryNode && index
+      ? findCategoryCover(categoryNode.slugPath, categoryNode.folder, { chosen: index.categoryImages, files: index.files, notes: index.notes, visible: isVisible })
+      : null;
+  const [coverPicker, setCoverPicker] = useState(false);
+  const setCover = async (slugPath: string, image: string | null) => {
+    setCoverPicker(false);
+    try {
+      await api.setCategoryImage(slugPath, image);
+      await refreshIndex();
+    } catch (e) {
+      setError(`Could not set the cover image: ${(e as Error).message}`);
+    }
+  };
+
+  const pageHtml = useMemo(() => {
+    if (!ctx || view.kind === 'note') return null;
+    if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes), ctx);
+    if (view.kind === 'world') return renderHomePage(null, ctx, { player: playerView, categories, recent }).html;
+    const node = findCategoryNode(categories, view.slug, ctx.subfolders);
+    return node ? renderCategoryPage(node, ctx) : `<div class="wa-article"><div class="wa-layout no-sidebar"><p class="wa-empty">No articles in this category${playerView ? ' are visible to players' : ''}.</p></div></div>`;
+  }, [ctx, view, visibleNotes, categories, playerView, recent]);
+
+  const noteTitles = useMemo(() => [...new Set((index?.notes ?? []).filter((n) => !n.drawing).map((n) => n.title))].sort(), [index]);
+
+  const linkSuggestions = useMemo(
+    () => (index?.notes ?? []).flatMap((n) => [{ label: n.title, detail: n.type ?? '' }, ...n.aliases.map((a) => ({ label: a, detail: `→ ${n.title}` }))]),
+    [index],
+  );
+
+  const setVisibility = useCallback(
+    async (path: string, state: 'hidden' | 'shown' | null) => {
+      try {
+        await api.setVisibility(path, state);
+        await refreshIndex();
+      } catch (e) {
+        setError(`Could not change visibility of ${path}: ${(e as Error).message}`);
+      }
+    },
+    [refreshIndex],
+  );
+
+  const createNote = async (path: string, content: string) => {
+    await api.create(path, content);
+    await refreshIndex();
+    setNewNote(null);
+    window.location.hash = noteHref(path);
+  };
+
+  const onAddPin = (pin: MapPin) => setDoc((d) => (d ? { ...d, text: addPin(d.text, pin) } : d));
+
+  const dirty = !!doc && doc.text !== doc.saved;
+  const showingNote = view.kind === 'note';
+
+  return (
+    <div className="app">
+      <Sidebar
+        vaultName={info?.name ?? 'Vault'}
+        notes={index?.notes ?? []}
+        categories={categories}
+        subfolders={!playerView}
+        visibility={index?.visibility ?? null}
+        onVisibility={setVisibility}
+        homePath={homeMeta?.path ?? null}
+        currentPath={showingNote ? doc?.path ?? null : null}
+        currentHash={showingNote ? null : window.location.hash}
+        onNew={() => setNewNote({ title: '' })}
+      />
+
+      <main className="main">
+        <header className="toolbar">
+          <div className="crumbs">
+            {showingNote && doc ? (
+              <>
+                <span className="crumb-path">{doc.path.replace(/\.md$/i, '')}</span>
+                <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
+              </>
+            ) : (
+              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : 'Category'}</span>
+            )}
+          </div>
+          <div className="toolbar-actions">
+            <label className={`player-toggle ${playerView ? 'on' : ''}`} title="Preview exactly what players will see on the published site">
+              <input type="checkbox" checked={playerView} onChange={(e) => setPlayerView(e.target.checked)} />
+              Player view
+            </label>
+            {showingNote && (
+              <div className="segmented" role="group" aria-label="Layout">
+                {(['edit', 'split', 'read'] as Mode[]).map((m) => (
+                  <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>
+                    {m === 'edit' ? 'Edit' : m === 'split' ? 'Split' : 'Read'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </header>
+
+        {error && (
+          <div className="error-bar" role="alert">
+            {error}
+            <button onClick={() => setError(null)} aria-label="Dismiss">×</button>
+          </div>
+        )}
+
+        {!showingNote && pageHtml ? (
+          <div className="workspace mode-read page-with-tools">
+            {view.kind === 'category' && !playerView && categoryNode && (
+              <div className="page-tools">
+                <button onClick={() => setCoverPicker(true)}>{coverPath ? 'Change cover image' : '+ Cover image'}</button>
+                <span className="muted small">
+                  {coverChosen
+                    ? 'Shown on this section’s tile and banner, and to players for top-level categories.'
+                    : coverPath
+                      ? `Using ${coverPath} automatically.`
+                      : 'Or put a cover.png in the folder, or give its folder note an image.'}
+                </span>
+                {coverPicker && (
+                  <ImagePicker
+                    title={`Cover image for “${categoryNode.label}”`}
+                    files={index?.files ?? []}
+                    notePath={categoryNode.folder ? `${categoryNode.folder}/_.md` : null}
+                    current={{ '': coverChosen }}
+                    onPick={(p) => setCover(categoryNode.slugPath, p)}
+                    onRemove={() => setCover(categoryNode.slugPath, null)}
+                    onUploaded={refreshIndex}
+                    onClose={() => setCoverPicker(false)}
+                  />
+                )}
+              </div>
+            )}
+            <PagePane html={pageHtml} />
+          </div>
+        ) : doc && ctx && meta ? (
+          <div className={`workspace mode-${mode}`}>
+            {mode !== 'read' && (
+              <Editor key={doc.path} value={doc.text} suggestions={linkSuggestions} onChange={(text) => setDoc((d) => (d ? { ...d, text } : d))} />
+            )}
+            {mode !== 'edit' && (
+              <Preview
+                text={doc.text}
+                meta={meta}
+                ctx={ctx}
+                playerView={playerView}
+                visible={isVisible(meta)}
+                mentions={mentions}
+                isHome={meta === homeMeta}
+                home={homeData}
+                noteTitles={noteTitles}
+                files={index?.files ?? []}
+                onSetField={(key, value) => setDoc((d) => (d ? { ...d, text: setFrontmatterField(d.text, key, value) } : d))}
+                onUploaded={refreshIndex}
+                onAddPin={onAddPin}
+              />
+            )}
+          </div>
+        ) : (
+          <div className="empty">{index && index.notes.length === 0 ? 'This vault is empty. Create your first article.' : 'Loading…'}</div>
+        )}
+      </main>
+
+      <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
+
+      {newNote && info && (
+        <NewNoteDialog
+          initialTitle={newNote.title}
+          templatesFolder={info.templatesFolder}
+          notes={index?.notes ?? []}
+          onCancel={() => setNewNote(null)}
+          onCreate={createNote}
+        />
+      )}
+    </div>
+  );
+}

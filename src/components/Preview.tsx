@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { renderArticlePage, renderHomePage, type Category, type PageContext } from '../../shared/layout';
+import { initInteractive } from '../../shared/interactive';
+import type { MapPin } from '../../shared/maps';
+import type { NoteMeta } from '../../shared/types';
+import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
+
+/** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
+function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
+  const a = (e.target as HTMLElement).closest('a[data-toc]');
+  if (!a || !root) return false;
+  e.preventDefault();
+  root.querySelector(`#${CSS.escape(a.getAttribute('data-toc')!)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
+}
+
+/** Renders a generated page (category, timeline, world) and wires up maps and timelines. */
+export function PagePane({ html }: { html: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) initInteractive(ref.current);
+  }, [html]);
+  return <div className="pane preview-pane" ref={ref} onClick={(e) => handleTocClick(e, ref.current)} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export function Preview(props: {
+  text: string;
+  meta: NoteMeta;
+  ctx: PageContext;
+  playerView: boolean;
+  visible: boolean;
+  mentions: NoteMeta[];
+  isHome: boolean;
+  home?: { categories: Category[]; recent: NoteMeta[] };
+  noteTitles: string[];
+  onAddPin: (pin: MapPin) => void;
+  /** Vault files, for the image picker. */
+  files: string[];
+  /** Sets or removes one frontmatter field of this note. */
+  onSetField: (key: string, value: string | null) => void;
+  onUploaded: () => Promise<void> | void;
+}) {
+  const { text, meta, ctx, playerView, mentions, isHome, home } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const [pinMode, setPinMode] = useState(false);
+  const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
+  const [picking, setPicking] = useState(false);
+
+  const page = useMemo(() => {
+    if (meta.drawing) return null;
+    if (isHome && home) {
+      const h = renderHomePage({ meta, raw: text }, ctx, { player: playerView, categories: home.categories, recent: home.recent });
+      return { html: h.html, error: h.article?.error ?? null, data: h.article?.data ?? {} };
+    }
+    const p = renderArticlePage(meta, text, ctx, { player: playerView, mentions });
+    return { html: p.html, error: p.article.error, data: p.article.data };
+  }, [meta, text, ctx, playerView, mentions, isHome, home]);
+
+  useEffect(() => {
+    if (ref.current) initInteractive(ref.current);
+  }, [page]);
+
+  useEffect(() => {
+    if (!pinMode) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !draft && setPinMode(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pinMode, draft]);
+
+  if (!page) {
+    return (
+      <div className="pane preview-pane">
+        <div className="notice warn standalone">This is an Excalidraw drawing. Open it in Obsidian to view or edit it. It is never published.</div>
+      </div>
+    );
+  }
+
+  const isMap = meta.type === 'map';
+  const fields: PickerField[] = isMap
+    ? [{ key: 'image', label: 'Map image' }, { key: 'banner', label: 'Banner' }]
+    : isHome
+      ? [{ key: 'banner', label: 'Banner' }, { key: 'emblem', label: 'Emblem' }, { key: 'image', label: 'Card image' }]
+      : [{ key: 'image', label: 'Portrait / picture' }, { key: 'banner', label: 'Banner' }];
+  const fieldValue = (k: string) => {
+    const v = page.data[k];
+    return typeof v === 'string' && v.trim() ? v.trim() : null;
+  };
+
+  const onClick = (e: MouseEvent) => {
+    if (handleTocClick(e, ref.current)) return;
+    if (!pinMode) return;
+    const fig = (e.target as HTMLElement).closest<HTMLElement>('.wa-map');
+    const canvas = fig?.querySelector('.wa-map-canvas');
+    if (!fig || !canvas || fig.dataset.dragged === '1' || (e.target as HTMLElement).closest('.wa-map-tools, .wa-map-popup, .wa-map-legend')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // The canvas may be zoomed and panned; its bounding box already reflects that.
+    const r = canvas.getBoundingClientRect();
+    setDraft({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+  };
+
+  return (
+    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''}`} ref={ref} onClickCapture={pinMode ? onClick : undefined} onClick={pinMode ? undefined : onClick}>
+      {(playerView && !props.visible) || page.error || !playerView ? (
+        <div className="preview-notices">
+          {playerView && !props.visible && (
+            <div className="notice">
+              Players can’t see this article. {meta.gm ? 'It is marked gm: true.' : 'Add publish: true to its frontmatter, or put it in a publish folder.'}
+            </div>
+          )}
+          {page.error && <div className="notice warn">Frontmatter error: {page.error}</div>}
+          {!playerView && (
+            <div className="gm-bar">
+              <button onClick={(e) => (e.stopPropagation(), setPicking(true))} title="Choose or upload a picture for this article">
+                {fieldValue(fields[0].key) ? 'Change image' : '+ Add image'}
+              </button>
+              {isMap && (
+                <button className={pinMode ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), setPinMode((p) => !p))}>
+                  {pinMode ? 'Click the map to place a pin (Esc to stop)' : '+ Add map pin'}
+                </button>
+              )}
+              {isMap && <span className="muted small">Scroll or pinch to zoom, drag to pan. Pins are saved in this note’s frontmatter.</span>}
+            </div>
+          )}
+        </div>
+      ) : null}
+      <div dangerouslySetInnerHTML={{ __html: page.html }} />
+      {picking && (
+        <ImagePicker
+          title={`Image for “${meta.title}”`}
+          files={props.files}
+          notePath={meta.path}
+          fields={fields}
+          current={Object.fromEntries(fields.map((f) => [f.key, fieldValue(f.key)]))}
+          onPick={(path, field) => {
+            props.onSetField(field ?? 'image', imageLink(path, props.files));
+            setPicking(false);
+          }}
+          onRemove={(field) => {
+            props.onSetField(field ?? 'image', null);
+            setPicking(false);
+          }}
+          onUploaded={props.onUploaded}
+          onClose={() => setPicking(false)}
+        />
+      )}
+      {draft && (
+        <PinDialog
+          titles={props.noteTitles}
+          onCancel={() => setDraft(null)}
+          onSave={(p) => {
+            props.onAddPin({ ...draft, ...p });
+            setDraft(null);
+            setPinMode(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function PinDialog(props: { titles: string[]; onCancel: () => void; onSave: (p: Omit<MapPin, 'x' | 'y'>) => void }) {
+  const [link, setLink] = useState('');
+  const [label, setLabel] = useState('');
+  const [gm, setGm] = useState(false);
+  const linkRef = useRef<HTMLInputElement>(null);
+  useEffect(() => linkRef.current?.focus(), []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const target = link.trim().replace(/^\[\[|\]\]$/g, '');
+    props.onSave({ link: target ? `[[${target}]]` : undefined, label: label.trim() || undefined, gm });
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
+      <form className="modal" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
+        <h2>New map pin</h2>
+        <label>
+          Links to article
+          <input ref={linkRef} list="wf-pin-titles" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Leave empty for a label-only pin" />
+          <datalist id="wf-pin-titles">
+            {props.titles.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+        </label>
+        <label>
+          Label
+          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={link || 'Shown on hover'} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={gm} onChange={(e) => setGm(e.target.checked)} />
+          GM only (hidden from players)
+        </label>
+        <div className="modal-actions">
+          <button type="button" onClick={props.onCancel}>Cancel</button>
+          <button type="submit" className="primary" disabled={!link.trim() && !label.trim()}>Add pin</button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,95 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'node:fs';
+import { loadConfig } from './config';
+import { HttpError, Vault } from './vault';
+import type { VaultInfo } from '../shared/types';
+
+const config = loadConfig();
+const vault = new Vault(config.vault, { publish: config.site });
+const app = express();
+
+// The API can read and write your vault, so it only answers local requests:
+// the Host check blocks DNS rebinding, and the custom header on writes forces
+// a CORS preflight (which we never approve) for any cross-site page.
+const LOCAL_HOST_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+app.use((req, res, next) => {
+  if (!LOCAL_HOST_RE.test(req.headers.host ?? '')) return void res.status(403).send('Forbidden host');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.get('X-Worldforge') !== '1') {
+    return void res.status(403).send('Missing X-Worldforge header');
+  }
+  next();
+});
+
+const text = express.text({ type: () => true, limit: '20mb' });
+const pathParam = (req: Request) => (typeof req.query.path === 'string' ? req.query.path : '');
+
+app.get('/api/info', async (_req, res) => {
+  const info: VaultInfo = { name: vault.name, root: vault.root, templatesFolder: await vault.templatesFolder() };
+  res.json(info);
+});
+
+app.get('/api/index', async (_req, res) => {
+  res.json(await vault.index());
+});
+
+app.get('/api/note', async (req, res) => {
+  res.type('text/plain; charset=utf-8').send(await vault.read(pathParam(req)));
+});
+
+app.put('/api/note', text, async (req, res) => {
+  await vault.write(pathParam(req), typeof req.body === 'string' ? req.body : '');
+  res.status(204).end();
+});
+
+app.post('/api/note', text, async (req, res) => {
+  await vault.create(pathParam(req), typeof req.body === 'string' ? req.body : '');
+  res.status(201).end();
+});
+
+// Eye toggles: { path, state: 'hidden' | 'shown' | null } for a folder or note.
+app.put('/api/visibility', express.json({ limit: '10kb' }), async (req, res) => {
+  const { path: rel, state } = (req.body ?? {}) as { path?: unknown; state?: unknown };
+  if (typeof rel !== 'string' || !rel) throw new HttpError(400, 'Missing path');
+  if (state !== 'hidden' && state !== 'shown' && state !== null) throw new HttpError(400, 'state must be "hidden", "shown" or null');
+  await vault.setVisibility(rel, state);
+  res.status(204).end();
+});
+
+// Upload an image: raw bytes in the body, ?name=<file name>&note=<note it's for>.
+app.post('/api/upload', express.raw({ type: () => true, limit: '25mb' }), async (req, res) => {
+  const name = typeof req.query.name === 'string' ? req.query.name : '';
+  const note = typeof req.query.note === 'string' && req.query.note ? req.query.note : null;
+  const saved = await vault.upload(name, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), note);
+  res.status(201).json({ path: saved });
+});
+
+// Cover image for a category or subfolder tile: { slugPath, image: <vault path> | null }.
+app.put('/api/category-image', express.json({ limit: '10kb' }), async (req, res) => {
+  const { slugPath, image } = (req.body ?? {}) as { slugPath?: unknown; image?: unknown };
+  if (typeof slugPath !== 'string' || (image !== null && typeof image !== 'string')) throw new HttpError(400, 'Expected { slugPath, image }');
+  await vault.setCategoryImage(slugPath, image);
+  res.status(204).end();
+});
+
+app.get('/api/file', (req, res, next) => {
+  const abs = vault.resolve(pathParam(req));
+  if (!fs.existsSync(abs)) throw new HttpError(404, 'File not found');
+  // An SVG or HTML file opened directly must not run script against this origin.
+  // (Only for those types: a sandbox would also block the browser's PDF viewer.)
+  if (/\.(svg|html?|xhtml|xml)$/i.test(abs)) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(abs, { dotfiles: 'deny' }, (err) => err && next(err));
+});
+
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const status = err instanceof HttpError ? err.status : 500;
+  if (status === 500) console.error(err);
+  res.status(status).send(err instanceof Error ? err.message : 'Server error');
+});
+
+app.listen(config.port, '127.0.0.1', () => {
+  console.log(`Worldforge API on http://127.0.0.1:${config.port}`);
+  console.log(`Vault: ${vault.root}`);
+});
