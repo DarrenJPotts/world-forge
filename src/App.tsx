@@ -13,6 +13,7 @@ import { Preview, PagePane } from './components/Preview';
 import { LinksPanel } from './components/LinksPanel';
 import { NewNoteDialog } from './components/NewNoteDialog';
 import { RenameDialog } from './components/RenameDialog';
+import { HealthPage } from './components/HealthPage';
 import { planRename } from '../shared/rename';
 
 type Mode = 'edit' | 'split' | 'read';
@@ -28,6 +29,7 @@ type Route =
   | { kind: 'category'; slug: string }
   | { kind: 'timeline' }
   | { kind: 'world' }
+  | { kind: 'health' }
   | null;
 
 function parseHash(): Route {
@@ -37,10 +39,11 @@ function parseHash(): Route {
   if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
   if (h === '#/timeline') return { kind: 'timeline' };
   if (h === '#/world') return { kind: 'world' };
+  if (h === '#/health') return { kind: 'health' };
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'timeline' } | { kind: 'world' };
+type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -62,6 +65,7 @@ export default function App() {
   const [newNote, setNewNote] = useState<{ title: string } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [healthKey, setHealthKey] = useState(0);
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
@@ -128,6 +132,7 @@ export default function App() {
       else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
+      else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health' }));
     };
     onHash();
     window.addEventListener('hashchange', onHash);
@@ -251,7 +256,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes), ctx);
     if (view.kind === 'world') return renderHomePage(null, ctx, { player: playerView, categories, recent }).html;
     const node = findCategoryNode(categories, view.slug, ctx.subfolders);
@@ -297,6 +302,7 @@ export default function App() {
     const renames = planRename(index.files, from, to);
     setRenaming(null);
     await refreshIndex();
+    setHealthKey((k) => k + 1);
     const current = docRef.current?.path;
     if (current) {
       const next = renames.get(current) ?? current;
@@ -349,7 +355,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -382,7 +388,11 @@ export default function App() {
           </div>
         )}
 
-        {!showingNote && pageHtml ? (
+        {view.kind === 'health' ? (
+          <div className="workspace mode-read health-scroll">
+            <HealthPage refreshKey={healthKey} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} onBeforeChange={flush} />
+          </div>
+        ) : !showingNote && pageHtml ? (
           <div className="workspace mode-read page-with-tools">
             {view.kind === 'category' && !playerView && categoryNode && (
               <div className="page-tools">
