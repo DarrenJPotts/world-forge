@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../server/config';
@@ -87,8 +88,34 @@ async function main() {
   }
 }
 
+/**
+ * Optional password: every page's content and the search index are encrypted
+ * (AES-256-GCM with a key from PBKDF2-SHA-256) and decrypted in the browser.
+ * WORLDFORGE_SITE_PASSWORD_<PLAYER> (e.g. _ILSA) for one edition, else
+ * WORLDFORGE_SITE_PASSWORD, else "password" in the config.
+ */
+function makeLock(edition: string | null) {
+  const envKey = edition ? `WORLDFORGE_SITE_PASSWORD_${slugify(edition).replace(/-/g, '_').toUpperCase()}` : '';
+  const password = (envKey && process.env[envKey]) || process.env.WORLDFORGE_SITE_PASSWORD || config.site.password;
+  if (!password) return null;
+  const iter = 310000;
+  const saltBytes = crypto.randomBytes(16);
+  const key = crypto.pbkdf2Sync(password, saltBytes, iter, 32, 'sha256');
+  return {
+    salt: saltBytes.toString('base64'),
+    iter,
+    seal(text: string) {
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+      const ct = Buffer.concat([cipher.update(text, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+      return { iv: iv.toString('base64'), ct: ct.toString('base64') };
+    },
+  };
+}
+
 async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index']>>) {
   assertSafeOutDir(vault.root);
+  const lock = makeLock(viewer);
   const templatesPrefix = (await vault.templatesFolder()).toLowerCase() + '/';
   const revealed = (n: NoteMeta) => !!viewer && !!n.revealTo?.some((p) => samePlayer(p, viewer!));
   const published = index.notes
@@ -179,17 +206,10 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
   ctx.sessionsHref = hasSessions ? 'sessions.html' : null;
   const recent = [...articles].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
 
-  const page = (opts: { title: string; main: string; active?: string }) => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(opts.title === siteTitle ? siteTitle : `${opts.title} · ${siteTitle}`)}</title>
-<link rel="stylesheet" href="theme.css">
-<link rel="stylesheet" href="site.css">
-</head>
-<body>
-<header class="wf-topbar">
+  const robots = config.site.indexable ? '' : '<meta name="robots" content="noindex, nofollow">\n';
+  const page = (opts: { title: string; main: string; active?: string }) => {
+    const fullTitle = opts.title === siteTitle ? siteTitle : `${opts.title} · ${siteTitle}`;
+    const body = `<header class="wf-topbar">
 <a class="wf-brand" href="index.html">${escapeHtml(siteTitle)}</a>${viewer ? `<span class="wf-edition" title="This copy of the site includes what only ${escapeHtml(viewer)} knows">${escapeHtml(viewer)}’s edition</span>` : ''}
 <nav class="wf-menu" aria-label="Categories">
 ${categories.map((c) => `<a href="${ctx.categoryHref(c.slug)}"${opts.active === c.slug ? ' aria-current="page"' : ''}>${escapeHtml(c.label)}</a>`).join('\n')}
@@ -201,17 +221,45 @@ ${ctx.graphHref ? `<a href="relations.html"${opts.active === 'Relationships' ? '
 </header>
 ${opts.main}
 <footer class="wf-footer">${escapeHtml(siteTitle)} · Made with Worldforge</footer>
+`;
+    const headHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${robots}<title>${escapeHtml(lock ? siteTitle : fullTitle)}</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="site.css">
+</head>
+`;
+    if (lock) {
+      // Locked: the page holds only the encrypted content and a password form.
+      const sealed = lock.seal(JSON.stringify({ title: fullTitle, body }));
+      return `${headHtml}<body class="wf-lock-page">
+<main class="wf-lock"><form id="wf-lock-form" class="wf-lock-box"><div class="wf-lock-title">${escapeHtml(siteTitle)}</div><label for="wf-lock-pw">This world is private. Enter the password to open it.</label><input id="wf-lock-pw" type="password" autocomplete="current-password" required><label class="wf-lock-check"><input id="wf-lock-remember" type="checkbox"> Remember on this device</label><button type="submit">Open</button><p id="wf-lock-msg" role="status"></p></form></main>
 <script src="search-index.js"></script>
+<script>window.WF_LOCK=${JSON.stringify({ salt: lock.salt, iter: lock.iter, ...sealed })}</script>
+<script src="lock.js"></script>
+</body>
+</html>
+`;
+    }
+    return `${headHtml}<body>
+${body}<script src="search-index.js"></script>
 <script src="site.js"></script>
 <script>window.WF_AUTO_INIT=true</script>
 <script src="interactive.js"></script>
 </body>
 </html>
 `;
+  };
 
   const mentionsOf = (n: NoteMeta) => published.filter((o) => o !== home && o.publicLinks.includes(n.path));
 
-  await fsp.rm(outDir, { recursive: true, force: true });
+  // Empty the folder rather than delete it: on Windows a folder that a terminal or
+  // Explorer has open cannot be removed (EBUSY), but its contents can.
+  await fsp.mkdir(outDir, { recursive: true });
+  for (const entry of await fsp.readdir(outDir)) await fsp.rm(path.join(outDir, entry), { recursive: true, force: true });
   await fsp.mkdir(path.join(outDir, 'assets'), { recursive: true });
   await fsp.mkdir(path.join(outDir, 'fonts'), { recursive: true });
   await fsp.writeFile(path.join(outDir, MARKER), 'Built by Worldforge. This folder is replaced on every build.\n');
@@ -245,7 +293,19 @@ ${opts.main}
     const s = n.summary ? plain(n.summary) : n.excerpt;
     return { t: n.title, a: n.aliases, k: categoryOf(n).kind, h: hrefOf.get(n.path), ...(s ? { s } : {}), ...(img ? { i: img } : {}) };
   });
-  await fsp.writeFile(path.join(outDir, 'search-index.js'), `window.WF_SEARCH=${JSON.stringify(search).replace(/</g, '\\u003c')};\n`);
+  await fsp.writeFile(
+    path.join(outDir, 'search-index.js'),
+    lock ? `window.WF_SEARCH_LOCKED=${JSON.stringify(lock.seal(JSON.stringify(search)))};\n` : `window.WF_SEARCH=${JSON.stringify(search).replace(/</g, '\\u003c')};\n`,
+  );
+  if (lock) await fsp.copyFile(path.join(here, 'lock.js'), path.join(outDir, 'lock.js'));
+
+  // Hosting extras: GitHub Pages serves the folder as is; both it and Netlify use 404.html.
+  await fsp.writeFile(path.join(outDir, '.nojekyll'), '');
+  await fsp.writeFile(path.join(outDir, 'robots.txt'), config.site.indexable ? 'User-agent: *\nAllow: /\n' : 'User-agent: *\nDisallow: /\n');
+  await fsp.writeFile(
+    path.join(outDir, '404.html'),
+    page({ title: 'Not found', main: `<div class="wa-article"><div class="wa-layout no-sidebar"><div class="wa-main"><p class="wa-empty">This page is not part of the world (or not yet). <a href="index.html">Back to the start</a>.</p></div></div></div>` }),
+  );
 
   for (const [file, name] of assets) await fsp.copyFile(vault.resolve(file), path.join(outDir, 'assets', name));
 
@@ -271,6 +331,7 @@ ${opts.main}
   console.log(
     `${viewer ? `[${viewer}] ` : ''}Published ${articles.length + (home ? 1 : 0)} article(s), ${categories.length} categories, ${timeline.events.length} timeline event(s), ${timeline.eras.length} era(s) and ${assets.size} attachment(s) to ${outDir}`,
   );
+  if (lock) console.log('Password protection is on: page content and search are encrypted (images and attachments are not).');
   console.log(`Kept ${index.notes.length - published.length} note(s) private (not published, gm: true, drawings or templates).`);
 }
 

@@ -12,6 +12,10 @@ export interface SiteConfig {
   excludeFolders: string[];
   /** Player names, for `:::secret for=Name`, `reveal_to` and one site edition per player. */
   players: string[];
+  /** Encrypt the site with this password (better: the WORLDFORGE_SITE_PASSWORD environment variable). */
+  password?: string;
+  /** Let search engines index the site. Off by default: campaign sites are usually private. */
+  indexable: boolean;
 }
 
 export interface WorldforgeConfig {
@@ -53,6 +57,8 @@ export function loadConfig(): WorldforgeConfig {
       publishFolders: list(site.publishFolders),
       excludeFolders: list(site.excludeFolders),
       players: list(site.players),
+      password: typeof site.password === 'string' && site.password ? site.password : undefined,
+      indexable: site.indexable === true,
     },
   };
 }

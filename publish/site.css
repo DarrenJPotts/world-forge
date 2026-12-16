@@ -14,6 +14,7 @@ body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--wa-seri
 .wf-menu { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .wf-menu a { padding: 20px 10px 18px; font: 700 12px/1 var(--wa-heading); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold-pale); opacity: 0.8; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
 .wf-menu a:hover { opacity: 1; }
+.wf-menu.more { mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
 .wf-menu a[aria-current='page'] { opacity: 1; color: var(--gold-bright); border-bottom-color: var(--gold-bright); }
 
 .wf-search { position: relative; width: 240px; flex: none; }
@@ -37,3 +38,14 @@ body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--wa-seri
 }
 
 .wf-edition { margin-left: 10px; padding: 3px 9px; border: 1px solid #5fa8d3; color: #8cc4e6; font: 600 11px/1.2 var(--wa-heading); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+
+/* Password lock screen */
+.wf-lock-page { min-height: 100vh; display: grid; place-items: center; }
+.wf-lock { padding: 24px; }
+.wf-lock-box { display: flex; flex-direction: column; gap: 12px; width: min(360px, 88vw); padding: 28px; background: var(--paper-light); border: 1px solid var(--gold); box-shadow: 0 0 0 4px var(--paper-light), 0 0 0 5px var(--gold), 0 20px 40px rgba(0, 0, 0, 0.5); color: var(--ink); font: 16px/1.45 var(--wa-serif); opacity: 0; transition: opacity 0.2s; }
+.wf-locked-ready .wf-lock-box { opacity: 1; }
+.wf-lock-title { font: 700 26px/1.2 var(--wa-display); color: var(--heading); text-align: center; }
+.wf-lock-box input[type="password"] { padding: 9px 11px; background: var(--paper); border: 1px solid var(--paper-edge); color: var(--ink); font: inherit; }
+.wf-lock-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-soft); }
+.wf-lock-box button { padding: 9px; border: 1px solid var(--gold); background: var(--plum); color: var(--gold-pale); font: 700 13px/1 var(--wa-heading); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; }
+#wf-lock-msg { min-height: 1.4em; margin: 0; font-style: italic; color: var(--red); text-align: center; }
