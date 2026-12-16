@@ -8,3 +8,5 @@ test-vaults/
 # Campaign content stays local
 reports/
 .claude/settings.local.json
+desktop/build/
+release/

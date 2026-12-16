@@ -11,7 +11,11 @@
     "site:serve": "tsx publish/serve.ts",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "desktop": "npm run desktop:bundle && electron .",
+    "desktop:bundle": "vite build && node desktop/bundle.mjs",
+    "desktop:pack": "npm run desktop:bundle && electron-builder --win --dir",
+    "desktop:dist": "npm run desktop:bundle && electron-builder --win"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -43,9 +47,39 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^10.1.0",
+    "electron": "^41.7.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vite": "^6.4.6"
+  },
+  "main": "desktop/build/main.cjs",
+  "build": {
+    "appId": "com.worldforge.desktop",
+    "productName": "Worldforge",
+    "directories": {
+      "output": "release",
+      "buildResources": "desktop/resources"
+    },
+    "files": [
+      "desktop/build/main.cjs",
+      "dist/**/*",
+      "package.json",
+      "!**/node_modules/**/*"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }

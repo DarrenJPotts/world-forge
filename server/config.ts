@@ -37,21 +37,34 @@ interface RawConfig {
  */
 export function loadConfig(): WorldforgeConfig {
   const file = path.resolve(process.env.WORLDFORGE_CONFIG || 'worldforge.config.json');
-  const base = path.dirname(file);
   let raw: RawConfig = {};
   if (fs.existsSync(file)) raw = JSON.parse(fs.readFileSync(file, 'utf8')) as RawConfig;
   else if (process.env.WORLDFORGE_CONFIG) throw new Error(`Config file not found: ${file}`);
+  return fromRaw(raw, path.dirname(file), process.env);
+}
 
-  const envVault = process.env.WORLDFORGE_VAULT;
+/** A config file as it is, without the environment overrides (the desktop app). */
+export function readConfigFile(file: string): WorldforgeConfig {
+  const abs = path.resolve(file);
+  return fromRaw(JSON.parse(fs.readFileSync(abs, 'utf8')) as RawConfig, path.dirname(abs), {});
+}
+
+/** Defaults for a vault folder opened without a config file. */
+export function configForFolder(vault: string, outDir: string, port = 4317): WorldforgeConfig {
+  return fromRaw({ vault: path.resolve(vault), port, site: { outDir } }, path.dirname(path.resolve(vault)), {});
+}
+
+function fromRaw(raw: RawConfig, base: string, env: Record<string, string | undefined>): WorldforgeConfig {
+  const envVault = env.WORLDFORGE_VAULT;
   const vault = envVault ? path.resolve(envVault) : path.resolve(base, raw.vault || './sample-vault');
   const site = envVault ? {} : raw.site ?? {};
   const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
   return {
     vault,
-    port: Number(process.env.WORLDFORGE_PORT || raw.port || 4317),
+    port: Number(env.WORLDFORGE_PORT || (raw.port ?? 4317)),
     site: {
-      title: process.env.WORLDFORGE_SITE_TITLE || site.title || path.basename(vault),
+      title: env.WORLDFORGE_SITE_TITLE || site.title || path.basename(vault),
       outDir: path.resolve(base, raw.site?.outDir || './site'),
       home: site.home,
       publishFolders: list(site.publishFolders),

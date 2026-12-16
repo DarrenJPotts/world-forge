@@ -33,6 +33,23 @@ $env:WORLDFORGE_CONFIG = "my-world.config.json"; npm run dev
 
 > Worldforge saves your edits straight to the vault files. To try it on a vault you care about, copy the vault first.
 
+## Desktop app
+
+Worldforge also runs as a desktop app for Windows: one program, no terminal. It starts its own copy of the Worldforge server inside the app and shows the editor in its own window.
+
+```
+npm run desktop:dist      # builds release/Worldforge Setup <version>.exe, the installer
+npm run desktop:pack      # or just release/win-unpacked/Worldforge.exe, to run without installing
+npm run desktop           # or run it straight from the source
+```
+
+The installer puts Worldforge in the Start menu and on the desktop. It isn't code-signed, so the first time you run it Windows SmartScreen may warn you: choose **More info → Run anyway**.
+
+- **Choosing a vault.** The first time, Worldforge asks for a vault folder or a config file. After that it opens the last one. **File → Open Vault Folder…**, **Open Config File…** and **Open Recent** switch vaults (the app restarts on the new one).
+- **Folder or config file.** A plain folder gets default settings, with its player site built in `~/.worldforge/sites/<folder name>`. A config file (the same format as below, for example `~/.worldforge/dolmir.config.json`) keeps your publishing settings.
+- **Same data as the browser version.** Assistant providers, chats and the remembered vault (`desktop.json`) are all in `~/.worldforge`. The app answers only on this computer (127.0.0.1, port 4319, or another free port if that one is busy).
+- Links to the web open in your normal browser.
+
 ## Publishing the player site
 
 ```powershell
@@ -265,4 +282,5 @@ server/    local API that reads and writes the vault (it only answers requests f
 shared/    Markdown parsing, link resolution, secrets, page layouts and theme (editor and site share these)
 src/       React editor
 publish/   player site generator
+desktop/   the Electron desktop app (main.ts starts the server and the window)
 ```
