@@ -243,3 +243,7 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 
 .form-row { display: flex; gap: 12px; }
 .form-row > label { flex: 1; }
+
+.fog-tools { display: inline-flex; align-items: center; gap: 6px; }
+.fog-tools label { display: inline-flex; align-items: center; gap: 6px; }
+.fog-tools input[type="range"] { width: 90px; }

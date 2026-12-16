@@ -459,6 +459,7 @@ export default function App() {
                 onUploaded={refreshIndex}
                 onAddPin={onAddPin}
                 onMovePin={onMovePin}
+                onEdit={(edit) => setDoc((d) => (d ? { ...d, text: edit(d.text) } : d))}
               />
             )}
           </div>

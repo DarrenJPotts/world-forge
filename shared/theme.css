@@ -345,3 +345,21 @@ img.wa-emblem { object-fit: contain; }
 .wa-map-layers button { border: 0; padding: 6px 12px; background: var(--paper-light); color: var(--ink); font: 600 12px/1.2 var(--wa-heading); letter-spacing: 0.06em; cursor: pointer; }
 .wa-map-layers button + button { border-left: 1px solid var(--paper-edge); }
 .wa-map-layers button.active { background: var(--plum); color: var(--gold-pale); }
+
+/* ---------- Map regions and fog of war ---------- */
+.wa-map-regions, .wa-map-fog { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wa-map-regions { pointer-events: none; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 3px rgba(0, 0, 0, 0.5)); }
+.wa-region { --region-color: var(--gold-bright); fill: var(--region-color); fill-opacity: 0.2; stroke: var(--region-color); stroke-width: 2.5; stroke-opacity: 0.85; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: visiblePainted; cursor: pointer; transition: fill-opacity 0.15s; }
+.wa-region:hover, .wa-region.active { fill-opacity: 0.35; }
+.wa-region-gm { --region-color: var(--red); }
+.wa-region-label { position: absolute; transform: translate(-50%, -50%) scale(var(--inv)); font: 700 13px/1.1 var(--wa-heading); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-pale); text-shadow: 0 0 4px #000, 0 0 10px #000; white-space: nowrap; pointer-events: none; z-index: 1; }
+.wa-region-label.gm { color: var(--red); }
+.wa-map-fog { pointer-events: none; }
+.wa-fog-fill { fill: #120d12; }
+.wa-map-fog.gm .wa-fog-fill { fill: #1a0f1a; opacity: 0.6; }
+.wa-map-fog.gm { mix-blend-mode: multiply; }
+.wa-map .wa-draft { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.wa-draft { filter: drop-shadow(0 0 1px #000); }
+.wa-draft polyline { fill: rgba(220, 176, 90, 0.25); stroke: var(--gold-bright); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.wa-draft circle { fill: var(--gold-bright); }
+.pane.region-mode .wa-map-viewport, .pane.fog-mode .wa-map-viewport { cursor: crosshair; }
