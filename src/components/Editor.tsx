@@ -5,7 +5,8 @@ import { SHORTCUTS, formattingKeymap } from "./formatting";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
-import { Prec } from "@codemirror/state";
+import { Compartment, Prec } from "@codemirror/state";
+import { livePreview, type LiveLookups } from "./livePreview";
 import {
   acceptCompletion,
   autocompletion,
@@ -60,7 +61,15 @@ export function Editor(props: {
   onAskClaude?: () => void;
   /** The CodeMirror view once it exists (Split view scroll sync). */
   onView?: (view: EditorView) => void;
+  /** Finds notes and images for live preview. */
+  lookups: LiveLookups;
 }) {
+  const lookupsRef = useRef(props.lookups);
+  lookupsRef.current = props.lookups;
+  // Live preview (formatted as you type) or plain markdown, remembered.
+  const [live, setLive] = useState(() => localStorage.getItem("wf.live") !== "0");
+  const liveCompartment = useMemo(() => new Compartment(), []);
+  const liveRef = useRef(live);
   const suggestionsRef = useRef(props.suggestions);
   suggestionsRef.current = props.suggestions;
   const onSelectionRef = useRef(props.onSelection);
@@ -90,6 +99,7 @@ export function Editor(props: {
       gmHighlight,
       keymap.of([{ key: "Mod-Shift-g", run: wrapInSecret }]),
       formattingKeymap,
+      liveCompartment.of(liveRef.current ? livePreview(() => lookupsRef.current) : []),
       // Tell the assistant panel what is selected (after the selection settles).
       (() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -166,6 +176,21 @@ export function Editor(props: {
             {hasSelection ? "Ask AI about selection" : "Ask AI"}
           </button>
         )}
+        <button
+          type="button"
+          className={`live-toggle ${live ? "on" : ""}`}
+          aria-pressed={live}
+          onClick={() => {
+            const next = !live;
+            setLive(next);
+            liveRef.current = next;
+            localStorage.setItem("wf.live", next ? "1" : "0");
+            viewRef.current?.dispatch({ effects: liveCompartment.reconfigure(next ? livePreview(() => lookupsRef.current) : []) });
+          }}
+          title={live ? "Live preview: formatted as you type, symbols shown where the cursor is. Click for plain markdown." : "Plain markdown. Click to see it formatted as you type."}
+        >
+          {live ? "Live preview" : "Markdown"}
+        </button>
         <span className="muted small editor-hint">
           Type <kbd>/</kbd> for blocks, <kbd>[[</kbd> for links
         </span>

@@ -137,6 +137,10 @@ Folders or notes named like `Session 12 - The Joust` (or notes with `type: sessi
 
 The buttons above a note switch between the editor alone, the editor beside the finished page (**Split**), and the page alone. In Split view the two sides scroll together: scroll either one and the other moves to the same part of the note.
 
+### Live preview
+
+The editor shows the note formatted as you type, the way Obsidian's live preview does: headings are sized, **bold** is bold, `[[links]]` show as links (click to follow), images and tables are drawn, and tasks are checkboxes you can tick. The markdown symbols are hidden except around the cursor, so the bit you're editing is always plain text. Frontmatter and code stay as written. The **Live preview** button above the editor switches to plain markdown and back, and the choice is remembered.
+
 ### New articles and folders
 
 **+ New** in the sidebar makes an article anywhere. To add one inside a folder, hover over the folder in the sidebar (World or Files tab) and click its **+**, or use **+ New article here** and **+ New folder** at the top of a category page. A new folder is made with its first article: leave that article's title empty and it becomes the folder's own note (`Folder/Folder.md`).
