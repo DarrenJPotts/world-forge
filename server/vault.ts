@@ -6,6 +6,7 @@ import { basename, createResolver } from '../shared/resolver';
 import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
 import { parseChronology } from '../shared/chronology';
+import { extractRelations } from '../shared/relations';
 import { buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
@@ -287,7 +288,7 @@ export class Vault {
     const files = await this.walk();
     const mdFiles = files.filter((f) => f.toLowerCase().endsWith('.md'));
 
-    const loaded: { meta: NoteMeta; body: string }[] = [];
+    const loaded: { meta: NoteMeta; body: string; data: Record<string, unknown> }[] = [];
     for (let i = 0; i < mdFiles.length; i += 64) {
       const batch = await Promise.all(
         mdFiles.slice(i, i + 64).map(async (rel) => {
@@ -330,14 +331,19 @@ export class Vault {
               meta.publicChronology = parseChronology(stripHidden(body, { secrets: true }), { force: true });
             }
           }
-          return { meta, body };
+          return { meta, body, data };
         }),
       );
       loaded.push(...batch);
     }
 
     const resolver = createResolver(loaded.map((l) => l.meta), files);
-    for (const { meta, body } of loaded) {
+    for (const { meta, body, data } of loaded) {
+      const rels = extractRelations(data).flatMap((r) => {
+        const p = resolver.note(r.target);
+        return p && p !== meta.path ? [{ kind: r.kind, path: p, gm: r.gm, ...(r.label ? { label: r.label } : {}) }] : [];
+      });
+      if (rels.length) meta.relations = rels;
       const links = new Set<string>();
       const unresolved = new Set<string>();
       for (const l of extractWikilinks(stripHidden(body, { secrets: false }))) {

@@ -10,6 +10,7 @@ const mapViews = new Map<string, { s: number; x: number; y: number }>();
 export function initInteractive(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('.wa-map:not([data-ready])').forEach(initMap);
   root.querySelectorAll<HTMLElement>('.wa-tl:not([data-ready])').forEach(initTimeline);
+  root.querySelectorAll<HTMLElement>('.wa-graph:not([data-ready])').forEach(initGraph);
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +414,136 @@ function initTimeline(tl: HTMLElement) {
     });
     items.forEach((li) => io.observe(li));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Relationship graph
+// ---------------------------------------------------------------------------
+
+function initGraph(root: HTMLElement) {
+  root.dataset.ready = '1';
+  const svg = root.querySelector<SVGSVGElement>('.wa-g-svg')!;
+  const nodes = [...root.querySelectorAll<SVGElement>('.wa-g-node')];
+  const edges = [...root.querySelectorAll<SVGLineElement>('.wa-g-edge')];
+  const [W, H] = svg.getAttribute('viewBox')!.split(' ').slice(2).map(Number);
+  let vb = { x: 0, y: 0, w: W, h: H };
+  const apply = () => svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+  const zoom = (f: number, cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2) => {
+    const w = Math.min(W * 1.5, Math.max(W / 8, vb.w / f));
+    const k = w / vb.w;
+    vb = { x: cx - (cx - vb.x) * k, y: cy - (cy - vb.y) * k, w, h: vb.h * k };
+    apply();
+  };
+  const toSvg = (e: { clientX: number; clientY: number }) => {
+    const r = svg.getBoundingClientRect();
+    return { x: vb.x + ((e.clientX - r.left) / r.width) * vb.w, y: vb.y + ((e.clientY - r.top) / r.height) * vb.h };
+  };
+
+  // Neighbours, for highlighting.
+  const near = new Map<string, Set<string>>();
+  for (const e of edges) {
+    const a = e.dataset.a!;
+    const b = e.dataset.b!;
+    near.set(a, (near.get(a) ?? new Set()).add(b));
+    near.set(b, (near.get(b) ?? new Set()).add(a));
+  }
+  const focus = (path: string | null) => {
+    root.classList.toggle('focused', !!path);
+    const set = path ? near.get(path) ?? new Set() : null;
+    nodes.forEach((n) => n.classList.toggle('hl', !!set && (n.dataset.path === path || set.has(n.dataset.path!))));
+    edges.forEach((e) => e.classList.toggle('hl', !!path && (e.dataset.a === path || e.dataset.b === path)));
+  };
+  nodes.forEach((n) => {
+    n.addEventListener('mouseenter', () => focus(n.dataset.path!));
+    n.addEventListener('mouseleave', () => focus(null));
+    n.addEventListener('focus', () => focus(n.dataset.path!));
+    n.addEventListener('blur', () => focus(null));
+  });
+
+  // Pan by dragging, zoom with the wheel or the buttons.
+  let drag: { x: number; y: number; moved: number } | null = null;
+  svg.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, moved: 0 };
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!drag || !(e.buttons & 1)) return;
+    const r = svg.getBoundingClientRect();
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    if (drag.moved > 4) {
+      if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId);
+      svg.classList.add('dragging');
+      vb.x -= (dx / r.width) * vb.w;
+      vb.y -= (dy / r.height) * vb.h;
+      apply();
+    }
+  });
+  const endDrag = () => {
+    svg.classList.remove('dragging');
+    setTimeout(() => (drag = null));
+  };
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('click', (e) => {
+    if (drag && drag.moved > 4) e.preventDefault();
+  }, true);
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = toSvg(e);
+    zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, p.x, p.y);
+  }, { passive: false });
+  root.querySelector('.wa-map-tools')?.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'in') zoom(1.4);
+    else if (act === 'out') zoom(1 / 1.4);
+    else if (act === 'reset') {
+      vb = { x: 0, y: 0, w: W, h: H };
+      apply();
+    }
+  });
+
+  // Filters by relation group, and search.
+  const off = new Set<string>();
+  const search = root.querySelector<HTMLInputElement>('.wa-g-search');
+  const refresh = () => {
+    const q = search?.value.trim().toLowerCase() ?? '';
+    const shown = new Set<string>();
+    edges.forEach((e) => {
+      const hide = off.has(e.dataset.group!);
+      e.classList.toggle('off', hide);
+      if (!hide) shown.add(e.dataset.a!).add(e.dataset.b!);
+    });
+    nodes.forEach((n) => {
+      n.classList.toggle('off', !shown.has(n.dataset.path!));
+      n.classList.toggle('dim', !!q && !n.dataset.name!.includes(q));
+    });
+  };
+  root.querySelector('.wa-g-filters')?.addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-group]');
+    if (!chip) return;
+    const g = chip.dataset.group!;
+    if (off.has(g)) off.delete(g);
+    else off.add(g);
+    chip.classList.toggle('active', !off.has(g));
+    chip.setAttribute('aria-pressed', String(!off.has(g)));
+    refresh();
+  });
+  search?.addEventListener('input', refresh);
+  search?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const q = search.value.trim().toLowerCase();
+    const hit = nodes.find((n) => q && n.dataset.name!.includes(q) && !n.classList.contains('off'));
+    if (!hit) return;
+    const m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(hit.getAttribute('transform') ?? '');
+    if (!m) return;
+    const w = W / 2.5;
+    vb = { x: Number(m[1]) - w / 2, y: Number(m[2]) - (w * H) / W / 2, w, h: (w * H) / W };
+    apply();
+    focus(hit.dataset.path!);
+  });
 }
 
 // ---------------------------------------------------------------------------

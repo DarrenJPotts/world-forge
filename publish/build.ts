@@ -18,10 +18,11 @@ import { escapeHtml, slugify, type RenderEnv } from '../shared/markdown';
 import { build as esbuild } from 'esbuild';
 import {
   allCategoryNodes, categorize, findCategoryCover, renderArticlePage, renderCategoryPage, renderHomePage,
-  renderTimelinePage, timelineData, type PageContext,
+  renderRelationsPage, renderTimelinePage, timelineData, type PageContext,
 } from '../shared/layout';
 import { categoryOf, type NoteMeta } from '../shared/types';
 import { plain } from '../shared/maps';
+import { relationIndex } from '../shared/relations';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -134,6 +135,10 @@ async function main() {
       return p && pubSet.has(p) ? byPath.get(p) ?? null : null;
     },
   };
+  // Relationships between published notes only; GM-only relations never reach players.
+  ctx.relations = relationIndex(index.notes, { player: true, visible: (p) => pubSet.has(p) && hrefOf.has(p) });
+  const hasGraph = [...ctx.relations.values()].some((r) => r.length);
+  ctx.graphHref = hasGraph ? 'relations.html' : null;
   const recent = [...articles].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
 
   const page = (opts: { title: string; main: string; active?: string }) => `<!doctype html>
@@ -151,6 +156,7 @@ async function main() {
 <nav class="wf-menu" aria-label="Categories">
 ${categories.map((c) => `<a href="${ctx.categoryHref(c.slug)}"${opts.active === c.slug ? ' aria-current="page"' : ''}>${escapeHtml(c.label)}</a>`).join('\n')}
 ${ctx.timelineHref ? `<a href="timeline.html"${opts.active === 'Timeline' ? ' aria-current="page"' : ''}>Timeline</a>` : ''}
+${ctx.graphHref ? `<a href="relations.html"${opts.active === 'Relationships' ? ' aria-current="page"' : ''}>Relationships</a>` : ''}
 </nav>
 <div class="wf-search"><input id="wf-search" type="search" placeholder="Search the world…" aria-label="Search articles" autocomplete="off"><div id="wf-results" class="wf-results" hidden></div></div>
 </header>
@@ -183,6 +189,9 @@ ${opts.main}
   const nodes = allCategoryNodes(categories, ctx.subfolders);
   for (const node of nodes) {
     await fsp.writeFile(path.join(outDir, ctx.categoryHref(node.slugPath)), page({ title: node.label, main: renderCategoryPage(node, ctx), active: node.trail[0].slugPath }));
+  }
+  if (hasGraph) {
+    await fsp.writeFile(path.join(outDir, 'relations.html'), page({ title: 'Relationships', main: renderRelationsPage(ctx), active: 'Relationships' }));
   }
   if (hasTimeline) {
     await fsp.writeFile(path.join(outDir, 'timeline.html'), page({ title: 'Timeline', main: renderTimelinePage(timeline, ctx), active: 'Timeline' }));

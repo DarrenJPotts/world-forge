@@ -27,6 +27,8 @@ export interface NoteMeta {
   drawing: boolean;
   /** A whole history written in this note (see shared/chronology.ts): GM view, and with secrets removed. */
   chronology?: import('./chronology').Chronology | null;
+  /** Relationships written in this note's frontmatter, resolved (see shared/relations.ts). */
+  relations?: import('./relations').Relation[];
   publicChronology?: import('./chronology').Chronology | null;
   /** Resolved note paths this note links to (GM view, secrets included). */
   links: string[];
