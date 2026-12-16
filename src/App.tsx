@@ -18,6 +18,7 @@ import { Preview, PagePane } from './components/Preview';
 import { LinksPanel } from './components/LinksPanel';
 import { NewNoteDialog } from './components/NewNoteDialog';
 import { QuickSwitcher } from './components/QuickSwitcher';
+import { AssistantPanel } from './components/AssistantPanel';
 import { RenameDialog } from './components/RenameDialog';
 import { HealthPage } from './components/HealthPage';
 import { planRename } from '../shared/rename';
@@ -79,10 +80,15 @@ export default function App() {
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [healthKey, setHealthKey] = useState(0);
+  const [assistant, setAssistant] = useState(() => localStorage.getItem('wf.assistant.open') === '1');
+  const [assistantFocus, setAssistantFocus] = useState(0);
+  const [selection, setSelection] = useState('');
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
   useEffect(() => localStorage.setItem('wf.mode', mode), [mode]);
+  useEffect(() => localStorage.setItem('wf.assistant.open', assistant ? '1' : '0'), [assistant]);
+  useEffect(() => setSelection(''), [doc?.path]);
 
   const refreshIndex = useCallback(async () => {
     try {
@@ -130,6 +136,26 @@ export default function App() {
     [flush],
   );
 
+  // Claude changed a file: reload the index, and the open note unless it has unsaved typing.
+  const onAssistantChanged = useCallback(
+    async (path: string) => {
+      refreshIndex();
+      const d = docRef.current;
+      if (!d || d.path.toLowerCase() !== path.toLowerCase()) return;
+      if (d.text !== d.saved) {
+        setNotice('Claude changed this note while you had unsaved typing in it. Your version is still in the editor; saving it will undo Claude’s change.');
+        return;
+      }
+      try {
+        const text = await api.read(d.path);
+        setDoc((cur) => (cur && cur.path === d.path && cur.text === cur.saved ? { path: d.path, text, saved: text } : cur));
+      } catch {
+        // It may have been deleted or renamed; the index refresh shows that.
+      }
+    },
+    [refreshIndex],
+  );
+
   // Hash routing: #/note/<path>, #/new/<title>, #/category/<slug>, #/timeline, #/world
   useEffect(() => {
     let lastHash = '';
@@ -173,6 +199,12 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'o')) {
         e.preventDefault();
         setSwitcher((v) => !v);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setAssistant(true);
+        setAssistantFocus((k) => k + 1);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -380,7 +412,7 @@ export default function App() {
   const showingNote = view.kind === 'note';
 
   return (
-    <div className="app">
+    <div className={`app${assistant ? ' assistant-open' : ''}`}>
       <Sidebar
         vaultName={info?.name ?? 'Vault'}
         notes={index?.notes ?? []}
@@ -410,6 +442,9 @@ export default function App() {
             )}
           </div>
           <div className="toolbar-actions">
+            <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="Claude, working in this vault (Ctrl+Shift+L)">
+              ✦ Claude
+            </button>
             <label className={`player-toggle ${playerView ? 'on' : ''}`} title="Preview exactly what players will see on the published site">
               <input type="checkbox" checked={playerView} onChange={(e) => setPlayerView(e.target.checked)} />
               Player view
@@ -484,7 +519,17 @@ export default function App() {
         ) : doc && ctx && meta ? (
           <div className={`workspace mode-${mode}`}>
             {mode !== 'read' && (
-              <Editor key={doc.path} value={doc.text} suggestions={linkSuggestions} onChange={(text) => setDoc((d) => (d ? { ...d, text } : d))} />
+              <Editor
+                key={doc.path}
+                value={doc.text}
+                suggestions={linkSuggestions}
+                onChange={(text) => setDoc((d) => (d ? { ...d, text } : d))}
+                onSelection={setSelection}
+                onAskClaude={() => {
+                  setAssistant(true);
+                  setAssistantFocus((k) => k + 1);
+                }}
+              />
             )}
             {mode !== 'edit' && (
               <Preview
@@ -511,7 +556,20 @@ export default function App() {
         )}
       </main>
 
-      <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
+      {assistant && info ? (
+        <AssistantPanel
+          vaultRoot={info.root}
+          notes={index?.notes ?? []}
+          notePath={showingNote ? doc?.path ?? null : null}
+          selection={showingNote && mode !== 'read' ? selection : ''}
+          beforeSend={flush}
+          onChanged={onAssistantChanged}
+          onClose={() => setAssistant(false)}
+          focusKey={assistantFocus}
+        />
+      ) : (
+        <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
+      )}
 
       {switcher && index && (
         <QuickSwitcher

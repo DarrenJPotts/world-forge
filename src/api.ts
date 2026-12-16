@@ -1,4 +1,5 @@
 import type { VaultIndex, VaultInfo } from '../shared/types';
+import type { AssistantEvent, AssistantRequest, ChatItem } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
 
 async function req(url: string, init?: RequestInit): Promise<Response> {
@@ -58,3 +59,41 @@ export const api = {
 
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
 export const newHref = (title: string) => `#/new/${encodeURIComponent(title)}`;
+
+export interface AssistantSession {
+  id: string;
+  title: string;
+  updated: number;
+}
+
+const jsonPost = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
+  body: JSON.stringify(body),
+});
+
+export const assistantApi = {
+  /** Sends a message and calls onEvent for each line of the reply stream. */
+  async chat(body: AssistantRequest, onEvent: (ev: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+    const res = await req('/api/assistant/chat', { ...jsonPost(body), signal });
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) onEvent(JSON.parse(line) as AssistantEvent);
+      }
+    }
+  },
+  answer: (runId: string, id: string, allow: boolean, always = false, message?: string) =>
+    req('/api/assistant/permission', jsonPost({ runId, id, allow, always, message })).then(() => undefined),
+  stop: (runId: string) => req('/api/assistant/stop', jsonPost({ runId })).then(() => undefined),
+  sessions: (): Promise<AssistantSession[]> => req('/api/assistant/sessions').then((r) => r.json()),
+  session: (id: string): Promise<ChatItem[]> => req(`/api/assistant/sessions/${encodeURIComponent(id)}`).then((r) => r.json()),
+};

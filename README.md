@@ -129,6 +129,17 @@ List your players in the config (`"players": ["Ilsa", "Bran"]` under `site`). Th
 - In the editor, turn on **Player view** and pick **As Ilsa** to see exactly her edition.
 - `npm run site:build -- --player Ilsa` builds her edition into `<outDir>-ilsa`. `npm run site:build -- --players` builds the shared site and every player's edition. Give each player only the link to their own copy.
 
+### Claude assistant
+
+Click **✦ Claude** in the toolbar (or press Ctrl+Shift+L) to open a chat panel where Claude Code works inside your vault, like the Claudian plugin does in Obsidian. It can read and search your notes, answer questions about your world, write new notes and edit existing ones.
+
+- **Context:** the panel tells Claude which note you have open and what you selected in it. Select a paragraph, click **Ask Claude about selection**, and say what to do with it. Type `@` to point Claude at other notes.
+- **Permissions:** *Ask before edits* (the default) shows each change as a word-by-word diff, with Allow, Allow for this chat, or Deny with a note saying what to do instead. *Auto-accept edits* lets edits through, though commands still ask. *Plan only* has Claude propose a plan without changing anything. Whatever you approve, Claude cannot write outside the vault or into `.obsidian`.
+- **Model and history:** pick Opus, Sonnet or Haiku. **History** reopens earlier conversations in this vault.
+- **Your own instructions:** a `CLAUDE.md` in the vault's root folder, and commands in `.claude/commands`, are used too.
+
+It needs Claude Code installed and signed in on this computer: run `claude auth login` once in a terminal (or set `ANTHROPIC_API_KEY`). Your messages, the notes Claude reads and its tool output go to Anthropic. Usage counts against your Claude plan or API key.
+
 ### Images
 
 - **Articles:** in the editor, click **+ Add image** above the preview. Choose an image from the vault, or upload one by choosing a file, dropping it or pasting it. It is saved as the portrait (`image:`) or the banner (`banner:`). Uploads go to Obsidian's attachment folder (Settings → Files and links), and existing files are never overwritten.
