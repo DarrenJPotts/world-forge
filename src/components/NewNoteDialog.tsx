@@ -10,8 +10,15 @@ interface Choice {
   load: () => Promise<string>;
 }
 
+/** "a\\b/ c /" → "a/b/c", each part made safe as a file name. */
+const cleanPath = (p: string) => p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/').map(safeFileName).filter(Boolean).join('/');
+
 export function NewNoteDialog(props: {
   initialTitle: string;
+  /** Start in this folder (from a folder's + button), instead of the template's usual folder. */
+  initialFolder?: string;
+  /** Make a folder (with its first article) rather than just an article. */
+  initialKind?: 'note' | 'folder';
   templatesFolder: string;
   notes: NoteMeta[];
   onCancel: () => void;
@@ -27,14 +34,22 @@ export function NewNoteDialog(props: {
 
   const [title, setTitle] = useState(props.initialTitle);
   const [templateId, setTemplateId] = useState(props.initialTitle ? 'character' : 'blank');
-  const [folder, setFolder] = useState(() => choices.find((c) => c.id === templateId)?.folder ?? '');
+  const [kind, setKind] = useState<'note' | 'folder'>(props.initialKind ?? 'note');
+  const [folder, setFolder] = useState(() => props.initialFolder ?? choices.find((c) => c.id === templateId)?.folder ?? '');
+  const [folderName, setFolderName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const folderNameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     dialogRef.current?.showModal();
   }, []);
+  // showModal focuses the first button; put the cursor where typing starts instead.
+  useEffect(() => {
+    (kind === 'folder' ? folderNameRef : titleRef).current?.focus();
+  }, [kind]);
 
   const folders = useMemo(
     () => [...new Set(props.notes.map((n) => n.path.split('/').slice(0, -1).join('/')).filter(Boolean))].sort(),
@@ -44,14 +59,23 @@ export function NewNoteDialog(props: {
   const pickTemplate = (id: string) => {
     setTemplateId(id);
     const c = choices.find((x) => x.id === id);
-    if (c?.folder) setFolder(c.folder);
+    // A folder picked with a folder's + button stays; otherwise follow the template.
+    if (c?.folder && props.initialFolder === undefined && kind === 'note') setFolder(c.folder);
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const name = safeFileName(title);
+    let cleanFolder = cleanPath(folder);
+    let name = safeFileName(title);
+    if (kind === 'folder') {
+      const sub = safeFileName(folderName);
+      if (!sub) return setError('Give the folder a name.');
+      cleanFolder = cleanFolder ? `${cleanFolder}/${sub}` : sub;
+      if (folders.some((f) => f.toLowerCase() === cleanFolder.toLowerCase())) return setError(`There is already a folder “${cleanFolder}”. Add an article to it instead.`);
+      // With no title, the first article is the folder's own note (Folder/Folder.md).
+      name ||= sub;
+    }
     if (!name) return setError('Give the article a title.');
-    const cleanFolder = folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/').map(safeFileName).filter(Boolean).join('/');
     const path = `${cleanFolder ? cleanFolder + '/' : ''}${name}.md`;
     setBusy(true);
     setError(null);
@@ -67,10 +91,24 @@ export function NewNoteDialog(props: {
   return (
     <dialog ref={dialogRef} className="dialog" onCancel={props.onCancel} onClose={props.onCancel}>
       <form onSubmit={submit}>
-        <h2>New article</h2>
+        <h2>{kind === 'folder' ? 'New folder' : 'New article'}</h2>
+        <div className="kind-switch" role="radiogroup" aria-label="What to make">
+          <button type="button" role="radio" aria-checked={kind === 'note'} className={kind === 'note' ? 'on' : ''} onClick={() => setKind('note')}>
+            Article
+          </button>
+          <button type="button" role="radio" aria-checked={kind === 'folder'} className={kind === 'folder' ? 'on' : ''} onClick={() => setKind('folder')}>
+            Folder
+          </button>
+        </div>
+        {kind === 'folder' && (
+          <label>
+            Folder name
+            <input ref={folderNameRef} value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="e.g. Session 27 - The Long Road" />
+          </label>
+        )}
         <label>
-          Title
-          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Captain Ilsa Varn" />
+          {kind === 'folder' ? 'First article' : 'Title'}
+          <input ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'folder' ? `Leave empty for “${safeFileName(folderName) || 'the folder'}” itself` : 'e.g. Captain Ilsa Varn'} />
         </label>
         <label>
           Template
@@ -81,7 +119,7 @@ export function NewNoteDialog(props: {
           </select>
         </label>
         <label>
-          Folder
+          {kind === 'folder' ? 'Inside' : 'Folder'}
           <input list="wf-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="(vault root)" />
           <datalist id="wf-folders">
             {folders.map((f) => <option key={f} value={f} />)}

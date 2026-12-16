@@ -69,8 +69,8 @@ function useExpanded(currentHash: string | null) {
 }
 
 /** One row of the category tree: an arrow to expand or collapse it, and the name to open it. */
-function CategoryLink(props: { node: CategoryNode; currentHash: string | null; depth: number; open: Set<string>; toggle: (slugPath: string) => void }) {
-  const { node, currentHash, depth, open, toggle } = props;
+function CategoryLink(props: { node: CategoryNode; currentHash: string | null; depth: number; open: Set<string>; toggle: (slugPath: string) => void; onNewIn?: (folder: string) => void }) {
+  const { node, currentHash, depth, open, toggle, onNewIn } = props;
   const href = `#/category/${node.slugPath}`;
   const hasChildren = node.children.length > 0;
   const expanded = hasChildren && open.has(node.slugPath);
@@ -94,11 +94,16 @@ function CategoryLink(props: { node: CategoryNode; currentHash: string | null; d
           <span className="cat-name">{node.label}</span>
           <span className="count">{node.total}</span>
         </a>
+        {onNewIn && node.folder && (
+          <button type="button" className="row-add" title={`New article or folder in “${node.label}”`} aria-label={`New in ${node.label}`} onClick={() => onNewIn(node.folder!)}>
+            {PLUS}
+          </button>
+        )}
       </div>
       {expanded && (
         <div className="cat-children" role="group">
           {node.children.map((c) => (
-            <CategoryLink key={c.slugPath} node={c} currentHash={currentHash} depth={depth + 1} open={open} toggle={toggle} />
+            <CategoryLink key={c.slugPath} node={c} currentHash={currentHash} depth={depth + 1} open={open} toggle={toggle} onNewIn={onNewIn} />
           ))}
         </div>
       )}
@@ -111,8 +116,11 @@ interface VisibilityCtx {
   rules: VisibilityRules;
   set: (path: string, state: Override | null) => void;
   rename: (path: string, isFolder: boolean) => void;
+  newIn: (folder: string) => void;
 }
 const Visibility = createContext<VisibilityCtx | null>(null);
+
+const PLUS = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 
 const EYE = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 4.5 12 4.5 22.5 12 22.5 12 18.5 19.5 12 19.5 1.5 12 1.5 12z" /><circle cx="12" cy="12" r="3.2" /></svg>;
 const EYE_OFF = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 4.5c6.5 0 10.5 7.5 10.5 7.5a17 17 0 0 1-3.3 4.2M6.4 6.4C3.4 8.4 1.5 12 1.5 12s4 7.5 10.5 7.5a9.9 9.9 0 0 0 5.6-1.9M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
@@ -205,6 +213,11 @@ function FolderView({ folder, currentPath, depth }: { folder: Folder; currentPat
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
               </button>
             )}
+            {v && (
+              <button type="button" className="row-add" title={`New article or folder in “${f.name}”`} aria-label={`New in ${f.name}`} onClick={(e) => (stop(e), v.newIn(f.path))}>
+                {PLUS}
+              </button>
+            )}
             <FolderEye path={f.path} />
           </summary>
           <div className="folder-children">
@@ -232,13 +245,15 @@ export function Sidebar(props: {
   currentHash: string | null;
   onNew: () => void;
   onRename: (path: string, isFolder: boolean) => void;
+  /** Off in Player view. */
+  onNewIn?: (folder: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'world' | 'files'>(() => (localStorage.getItem('wf.tab') as 'world' | 'files') || 'world');
   const tree = useMemo(() => buildTree(props.notes), [props.notes]);
   const visCtx = useMemo<VisibilityCtx | null>(
-    () => (props.visibility ? { rules: rulesFrom(props.visibility), set: props.onVisibility, rename: props.onRename } : null),
-    [props.visibility, props.onVisibility, props.onRename],
+    () => (props.visibility && props.onNewIn ? { rules: rulesFrom(props.visibility), set: props.onVisibility, rename: props.onRename, newIn: props.onNewIn } : null),
+    [props.visibility, props.onVisibility, props.onRename, props.onNewIn],
   );
   const expanded = useExpanded(props.currentHash);
   const trees = useMemo(() => props.categories.map((c) => categoryTree(c, props.subfolders)), [props.categories, props.subfolders]);
@@ -289,7 +304,7 @@ export function Sidebar(props: {
             {navLink('#/graph', 'Relationships')}
             {props.subfolders && navLink('#/health', 'Vault health')}
             <div className="nav-heading">Categories</div>
-            {trees.map((t) => <CategoryLink key={t.slugPath} node={t} currentHash={props.currentHash} depth={0} open={expanded.open} toggle={expanded.toggle} />)}
+            {trees.map((t) => <CategoryLink key={t.slugPath} node={t} currentHash={props.currentHash} depth={0} open={expanded.open} toggle={expanded.toggle} onNewIn={props.onNewIn} />)}
           </div>
         ) : (
           <Visibility.Provider value={visCtx}>

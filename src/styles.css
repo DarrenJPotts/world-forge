@@ -384,3 +384,14 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .keys-popover dd { margin: 0; }
 .codex-check { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .codex-check .ok { color: #8fc78f; }
+
+/* New article or folder inside a folder */
+.row-add { display: none; flex: none; width: 22px; height: 22px; padding: 3px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.row-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.row-add:hover { color: var(--accent-2); background: var(--bg); }
+.cat-row:hover .row-add, .tree summary:hover .row-add, .row-add:focus-visible { display: inline-grid; place-items: center; }
+.kind-switch { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.kind-switch button { border: 0; border-radius: 0; padding: 4px 14px; background: var(--bg); color: var(--muted); }
+.kind-switch button.on { background: var(--bg-3); color: var(--accent-2); box-shadow: inset 0 -2px 0 var(--accent); }
+.page-tools { flex-wrap: wrap; row-gap: 6px; }
+.page-tools > button { white-space: nowrap; }

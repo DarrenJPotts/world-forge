@@ -76,7 +76,7 @@ export default function App() {
   // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
   const [viewAs, setViewAs] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
-  const [newNote, setNewNote] = useState<{ title: string } | null>(null);
+  const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder' } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [healthKey, setHealthKey] = useState(0);
@@ -428,6 +428,7 @@ export default function App() {
         currentHash={showingNote ? null : window.location.hash}
         onNew={() => setNewNote({ title: '' })}
         onRename={startRename}
+        onNewIn={playerView ? undefined : (folder) => setNewNote({ title: '', folder })}
       />
 
       <main className="main">
@@ -495,6 +496,12 @@ export default function App() {
           <div className="workspace mode-read page-with-tools">
             {view.kind === 'category' && !playerView && categoryNode && (
               <div className="page-tools">
+                {categoryNode.folder && (
+                  <>
+                    <button onClick={() => setNewNote({ title: '', folder: categoryNode.folder! })}>+ New article here</button>
+                    <button onClick={() => setNewNote({ title: '', folder: categoryNode.folder!, kind: 'folder' })}>+ New folder</button>
+                  </>
+                )}
                 <button onClick={() => setCoverPicker(true)}>{coverPath ? 'Change cover image' : '+ Cover image'}</button>
                 <span className="muted small">
                   {coverChosen
@@ -594,6 +601,8 @@ export default function App() {
       {newNote && info && (
         <NewNoteDialog
           initialTitle={newNote.title}
+          initialFolder={newNote.folder}
+          initialKind={newNote.kind}
           templatesFolder={info.templatesFolder}
           notes={index?.notes ?? []}
           onCancel={() => setNewNote(null)}
