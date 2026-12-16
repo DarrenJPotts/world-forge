@@ -76,7 +76,7 @@ const stripTags = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'
 /** Renders a note. `player: true` removes everything players must not see. */
 export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean }): RenderedArticle {
   const { data, body, error } = splitFrontmatter(raw);
-  const visible = stripHidden(body, { secrets: opts.player });
+  const visible = stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null });
   let html = renderMarkdown(visible, env);
 
   let ownTitle: string | null = null;

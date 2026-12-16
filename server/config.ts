@@ -10,6 +10,8 @@ export interface SiteConfig {
   publishFolders: string[];
   /** Notes in these folders are never published, whatever their frontmatter says. */
   excludeFolders: string[];
+  /** Player names, for `:::secret for=Name`, `reveal_to` and one site edition per player. */
+  players: string[];
 }
 
 export interface WorldforgeConfig {
@@ -50,6 +52,7 @@ export function loadConfig(): WorldforgeConfig {
       home: site.home,
       publishFolders: list(site.publishFolders),
       excludeFolders: list(site.excludeFolders),
+      players: list(site.players),
     },
   };
 }

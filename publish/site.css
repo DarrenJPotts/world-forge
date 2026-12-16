@@ -35,3 +35,5 @@ body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--wa-seri
   .wf-menu a { padding: 12px 8px; }
   .wf-results { width: min(320px, 90vw); }
 }
+
+.wf-edition { margin-left: 10px; padding: 3px 9px; border: 1px solid #5fa8d3; color: #8cc4e6; font: 600 11px/1.2 var(--wa-heading); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }

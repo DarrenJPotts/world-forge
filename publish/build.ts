@@ -6,6 +6,11 @@
  * heading sections, %% comments %%, HTML comments, gm_/secret_ fields and GM
  * map pins are removed, and links to unpublished notes become plain text, so
  * the site never reveals that a hidden article exists.
+ *
+ * Player editions: `npm run site:build -- --player Ilsa` (or `--players` for
+ * every player in the config, plus the shared site) builds a copy into
+ * <outDir>-ilsa that also has the `:::secret for=Ilsa` blocks and the notes
+ * with `reveal_to: [Ilsa]`.
  */
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -14,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../server/config';
 import { Vault } from '../server/vault';
 import { createResolver, basename } from '../shared/resolver';
-import { escapeHtml, slugify, type RenderEnv } from '../shared/markdown';
+import { escapeHtml, samePlayer, slugify, type RenderEnv } from '../shared/markdown';
 import { build as esbuild } from 'esbuild';
 import {
   allCategoryNodes, categorize, findCategoryCover, renderArticlePage, renderCategoryPage, renderHomePage,
@@ -40,8 +45,11 @@ const FONTS = [
 ] as const;
 
 const config = loadConfig();
-const outDir = config.site.outDir;
+const baseOutDir = config.site.outDir;
 const siteTitle = config.site.title;
+/** The edition being built: its folder, and the player it is for (null: the shared site). */
+let outDir = baseOutDir;
+let viewer: string | null = null;
 
 function assertSafeOutDir(vaultRoot: string) {
   const rel = path.relative(outDir, vaultRoot);
@@ -53,14 +61,37 @@ function assertSafeOutDir(vaultRoot: string) {
   }
 }
 
+/** Which editions to build, from the command line. */
+function editions(): (string | null)[] {
+  const args = process.argv.slice(2);
+  const named: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--player' && args[i + 1]) named.push(args[++i]);
+    else if (args[i].startsWith('--player=')) named.push(args[i].slice(9));
+  }
+  if (args.includes('--players')) {
+    if (!config.site.players.length) throw new Error('No players in the config: add "players": ["Name", …] under "site".');
+    return [null, ...config.site.players];
+  }
+  return named.length ? named : [null];
+}
+
 async function main() {
   const vault = new Vault(config.vault, { watch: false, publish: config.site });
-  assertSafeOutDir(vault.root);
-
   const index = await vault.index();
+  for (const edition of editions()) {
+    viewer = edition;
+    outDir = edition ? `${baseOutDir}-${slugify(edition) || 'player'}` : baseOutDir;
+    await buildEdition(vault, index);
+  }
+}
+
+async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index']>>) {
+  assertSafeOutDir(vault.root);
   const templatesPrefix = (await vault.templatesFolder()).toLowerCase() + '/';
+  const revealed = (n: NoteMeta) => !!viewer && !!n.revealTo?.some((p) => samePlayer(p, viewer!));
   const published = index.notes
-    .filter((n) => n.publish && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))
+    .filter((n) => (n.publish || revealed(n)) && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))
     .sort((a, b) => a.title.localeCompare(b.title));
   const pubSet = new Set(published.map((n) => n.path));
   const home = published.find((n) => n.home) ?? null;
@@ -102,6 +133,7 @@ async function main() {
 
   const titles = new Map(index.notes.map((n) => [n.path, n.title]));
   const env: RenderEnv = {
+    viewer,
     resolveNote: (target) => {
       const p = resolver.note(target);
       return p && pubSet.has(p) ? { href: hrefOf.get(p)!, title: titles.get(p) ?? p } : null;
@@ -120,6 +152,7 @@ async function main() {
     env,
     worldTitle: siteTitle,
     homeHref: 'index.html',
+    viewer,
     timelineHref: hasTimeline ? 'timeline.html' : null,
     // Players never see vault subfolder names: one flat page per category.
     subfolders: false,
@@ -152,7 +185,7 @@ async function main() {
 </head>
 <body>
 <header class="wf-topbar">
-<a class="wf-brand" href="index.html">${escapeHtml(siteTitle)}</a>
+<a class="wf-brand" href="index.html">${escapeHtml(siteTitle)}</a>${viewer ? `<span class="wf-edition" title="This copy of the site includes what only ${escapeHtml(viewer)} knows">${escapeHtml(viewer)}’s edition</span>` : ''}
 <nav class="wf-menu" aria-label="Categories">
 ${categories.map((c) => `<a href="${ctx.categoryHref(c.slug)}"${opts.active === c.slug ? ' aria-current="page"' : ''}>${escapeHtml(c.label)}</a>`).join('\n')}
 ${ctx.timelineHref ? `<a href="timeline.html"${opts.active === 'Timeline' ? ' aria-current="page"' : ''}>Timeline</a>` : ''}
@@ -227,7 +260,7 @@ ${opts.main}
   });
 
   console.log(
-    `Published ${articles.length + (home ? 1 : 0)} article(s), ${categories.length} categories, ${timeline.events.length} timeline event(s), ${timeline.eras.length} era(s) and ${assets.size} attachment(s) to ${outDir}`,
+    `${viewer ? `[${viewer}] ` : ''}Published ${articles.length + (home ? 1 : 0)} article(s), ${categories.length} categories, ${timeline.events.length} timeline event(s), ${timeline.eras.length} era(s) and ${assets.size} attachment(s) to ${outDir}`,
   );
   console.log(`Kept ${index.notes.length - published.length} note(s) private (not published, gm: true, drawings or templates).`);
 }

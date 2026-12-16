@@ -85,12 +85,22 @@ In the editor, type **/** at the start of a line (or after a space) for a menu o
 | Command | Inserts |
 | --- | --- |
 | `/secret` (also `/gm`, `/dm`, `/hidden`) | `:::secret Title` … `:::`, a GM-only block. The title is optional. |
+| `/player` (also `/secretfor`) | `:::secret for=Ilsa` … `:::`, a block only Ilsa sees, in her edition of the site. `for="Ilsa, Bran"` shares it with several players. |
 | `/gmnotes` | A `## GM Notes` section, hidden down to the next heading. |
 | `/comment` | `%% … %%`, a note to yourself that is never shown. |
 | `/note` `/tip` `/warning` `/quote` `/readaloud` | Callouts. |
 | `/table` `/statblock` `/divider` `/h2` `/h3` `/link` `/image` | The rest. |
 
 The **+ GM only** button (or **Ctrl+Shift+G**) wraps the selected lines in a secret block. Everything players won't see is tinted red in the editor and labelled "GM only".
+
+### Secrets for one player
+
+List your players in the config (`"players": ["Ilsa", "Bran"]` under `site`). Then:
+
+- `:::secret for=Ilsa` blocks are shown only in Ilsa's edition, labelled "Only you can see this".
+- A note with `reveal_to: [Ilsa]` stays private but is published in Ilsa's edition (handouts, letters, visions).
+- In the editor, turn on **Player view** and pick **As Ilsa** to see exactly her edition.
+- `npm run site:build -- --player Ilsa` builds her edition into `<outDir>-ilsa`. `npm run site:build -- --players` builds the shared site and every player's edition. Give each player only the link to their own copy.
 
 ### Images
 
@@ -109,7 +119,8 @@ The **+ GM only** button (or **Ctrl+Shift+G**) wraps the selected lines in a sec
     "outDir": "./site",
     "home": "Home.md",
     "publishFolders": ["Characters", "Locations", "Lore"],
-    "excludeFolders": ["Secrets", "Sessions"]
+    "excludeFolders": ["Secrets", "Sessions"],
+    "players": ["Ilsa", "Bran"]
   }
 }
 ```

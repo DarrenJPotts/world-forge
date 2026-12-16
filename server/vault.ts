@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { extractWikilinks, splitFrontmatter, stripHidden, toStringList } from '../shared/markdown';
+import { extractWikilinks, secretFor, splitFrontmatter, stripHidden, toStringList } from '../shared/markdown';
 import { basename, createResolver } from '../shared/resolver';
 import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
@@ -322,6 +322,11 @@ export class Vault {
             unresolved: [],
             mtime: stat.mtimeMs,
           };
+          const revealTo = toStringList(data.reveal_to ?? data.revealTo);
+          if (revealTo.length) meta.revealTo = revealTo;
+          const named = new Set(revealTo);
+          for (const m of body.matchAll(/^\s*:::\s*secret\b(.*)$/gim)) secretFor(m[1])?.forEach((n) => named.add(n));
+          if (named.size) meta.forPlayers = [...named];
           const tl = String(data.timeline ?? '').toLowerCase();
           if (tl !== 'false' && !lower.endsWith('.excalidraw.md')) {
             const force = tl === 'chronology' || tl === 'true';

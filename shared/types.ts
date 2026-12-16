@@ -27,6 +27,10 @@ export interface NoteMeta {
   drawing: boolean;
   /** A whole history written in this note (see shared/chronology.ts): GM view, and with secrets removed. */
   chronology?: import('./chronology').Chronology | null;
+  /** Players this otherwise private note is revealed to (frontmatter `reveal_to`). */
+  revealTo?: string[];
+  /** Players named in this note's reveal_to or `:::secret for=…` blocks (for the "view as" list). */
+  forPlayers?: string[];
   /** Relationships written in this note's frontmatter, resolved (see shared/relations.ts). */
   relations?: import('./relations').Relation[];
   publicChronology?: import('./chronology').Chronology | null;
@@ -53,6 +57,8 @@ export interface VaultInfo {
   name: string;
   root: string;
   templatesFolder: string;
+  /** Players from the config, for "view as" and per-player site editions. */
+  players: string[];
 }
 
 /** Category name (plural) and article kind (singular) for each article type. */
