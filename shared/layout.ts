@@ -2,13 +2,14 @@
  * Page layouts shared by the editor's Read view and the published player site,
  * so what the GM previews is exactly what players get.
  */
-import { escapeHtml, parseLinkInner, slugify, type RenderEnv } from './markdown';
+import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown } from './markdown';
 import { renderArticle, type RenderedArticle } from './render';
 import { renderLeaflet, renderMap } from './maps';
 import { basename } from './resolver';
 import { EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
 import { renderGraph } from './graph';
+import type { Session } from './sessions';
 import { categoryOf, type NoteMeta } from './types';
 
 export interface PageContext {
@@ -33,6 +34,8 @@ export interface PageContext {
   relations?: Map<string, import('./relations').ShownRelation[]>;
   /** In one player's edition (site build or "view as"), that player's name. */
   viewer?: string | null;
+  /** The session log page, if there is one. */
+  sessionsHref?: string | null;
   /** The relationship graph page, if there is one. */
   graphHref?: string | null;
   /** URL of a category's or subfolder's cover image, if it has one. */
@@ -364,6 +367,39 @@ function renderFamilyTree(meta: NoteMeta, ctx: PageContext): string {
   return `<section class="wa-family"><h2 class="wa-section-title">Family</h2><div class="wa-ftree">${row(tree.grandparents, 'Grandparent')}${row(tree.parents, 'Parent')}${selfRow}${row(tree.children, 'Child')}${row(tree.grandchildren, 'Grandchild')}</div></section>`;
 }
 
+export function renderSessionsPage(sessions: Session[], ctx: PageContext, opts: { player: boolean }): string {
+  const heroHtml = hero({ title: 'Session log', subtitle: opts.player ? 'The story so far' : 'Sessions and player recaps', crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }], icon: iconFor('sessions') });
+  const env = articleEnv(ctx, opts.player);
+  const shown = opts.player ? sessions.filter((s) => s.recap?.player) : sessions;
+  const items = shown
+    .map((s) => {
+      const n = s.endNumber ? `${s.number}–${s.endNumber}` : String(s.number);
+      const text = opts.player ? s.recap!.player : s.recap?.gm;
+      const notes = s.notes
+        .map((p) => {
+          const href = ctx.noteHref(p);
+          return href ? `<a class="wa-tag" href="${escapeHtml(href)}">${escapeHtml(ctx.lookup(p)?.title ?? basename(p).replace(/\.md$/i, ''))}</a>` : '';
+        })
+        .join('');
+      const empty = opts.player
+        ? ''
+        : `<p class="wa-session-empty">No recap yet. Add a <code>## Player recap</code> section (or a <code>recap:</code> field) to ${
+            s.notes[0] && ctx.noteHref(s.notes[0]) ? `<a href="${escapeHtml(ctx.noteHref(s.notes[0])!)}">${escapeHtml(ctx.lookup(s.notes[0])?.title ?? 'its prep note')}</a>` : 'one of its notes'
+          }; players see it here.</p>`;
+      return `<li class="wa-session" id="session-${escapeHtml(n)}"><div class="wa-session-num"><small>Session</small>${escapeHtml(n)}</div><div class="wa-session-body"><h2>${escapeHtml(s.title)}</h2>${
+        s.date ? `<div class="wa-session-date">${escapeHtml(s.date)}</div>` : ''
+      }${text ? `<div class="wa-body wa-session-recap">${renderMarkdown(text, env)}</div>` : empty}${
+        !opts.player && s.recap && s.recap.gm !== s.recap.player ? '<p class="wa-session-note">Parts of this recap are hidden from players.</p>' : ''
+      }${notes ? `<div class="wa-tags wa-session-notes">${notes}</div>` : ''}</div></li>`;
+    })
+    .join('');
+  return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar"><div class="wa-main">${
+    items
+      ? `<ol class="wa-sessions">${items}</ol>`
+      : `<p class="wa-empty">${opts.player ? 'No session recaps yet.' : 'No sessions found. Name folders or notes like <code>Session 12 - The Joust</code>, or give a note <code>type: session</code>.'}</p>`
+  }</div></div></div>`;
+}
+
 export function renderRelationsPage(ctx: PageContext): string {
   const heroHtml = hero({ title: 'Relationships', subtitle: `Who’s who in ${ctx.worldTitle}`, crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }], icon: iconFor('characters') });
   const graph = ctx.relations ? renderGraph(ctx.relations, ctx) : null;
@@ -515,6 +551,7 @@ ${heroHtml}
 export function renderTiles(categories: Category[], ctx: PageContext): string {
   const tiles = categories.map((c) => tile(ctx.categoryHref(c.slug), c.label, c.notes.length, iconFor(c.label), '', ctx.categoryImage?.(c.slug, c.folder) ?? null));
   if (ctx.timelineHref) tiles.push(tile(ctx.timelineHref, 'Timeline', 'History', iconFor('timeline'), ' wa-tile-timeline'));
+  if (ctx.sessionsHref) tiles.push(tile(ctx.sessionsHref, 'Session log', 'Recaps', iconFor('sessions'), ' wa-tile-timeline'));
   if (ctx.graphHref) tiles.push(tile(ctx.graphHref, 'Relationships', 'Who’s who', iconFor('characters'), ' wa-tile-timeline'));
   return `<div class="wa-tiles">${tiles.join('')}</div>`;
 }

@@ -249,3 +249,15 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .fog-tools input[type="range"] { width: 90px; }
 
 .view-as { margin-left: 8px; padding: 3px 6px; font-size: 12px; }
+
+/* Ctrl+K quick switcher */
+.switcher-backdrop { place-items: start center; padding-top: 12vh; }
+.switcher { width: min(560px, 94vw); background: var(--bg-2); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 6px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); overflow: hidden; font-family: system-ui, sans-serif; }
+.switcher input { width: 100%; box-sizing: border-box; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font-size: 16px; outline: none; }
+.switcher ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow: auto; }
+.switcher li { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 4px; cursor: pointer; }
+.switcher li span { color: var(--text); font-size: 14px; }
+.switcher li small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switcher li.active { background: var(--bg-3, rgba(255, 255, 255, 0.07)); box-shadow: inset 2px 0 0 var(--accent); }
+.switcher-new span { color: var(--accent-2) !important; }
+.switcher-hint { padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }

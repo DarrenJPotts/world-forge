@@ -4,7 +4,7 @@ import { escapeHtml, renderInline, renderMarkdown, splitFrontmatter, stripHidden
 const RESERVED = new Set([
   'type', 'tags', 'aliases', 'publish', 'gm', 'summary', 'title', 'home', 'image', 'banner', 'cover',
   'cssclasses', 'cssclass', 'order', 'position', 'quote', 'quote_author', 'quote-author', 'pins',
-  'year', 'excalidraw-plugin',
+  'year', 'excalidraw-plugin', 'recap', 'reveal_to', 'timeline', 'image_aspect', 'fog', 'revealed', 'regions', 'layers',
 ]);
 
 /** Keys like `gm_notes`, `secret-motive` or `secret` never reach players. */

@@ -93,6 +93,14 @@ In the editor, type **/** at the start of a line (or after a space) for a menu o
 
 The **+ GM only** button (or **Ctrl+Shift+G**) wraps the selected lines in a secret block. Everything players won't see is tinted red in the editor and labelled "GM only".
 
+### Sessions and recaps
+
+Folders or notes named like `Session 12 - The Joust` (or notes with `type: session`) make up the **Session log**. Write what players should remember under a `## Player recap` (or `## Recap`) heading, or in a `recap:` field. Recaps are meant for players: they appear on the player site's Session log, with secrets removed, even when the session notes themselves stay private. A session note with `gm: true` keeps its recap private too.
+
+### Quick switcher
+
+Press **Ctrl+K** (or Ctrl+O) anywhere to jump to a note or page by typing part of its name. If nothing matches, Enter offers to create the note.
+
 ### Secrets for one player
 
 List your players in the config (`"players": ["Ilsa", "Bran"]` under `site`). Then:

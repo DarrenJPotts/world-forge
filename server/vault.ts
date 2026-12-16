@@ -7,6 +7,7 @@ import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
 import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
+import { recapSection } from '../shared/sessions';
 import { buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
@@ -322,6 +323,8 @@ export class Vault {
             unresolved: [],
             mtime: stat.mtimeMs,
           };
+          const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);
+          if (recapRaw) meta.recap = { gm: stripHidden(recapRaw, { secrets: false }).trim(), player: stripHidden(recapRaw, { secrets: true }).trim() };
           const revealTo = toStringList(data.reveal_to ?? data.revealTo);
           if (revealTo.length) meta.revealTo = revealTo;
           const named = new Set(revealTo);

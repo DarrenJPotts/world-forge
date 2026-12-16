@@ -27,6 +27,8 @@ export interface NoteMeta {
   drawing: boolean;
   /** A whole history written in this note (see shared/chronology.ts): GM view, and with secrets removed. */
   chronology?: import('./chronology').Chronology | null;
+  /** Player recap (frontmatter `recap` or a "Recap" section): GM text and the player-safe text. */
+  recap?: { gm: string; player: string };
   /** Players this otherwise private note is revealed to (frontmatter `reveal_to`). */
   revealTo?: string[];
   /** Players named in this note's reveal_to or `:::secret for=…` blocks (for the "view as" list). */

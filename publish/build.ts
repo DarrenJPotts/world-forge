@@ -23,11 +23,12 @@ import { escapeHtml, samePlayer, slugify, type RenderEnv } from '../shared/markd
 import { build as esbuild } from 'esbuild';
 import {
   allCategoryNodes, categorize, findCategoryCover, renderArticlePage, renderCategoryPage, renderHomePage,
-  renderRelationsPage, renderTimelinePage, timelineData, type PageContext,
+  renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext,
 } from '../shared/layout';
 import { categoryOf, type NoteMeta } from '../shared/types';
 import { plain } from '../shared/maps';
 import { relationIndex } from '../shared/relations';
+import { sessionList } from '../shared/sessions';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -99,7 +100,7 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
 
   // Page file names
   const hrefOf = new Map<string, string>();
-  const used = new Set(['index', 'timeline', 'search']);
+  const used = new Set(['index', 'timeline', 'search', 'sessions', 'relations']);
   for (const n of published) {
     if (n === home) {
       hrefOf.set(n.path, 'index.html');
@@ -172,6 +173,10 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
   ctx.relations = relationIndex(index.notes, { player: true, visible: (p) => pubSet.has(p) && hrefOf.has(p) });
   const hasGraph = [...ctx.relations.values()].some((r) => r.length);
   ctx.graphHref = hasGraph ? 'relations.html' : null;
+  // Player recaps are published even when the session notes are private (not gm: true ones).
+  const sessions = sessionList(index.notes.filter((n) => !n.gm && !n.path.toLowerCase().startsWith(templatesPrefix)));
+  const hasSessions = sessions.some((s) => s.recap?.player);
+  ctx.sessionsHref = hasSessions ? 'sessions.html' : null;
   const recent = [...articles].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
 
   const page = (opts: { title: string; main: string; active?: string }) => `<!doctype html>
@@ -189,6 +194,7 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
 <nav class="wf-menu" aria-label="Categories">
 ${categories.map((c) => `<a href="${ctx.categoryHref(c.slug)}"${opts.active === c.slug ? ' aria-current="page"' : ''}>${escapeHtml(c.label)}</a>`).join('\n')}
 ${ctx.timelineHref ? `<a href="timeline.html"${opts.active === 'Timeline' ? ' aria-current="page"' : ''}>Timeline</a>` : ''}
+${ctx.sessionsHref ? `<a href="sessions.html"${opts.active === 'Sessions' ? ' aria-current="page"' : ''}>Session log</a>` : ''}
 ${ctx.graphHref ? `<a href="relations.html"${opts.active === 'Relationships' ? ' aria-current="page"' : ''}>Relationships</a>` : ''}
 </nav>
 <div class="wf-search"><input id="wf-search" type="search" placeholder="Search the world…" aria-label="Search articles" autocomplete="off"><div id="wf-results" class="wf-results" hidden></div></div>
@@ -222,6 +228,9 @@ ${opts.main}
   const nodes = allCategoryNodes(categories, ctx.subfolders);
   for (const node of nodes) {
     await fsp.writeFile(path.join(outDir, ctx.categoryHref(node.slugPath)), page({ title: node.label, main: renderCategoryPage(node, ctx), active: node.trail[0].slugPath }));
+  }
+  if (hasSessions) {
+    await fsp.writeFile(path.join(outDir, 'sessions.html'), page({ title: 'Session log', main: renderSessionsPage(sessions, ctx, { player: true }), active: 'Sessions' }));
   }
   if (hasGraph) {
     await fsp.writeFile(path.join(outDir, 'relations.html'), page({ title: 'Relationships', main: renderRelationsPage(ctx), active: 'Relationships' }));
