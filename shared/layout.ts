@@ -7,6 +7,8 @@ import { renderArticle, type RenderedArticle } from './render';
 import { renderLeaflet, renderMap } from './maps';
 import { basename } from './resolver';
 import { EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
+import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
+import { renderGraph } from './graph';
 import { categoryOf, type NoteMeta } from './types';
 
 export interface PageContext {
@@ -27,6 +29,10 @@ export interface PageContext {
    * folder names ("BBEG", "Spoilers") can give away what the articles don't.
    */
   subfolders: boolean;
+  /** Relationships of every visible note, both directions (see relationIndex). */
+  relations?: Map<string, import('./relations').ShownRelation[]>;
+  /** The relationship graph page, if there is one. */
+  graphHref?: string | null;
   /** URL of a category's or subfolder's cover image, if it has one. */
   categoryImage?(slugPath: string, folder: string | null): string | null;
 }
@@ -174,10 +180,15 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const map = isMap ? renderMap(a.data, ctx, { player: opts.player }) : '';
 
   const portrait = !isMap && a.imageUrl ? `<img class="wa-portrait" src="${escapeHtml(a.imageUrl)}" alt="">` : '';
+  // Relations written on other notes ("Aldric lists me as his child") join the infobox.
+  const rels = ctx.relations?.get(meta.path) ?? [];
+  const relRows = relationRows(rels.filter((r) => r.inferred), ctx);
+  const rows = a.rows + relRows;
   const infobox =
-    portrait || a.rows
-      ? `<section class="wa-panel wa-infobox">${portrait}<div class="wa-panel-title">${escapeHtml(title)}</div>${a.rows ? `<dl>${a.rows}</dl>` : ''}</section>`
+    portrait || rows
+      ? `<section class="wa-panel wa-infobox">${portrait}<div class="wa-panel-title">${escapeHtml(title)}</div>${rows ? `<dl>${rows}</dl>` : ''}</section>`
       : '';
+  const family = ctx.relations ? renderFamilyTree(meta, ctx) : '';
   const toc =
     a.toc.length >= 2
       ? `<nav class="wa-panel wa-toc" aria-label="Contents"><div class="wa-panel-title">Contents</div><ol>${a.toc
@@ -196,7 +207,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${map}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${mentions}</div>
+<div class="wa-main">${quote}${lead}${map}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;
@@ -302,6 +313,62 @@ ${hero({ title: node.label, subtitle: parts.join(' · '), crumbs, icon, bannerUr
     !subTiles && !direct ? '<p class="wa-empty">Nothing here yet.</p>' : ''
   }</div></div>
 </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Relationships
+// ---------------------------------------------------------------------------
+
+function relationRows(rels: ShownRelation[], ctx: PageContext): string {
+  const groups = new Map<string, ShownRelation[]>();
+  for (const r of rels) {
+    const label = r.label ?? RELATION_LABELS[r.kind];
+    groups.set(label, [...(groups.get(label) ?? []), r]);
+  }
+  return [...groups]
+    .map(([label, list]) => {
+      const links = list
+        .map((r) => {
+          const href = ctx.noteHref(r.path);
+          const t = ctx.lookup(r.path)?.title ?? basename(r.path).replace(/\.md$/i, '');
+          return href ? `<a href="${escapeHtml(href)}">${escapeHtml(t)}</a>` : escapeHtml(t);
+        })
+        .join(', ');
+      const gm = list.every((r) => r.gm);
+      return `<div class="wa-row wa-rel-row${gm ? ' wa-secret-row' : ''}"><dt>${escapeHtml(label)}${gm ? ' <span class="wa-gm-tag">GM</span>' : ''}</dt><dd>${links}</dd></div>`;
+    })
+    .join('');
+}
+
+function renderFamilyTree(meta: NoteMeta, ctx: PageContext): string {
+  const tree = familyTree(meta.path, ctx.relations!);
+  if (!tree) return '';
+  const person = (path: string, role: string, self = false) => {
+    const n = self ? meta : ctx.lookup(path);
+    const href = self ? null : ctx.noteHref(path);
+    if (!n && !self) return '';
+    const img = n ? ctx.fileUrl(n.image ?? n.banner) : null;
+    const inner = `<span class="wa-fimg"${img ? ` style="${escapeHtml(`background-image:${cssUrl(img)}`)}"` : ''}>${img ? '' : escapeHtml((n?.title ?? '?').charAt(0))}</span><span class="wa-fname">${escapeHtml(n?.title ?? path)}</span>${role ? `<small>${escapeHtml(role)}</small>` : ''}`;
+    return href ? `<a class="wa-fperson" href="${escapeHtml(href)}">${inner}</a>` : `<span class="wa-fperson${self ? ' self' : ''}">${inner}</span>`;
+  };
+  const row = (paths: string[], role: string, cls = '') => {
+    const html = paths.map((p) => person(p, role)).join('');
+    return html ? `<div class="wa-fgen${cls}">${html}</div>` : '';
+  };
+  const half = Math.ceil(tree.siblings.length / 2);
+  const selfRow = `<div class="wa-fgen wa-fself">${tree.siblings.slice(0, half).map((p) => person(p, 'Sibling')).join('')}<span class="wa-fcouple">${person(meta.path, '', true)}${tree.spouses
+    .map((p) => person(p, 'Spouse'))
+    .join('')}</span>${tree.siblings.slice(half).map((p) => person(p, 'Sibling')).join('')}</div>`;
+  return `<section class="wa-family"><h2 class="wa-section-title">Family</h2><div class="wa-ftree">${row(tree.grandparents, 'Grandparent')}${row(tree.parents, 'Parent')}${selfRow}${row(tree.children, 'Child')}${row(tree.grandchildren, 'Grandchild')}</div></section>`;
+}
+
+export function renderRelationsPage(ctx: PageContext): string {
+  const heroHtml = hero({ title: 'Relationships', subtitle: `Who’s who in ${ctx.worldTitle}`, crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }], icon: iconFor('characters') });
+  const graph = ctx.relations ? renderGraph(ctx.relations, ctx) : null;
+  return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar"><div class="wa-main">${
+    graph ??
+    '<p class="wa-empty">No relationships yet. Add frontmatter like <code>parents: ["[[Aldric]]"]</code>, <code>spouse: "[[Elsa]]"</code>, <code>allies</code>, <code>enemies</code>, <code>mentor</code> or <code>faction</code> to characters, and they appear here and as family trees on their pages.</p>'
+  }</div></div></div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -446,6 +513,7 @@ ${heroHtml}
 export function renderTiles(categories: Category[], ctx: PageContext): string {
   const tiles = categories.map((c) => tile(ctx.categoryHref(c.slug), c.label, c.notes.length, iconFor(c.label), '', ctx.categoryImage?.(c.slug, c.folder) ?? null));
   if (ctx.timelineHref) tiles.push(tile(ctx.timelineHref, 'Timeline', 'History', iconFor('timeline'), ' wa-tile-timeline'));
+  if (ctx.graphHref) tiles.push(tile(ctx.graphHref, 'Relationships', 'Who’s who', iconFor('characters'), ' wa-tile-timeline'));
   return `<div class="wa-tiles">${tiles.join('')}</div>`;
 }
 

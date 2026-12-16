@@ -13,7 +13,8 @@ export function isSecretKey(key: string): boolean {
 }
 
 function labelFor(key: string): string {
-  const spaced = key.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+  // The GM tag already marks gm_/secret_ keys, so the label drops the prefix.
+  const spaced = key.replace(/^(gm|secret)[_\- ](?=.)/i, '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 

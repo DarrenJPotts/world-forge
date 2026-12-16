@@ -37,7 +37,7 @@ function tpl(
 export const BUILTIN_TEMPLATES: ArticleTemplate[] = [
   { id: 'blank', name: 'Blank article', folder: '', content: `---\npublish: false\nsummary:\n---\n\n` },
   tpl('character', 'Character', 'Characters',
-    ['species', 'gender', 'age', 'occupation', 'location', 'faction', 'status: Alive', 'gm_motive'],
+    ['species', 'gender', 'age', 'occupation', 'location', 'faction', 'status: Alive', 'parents: []', 'spouse:', 'allies: []', 'enemies: []', 'gm_motive'],
     [['Appearance', 'Build, features, clothing, how they carry themselves.'], ['Personality', 'Mannerisms, virtues, flaws, what they want.'], ['History', 'Where they come from and what shaped them.'], ['Relationships', 'Allies, rivals, family.']],
     'True motives, secrets, plot hooks.'),
   tpl('settlement', 'Settlement', 'Locations',

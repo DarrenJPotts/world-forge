@@ -363,3 +363,47 @@ img.wa-emblem { object-fit: contain; }
 .wa-draft polyline { fill: rgba(220, 176, 90, 0.25); stroke: var(--gold-bright); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .wa-draft circle { fill: var(--gold-bright); }
 .pane.region-mode .wa-map-viewport, .pane.fog-mode .wa-map-viewport { cursor: crosshair; }
+
+/* ---------- Family tree ---------- */
+.wa-family { margin: 34px 0 10px; }
+.wa-ftree { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 18px 10px 8px; }
+.wa-fgen { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 18px; }
+.wa-fgen + .wa-fgen::before { content: ''; position: absolute; left: 50%; top: -26px; height: 22px; border-left: 2px solid var(--gold); opacity: 0.7; }
+.wa-fcouple { display: flex; gap: 6px; padding: 4px; border: 1px dashed rgba(195, 154, 69, 0.55); border-radius: 40px; }
+.wa-fperson { display: flex; flex-direction: column; align-items: center; width: 108px; text-align: center; text-decoration: none; color: var(--ink); }
+.wa-fimg { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--plum) center / cover no-repeat; box-shadow: 0 0 0 2px var(--gold), 0 4px 10px rgba(0, 0, 0, 0.45); font: 700 22px/1 var(--wa-heading); color: var(--gold-pale); }
+.wa-fname { margin-top: 7px; font: 600 14px/1.2 var(--wa-heading); color: var(--link); }
+.wa-fperson small { font: italic 13px/1.2 var(--wa-serif); color: var(--ink-soft); }
+.wa-fperson.self .wa-fimg { box-shadow: 0 0 0 3px var(--gold-bright), 0 0 18px rgba(220, 176, 90, 0.5); }
+.wa-fperson.self .wa-fname { color: var(--heading); }
+a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
+
+/* ---------- Relationship graph ---------- */
+.wa-graph { --g-family: #dcb05a; --g-ally: #6fbf73; --g-enemy: #e0756a; --g-mentor: #a98be0; --g-faction: #5fa8d3; --g-other: #a99d8c; }
+.wa-g-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.wa-g-search { flex: 0 1 260px; }
+.wa-g-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.wa-g-filters .wa-chip i { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--g-other); }
+.wa-g-filters .g-family i { background: var(--g-family); } .wa-g-filters .g-ally i { background: var(--g-ally); } .wa-g-filters .g-enemy i { background: var(--g-enemy); }
+.wa-g-filters .g-mentor i { background: var(--g-mentor); } .wa-g-filters .g-faction i { background: var(--g-faction); }
+.wa-g-filters .wa-chip:not(.active) { opacity: 0.45; }
+.wa-g-view { position: relative; border: 1px solid var(--paper-edge); background: radial-gradient(ellipse at 50% 40%, var(--paper-light), var(--paper)); }
+.wa-g-svg { display: block; width: 100%; height: auto; max-height: 78vh; touch-action: none; cursor: grab; user-select: none; }
+.wa-g-svg.dragging { cursor: grabbing; }
+.wa-g-edge { stroke: var(--g-other); stroke-width: 2; stroke-opacity: 0.55; transition: stroke-opacity 0.15s; }
+.wa-g-edge.g-family { stroke: var(--g-family); } .wa-g-edge.g-ally { stroke: var(--g-ally); } .wa-g-edge.g-enemy { stroke: var(--g-enemy); stroke-dasharray: 6 4; }
+.wa-g-edge.g-mentor { stroke: var(--g-mentor); } .wa-g-edge.g-faction { stroke: var(--g-faction); stroke-dasharray: 2 4; }
+.wa-g-edge.gm { stroke-opacity: 0.35; }
+.wa-g-edge.off, .wa-g-node.off { display: none; }
+.wa-g-node { cursor: pointer; transition: opacity 0.15s; }
+.wa-g-dot { fill: var(--plum); }
+.wa-g-node.c-1 .wa-g-dot { fill: #2e5b5a; } .wa-g-node.c-2 .wa-g-dot { fill: #5a3d1e; } .wa-g-node.c-3 .wa-g-dot { fill: #34406b; } .wa-g-node.c-4 .wa-g-dot { fill: #4f5a2a; } .wa-g-node.c-5 .wa-g-dot { fill: #6b2a2a; }
+.wa-g-ring { fill: none; stroke: var(--gold); stroke-width: 2; }
+.wa-g-node text { fill: var(--ink); font: 600 14px var(--wa-heading); text-anchor: middle; paint-order: stroke; stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; }
+.wa-g-node:hover .wa-g-ring, .wa-g-node:focus .wa-g-ring { stroke: var(--gold-bright); stroke-width: 3; }
+.wa-graph.focused .wa-g-node:not(.hl) { opacity: 0.2; }
+.wa-graph.focused .wa-g-edge:not(.hl) { stroke-opacity: 0.08; }
+.wa-graph .wa-g-edge.hl { stroke-opacity: 1; stroke-width: 3; }
+.wa-g-node.dim { opacity: 0.25; }
+.wa-g-view .wa-map-tools { position: absolute; right: 10px; top: 10px; }
+.wa-g-hint { margin: 8px 0 0; font: italic 14px var(--wa-serif); color: var(--ink-soft); }
