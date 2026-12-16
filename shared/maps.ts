@@ -12,6 +12,12 @@
  * mountain, port, tavern, camp, battle, person…) for their icon and legend
  * filter, and `color`. `layers: [{ name, image }]` adds switchable images.
  *
+ * Regions are outlined areas: `regions: [{ name, points: [[x, y], …], link, color, gm }]`.
+ * Fog of war: `fog: true` covers the map for players except the circles in
+ * `revealed: [{ x, y, r }]` (r in percent of the width; `image_aspect` is
+ * width ÷ height, written by the editor). Pins and region labels under the fog
+ * are left out of the player page. The image file itself is not hidden.
+ *
  * x/y are percentages of the image size. `gm: true` pins never reach players,
  * and pins linking to articles the viewer can't see are dropped in player view.
  * A pin linking to another map note becomes a "zoom into" marker (nested maps).
@@ -42,6 +48,84 @@ export interface MapPin {
   color?: string;
   /** Index in the frontmatter `pins` list (for moving a pin). */
   src?: number;
+}
+
+export interface MapRegion {
+  name?: string;
+  points: [number, number][];
+  link?: string;
+  color?: string;
+  gm?: boolean;
+  src: number;
+}
+
+export interface Reveal {
+  x: number;
+  y: number;
+  r: number;
+}
+
+const pct = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
+};
+
+export function readRegions(data: Frontmatter): MapRegion[] {
+  if (!Array.isArray(data.regions)) return [];
+  const out: MapRegion[] = [];
+  (data.regions as unknown[]).forEach((r, src) => {
+    if (!r || typeof r !== 'object') return;
+    const o = r as Record<string, unknown>;
+    const points = (Array.isArray(o.points) ? o.points : []).flatMap((p) => {
+      const x = Array.isArray(p) ? pct(p[0]) : null;
+      const y = Array.isArray(p) ? pct(p[1]) : null;
+      return x != null && y != null ? [[x, y] as [number, number]] : [];
+    });
+    if (points.length < 3) return;
+    out.push({
+      points,
+      src,
+      gm: o.gm === true || o.secret === true,
+      ...(typeof o.name === 'string' && o.name.trim() ? { name: o.name.trim() } : {}),
+      ...(typeof o.link === 'string' && o.link.trim() ? { link: o.link.trim() } : {}),
+      ...(typeof o.color === 'string' && COLOR_RE.test(o.color.trim()) ? { color: o.color.trim() } : {}),
+    });
+  });
+  return out;
+}
+
+export function readFog(data: Frontmatter): { reveals: Reveal[]; aspect: number } | null {
+  if (data.fog !== true && String(data.fog ?? '').toLowerCase() !== 'true') return null;
+  const reveals = (Array.isArray(data.revealed) ? data.revealed : []).flatMap((r) => {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+    const x = pct(o.x);
+    const y = pct(o.y);
+    const rr = Number(o.r);
+    return x != null && y != null && Number.isFinite(rr) && rr > 0 ? [{ x, y, r: Math.min(200, rr) }] : [];
+  });
+  const a = Number(data.image_aspect);
+  return { reveals, aspect: Number.isFinite(a) && a > 0 ? a : 1 };
+}
+
+/** Whether a point (percent) is inside a revealed circle; r is in percent of the width. */
+export function isRevealed(x: number, y: number, fog: { reveals: Reveal[]; aspect: number }): boolean {
+  return fog.reveals.some((c) => Math.hypot(x - c.x, (y - c.y) / fog.aspect) <= c.r);
+}
+
+function centroid(points: [number, number][]): [number, number] {
+  let a = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[(i + 1) % points.length];
+    const f = x0 * y1 - x1 * y0;
+    a += f;
+    cx += (x0 + x1) * f;
+    cy += (y0 + y1) * f;
+  }
+  if (Math.abs(a) < 1e-9) return [points.reduce((t, p) => t + p[0], 0) / points.length, points.reduce((t, p) => t + p[1], 0) / points.length];
+  return [cx / (3 * a), cy / (3 * a)];
 }
 
 export function readPins(data: Frontmatter): MapPin[] {
@@ -147,7 +231,7 @@ export function renderMap(data: Frontmatter, ctx: MapContext, opts: { player: bo
       if (u) layers.push({ name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : layerName(t!), url: u });
     }
   }
-  return renderMapFigure(url, readPins(data), ctx, { ...opts, layers, movable: true });
+  return renderMapFigure(url, readPins(data), ctx, { ...opts, layers, movable: true, regions: readRegions(data), fog: readFog(data) });
 }
 
 const layerName = (target: string) => titleCase(basename(target).replace(/\.[a-z0-9]+$/i, ''));
@@ -165,11 +249,18 @@ interface FigureOpts {
   layers?: { name: string; url: string }[];
   /** Frontmatter pins can be dragged in the editor (they carry data-src). */
   movable?: boolean;
+  regions?: MapRegion[];
+  fog?: { reveals: Reveal[]; aspect: number } | null;
 }
 
+let fogIds = 0;
+
 function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: FigureOpts): string {
+  const fog = opts.fog ?? null;
   const pins = input.flatMap((p, i) => {
     if (p.gm && opts.player) return [];
+    // Players don't get pins under the fog (not even in the page source).
+    if (fog && opts.player && (p.x == null || p.y == null || !isRevealed(p.x, p.y, fog))) return [];
     const t = p.link ? linkTarget(p.link) : '';
     const note = t ? ctx.lookup(t) : null;
     const href = note ? ctx.noteHref(note.path) : null;
@@ -228,6 +319,47 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
         .map(({ i, label, p, cat }) => `<li data-cat="${escapeHtml(catSlug(cat))}"><button type="button" data-goto="${i}"${p.gm ? ' class="gm"' : ''}>${escapeHtml(label)}</button></li>`)
         .join('')}</ul></details>`
     : '';
+  // Regions: outlined areas with an optional link, drawn under the pins.
+  const regions = (opts.regions ?? []).flatMap((r) => {
+    if (r.gm && opts.player) return [];
+    const t = r.link ? linkTarget(r.link) : '';
+    const note = t ? ctx.lookup(t) : null;
+    const href = note ? ctx.noteHref(note.path) : null;
+    if (t && !href && opts.player) return [];
+    const label = r.name || note?.title || (t ? basename(t) : '');
+    const [cx, cy] = centroid(r.points);
+    const hidden = !!fog && opts.player && !isRevealed(cx, cy, fog);
+    const summary = note ? (note.summary ? plain(note.summary) : note.excerpt) : null;
+    return [{ r, label, note, href, cx, cy, hidden, summary }];
+  });
+  const regionSvg = regions.length
+    ? `<svg class="wa-map-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions
+        .map(({ r, label, note, href, summary }) =>
+          [
+            `<polygon class="wa-region${r.gm ? ' wa-region-gm' : ''}" points="${r.points.map((p) => p.join(',')).join(' ')}"`,
+            r.color ? ` style="--region-color:${r.color}"` : '',
+            ` data-src="${r.src}" data-label="${escapeHtml(label || 'Region')}"`,
+            note ? ` data-kind="${escapeHtml(categoryOf(note).kind)} · region"` : ' data-kind="Region"',
+            href ? ` data-href="${escapeHtml(href)}"` : '',
+            summary ? ` data-summary="${escapeHtml(summary)}"` : '',
+            r.gm ? ' data-gm="1"' : '',
+            '/>',
+          ].join(''),
+        )
+        .join('')}</svg>${regions
+        .filter((g) => g.label && !g.hidden)
+        .map((g) => `<span class="wa-region-label${g.r.gm ? ' gm' : ''}" style="left:${g.cx.toFixed(2)}%;top:${g.cy.toFixed(2)}%">${escapeHtml(g.label)}</span>`)
+        .join('')}`
+    : '';
+
+  // Fog of war: opaque for players, see-through for the GM.
+  const fogId = `wf-fog-${++fogIds}`;
+  const fogSvg = fog
+    ? `<svg class="wa-map-fog${opts.player ? '' : ' gm'}" viewBox="0 0 100 100" preserveAspectRatio="none" data-aspect="${fog.aspect}" aria-hidden="true"><defs><filter id="${fogId}-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.8"/></filter><mask id="${fogId}"><rect width="100" height="100" fill="white"/><g filter="url(#${fogId}-blur)">${fog.reveals
+        .map((c) => `<ellipse cx="${c.x}" cy="${c.y}" rx="${c.r}" ry="${+(c.r * fog.aspect).toFixed(3)}" data-r="${c.r}" fill="black"/>`)
+        .join('')}</g></mask></defs><rect class="wa-fog-fill" width="100" height="100" mask="url(#${fogId})"/></svg>`
+    : '';
+
   const layers = opts.layers && opts.layers.length > 1
     ? `<div class="wa-map-layers" role="group" aria-label="Map layers">${opts.layers
         .map((l, i) => `<button type="button" data-layer="${escapeHtml(l.url)}"${i === 0 ? ' class="active" aria-pressed="true"' : ' aria-pressed="false"'}>${escapeHtml(l.name)}</button>`)
@@ -235,8 +367,8 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
     : '';
 
   const height = opts.height && /^\d+(\.\d+)?(px|vh|em|rem)$/.test(opts.height) ? ` style="--map-h:${opts.height}"` : '';
-  return `<figure class="wa-map"${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
-<div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${pinHtml}</div></div>
+  return `<figure class="wa-map"${opts.movable ? ' data-own="1"' : ''}${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
+<div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${regionSvg}${fogSvg}${pinHtml}</div></div>
 <div class="wa-map-tools" role="toolbar" aria-label="Map controls"><button type="button" data-act="in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-act="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-act="reset" aria-label="Reset view" title="Reset view">⟲</button><button type="button" data-act="full" aria-label="Full screen" title="Full screen">⛶</button></div>
 ${layers}<div class="wa-map-popup" hidden></div>
 ${legend}
@@ -406,4 +538,97 @@ export function movePin(raw: string, src: number, x: number, y: number): string 
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);
   return `---${eol}${yamlText}${eol}---${eol}${raw.slice(fm[0].length)}`;
+}
+
+function editFrontmatter(raw: string, edit: (doc: YAML.Document) => void): string {
+  const fm = FM_RE.exec(raw);
+  const doc = YAML.parseDocument(fm?.[1] ?? '') as unknown as YAML.Document;
+  if (!YAML.isMap(doc.contents)) doc.contents = doc.createNode({});
+  edit(doc);
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);
+  return `---${eol}${yamlText}${eol}---${eol}${fm ? raw.slice(fm[0].length) : raw}`;
+}
+
+const round1 = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
+
+function appendFlow(doc: YAML.Document, key: string, value: Record<string, unknown>) {
+  const node = doc.createNode(value) as YAML.YAMLMap;
+  node.flow = true;
+  const seq = doc.get(key);
+  if (YAML.isSeq(seq)) seq.add(node);
+  else {
+    const fresh = new YAML.YAMLSeq();
+    fresh.items.push(node);
+    doc.set(key, fresh);
+  }
+}
+
+/** Adds a region (points in percent) to a map note. */
+export function addRegion(raw: string, region: Omit<MapRegion, 'src'>): string {
+  return editFrontmatter(raw, (doc) => {
+    const v: Record<string, unknown> = {};
+    if (region.name) v.name = region.name;
+    if (region.link) v.link = region.link;
+    if (region.color) v.color = region.color;
+    if (region.gm) v.gm = true;
+    const pts = doc.createNode(region.points.map(([x, y]) => [round1(x), round1(y)])) as YAML.YAMLSeq;
+    pts.flow = true;
+    pts.items.forEach((i) => ((i as YAML.YAMLSeq).flow = true));
+    const node = doc.createNode(v) as YAML.YAMLMap;
+    node.flow = true;
+    node.set('points', pts);
+    const seq = doc.get('regions');
+    if (YAML.isSeq(seq)) seq.add(node);
+    else {
+      const fresh = new YAML.YAMLSeq();
+      fresh.items.push(node);
+      doc.set('regions', fresh);
+    }
+  });
+}
+
+export function removeRegion(raw: string, src: number): string {
+  return editFrontmatter(raw, (doc) => {
+    const seq = doc.get('regions');
+    if (YAML.isSeq(seq)) seq.items.splice(src, 1);
+    if (YAML.isSeq(seq) && !seq.items.length) doc.delete('regions');
+  });
+}
+
+/** Fog of war edits: turn it on or off, reveal a circle, hide the circle under a point, or reset. */
+export function editFog(
+  raw: string,
+  op: { on: boolean; aspect?: number } | { reveal: Reveal; aspect?: number } | { hideAt: { x: number; y: number }; aspect: number } | { all: boolean },
+): string {
+  return editFrontmatter(raw, (doc) => {
+    const setAspect = (a?: number) => {
+      if (a && Number.isFinite(a) && !doc.has('image_aspect')) doc.set('image_aspect', Math.round(a * 1000) / 1000);
+    };
+    if ('on' in op) {
+      if (op.on) {
+        doc.set('fog', true);
+        setAspect(op.aspect);
+      } else doc.delete('fog');
+    } else if ('reveal' in op) {
+      doc.set('fog', true);
+      setAspect(op.aspect);
+      appendFlow(doc, 'revealed', { x: round1(op.reveal.x), y: round1(op.reveal.y), r: Math.round(op.reveal.r * 10) / 10 });
+    } else if ('hideAt' in op) {
+      const seq = doc.get('revealed');
+      if (!YAML.isSeq(seq)) return;
+      const a = Number(doc.get('image_aspect')) || op.aspect || 1;
+      // Remove the newest circle that contains the point.
+      for (let i = seq.items.length - 1; i >= 0; i--) {
+        const c = (seq.items[i] as YAML.YAMLMap).toJSON?.() as { x?: number; y?: number; r?: number } | undefined;
+        if (c && c.x != null && c.y != null && c.r != null && Math.hypot(op.hideAt.x - c.x, (op.hideAt.y - c.y) / a) <= c.r) {
+          seq.items.splice(i, 1);
+          break;
+        }
+      }
+    } else {
+      doc.delete('revealed');
+      if (op.all) appendFlow(doc, 'revealed', { x: 50, y: 50, r: 200 });
+    }
+  });
 }

@@ -54,3 +54,52 @@ test('moving a pin rewrites only its x and y', () => {
 });
 
 void ({} as NoteMeta);
+
+import { addRegion, editFog, isRevealed, readFog, readRegions } from '../shared/maps';
+
+test('regions need three points; GM regions stay out of player view', () => {
+  const data = {
+    type: 'map',
+    image: 'a.png',
+    regions: [
+      { name: 'Marches', points: [[0, 0], [10, 0], [10, 10]] },
+      { name: 'Secret vale', points: [[50, 50], [60, 50], [60, 60]], gm: true },
+      { name: 'Broken', points: [[1, 1], [2, 2]] },
+    ],
+  };
+  assert.deepEqual(readRegions(data).map((r) => [r.name, r.src]), [['Marches', 0], ['Secret vale', 1]]);
+  assert.match(renderMap(data, ctx, { player: false }), /Secret vale/);
+  assert.doesNotMatch(renderMap(data, ctx, { player: true }), /Secret vale/);
+});
+
+test('fog hides pins and region labels outside revealed circles for players', () => {
+  const data = {
+    type: 'map',
+    image: 'a.png',
+    fog: true,
+    image_aspect: 2,
+    revealed: [{ x: 50, y: 50, r: 10 }],
+    pins: [{ x: 52, y: 55, label: 'Seen' }, { x: 50, y: 80, label: 'Unseen' }],
+    regions: [{ name: 'Far', points: [[0, 0], [5, 0], [5, 5]] }],
+  };
+  const fog = readFog(data)!;
+  // r is in percent of the width; on a 2:1 image 10% of the width is 20% of the height.
+  assert.ok(isRevealed(50, 69, fog));
+  assert.ok(!isRevealed(50, 71, fog));
+  const player = renderMap(data, ctx, { player: true });
+  assert.match(player, /Seen/);
+  assert.doesNotMatch(player, /Unseen|>Far</);
+  assert.match(renderMap(data, ctx, { player: false }), /Unseen/);
+});
+
+test('fog and region edits write tidy frontmatter', () => {
+  let raw = '---\ntype: map\n---\nBody';
+  raw = editFog(raw, { reveal: { x: 10.04, y: 20, r: 8 }, aspect: 1.5 });
+  raw = editFog(raw, { reveal: { x: 80, y: 80, r: 5 } });
+  assert.match(raw, /fog: true\nimage_aspect: 1.5\nrevealed:\n  - \{x: 10, y: 20, r: 8\}\n  - \{x: 80, y: 80, r: 5\}/);
+  raw = editFog(raw, { hideAt: { x: 11, y: 21 }, aspect: 1.5 });
+  assert.doesNotMatch(raw, /x: 10,/);
+  raw = addRegion(raw, { name: 'Vale', points: [[1, 2], [3, 4], [5, 6]] });
+  assert.match(raw, /regions:\n  - \{name: Vale, points: \[\[1, 2\], \[3, 4\], \[5, 6\]\]\}/);
+  assert.ok(raw.endsWith('---\nBody'));
+});

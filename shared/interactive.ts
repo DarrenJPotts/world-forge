@@ -24,6 +24,7 @@ function initMap(fig: HTMLElement) {
   const popup = fig.querySelector<HTMLElement>('.wa-map-popup')!;
   const key = fig.dataset.key ?? '';
   const pins = [...canvas.querySelectorAll<HTMLElement>('.wa-pin')];
+  const regions = [...canvas.querySelectorAll<HTMLElement>('.wa-region')];
 
   let { s, x, y } = mapViews.get(key) ?? { s: 1, x: 0, y: 0 };
   const MAX = 8;
@@ -76,7 +77,7 @@ function initMap(fig: HTMLElement) {
 
   function placePopup(pin: HTMLElement) {
     const f = fig.getBoundingClientRect();
-    const p = pin.querySelector('.wa-pin-marker')!.getBoundingClientRect();
+    const p = (pin.querySelector('.wa-pin-marker') ?? pin).getBoundingClientRect();
     const left = Math.min(Math.max(p.left + p.width / 2 - f.left, 150), f.width - 150);
     popup.style.left = `${left}px`;
     const above = p.top - f.top > popup.offsetHeight + 20;
@@ -87,7 +88,7 @@ function initMap(fig: HTMLElement) {
   function openPopup(pin: HTMLElement) {
     openPin = pin;
     const d = pin.dataset;
-    const href = pin.getAttribute('href');
+    const href = pin.getAttribute('href') ?? pin.dataset.href ?? null;
     popup.innerHTML =
       (d.img ? `<span class="wa-popup-img" style="background-image:url(&quot;${esc(d.img)}&quot;)"></span>` : '') +
       `<span class="wa-popup-body">${d.kind ? `<span class="wa-kicker">${esc(d.kind)}</span>` : ''}<strong>${esc(d.label ?? '')}</strong>${
@@ -97,6 +98,7 @@ function initMap(fig: HTMLElement) {
       }</span><button type="button" class="wa-popup-close" aria-label="Close">×</button>`;
     popup.hidden = false;
     pins.forEach((p) => p.classList.toggle('active', p === pin));
+    regions.forEach((r) => r.classList.toggle('active', r === pin));
     placePopup(pin);
   }
 
@@ -104,6 +106,7 @@ function initMap(fig: HTMLElement) {
     popup.hidden = true;
     openPin = null;
     pins.forEach((p) => p.classList.remove('active'));
+    regions.forEach((r) => r.classList.remove('active'));
   }
 
   popup.addEventListener('click', (e) => {
@@ -213,7 +216,7 @@ function initMap(fig: HTMLElement) {
 
   // Pins: first click shows the popup; the popup's link opens the article.
   canvas.addEventListener('click', (e) => {
-    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin');
+    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region');
     if (fig.dataset.dragged === '1') {
       e.preventDefault();
       e.stopPropagation();
@@ -321,8 +324,16 @@ function initMap(fig: HTMLElement) {
       p.style.top = `${(1 - lat / img.naturalHeight) * 100}%`;
     }
   };
+  // Fog circles are stored with r in percent of the width; fix their height to the real image shape.
+  const fixFog = () => {
+    if (!img.naturalWidth) return;
+    const aspect = img.naturalWidth / img.naturalHeight;
+    fig.dataset.aspect = String(aspect);
+    fig.querySelectorAll<SVGEllipseElement>('.wa-map-fog ellipse[data-r]').forEach((el) => el.setAttribute('ry', String(Number(el.dataset.r) * aspect)));
+  };
   const ready = () => {
     placeAuto();
+    fixFog();
     apply();
   };
   if (img.complete) ready();
