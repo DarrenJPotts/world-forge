@@ -212,6 +212,13 @@ type Db = { prepare: (sql: string) => { all: (...args: unknown[]) => unknown[] }
 async function openCodexHistory(): Promise<{ db: Db | null; error?: string }> {
   const file = codexHistoryDb();
   if (!file) return { db: null, error: 'Codex’s history was not found on this computer.' };
+  // Node's own SQLite where there is one (Node 22.13+, the desktop app's Electron), else better-sqlite3.
+  try {
+    const { DatabaseSync } = (await import(/* @vite-ignore */ 'node:' + 'sqlite')) as { DatabaseSync: new (f: string, o: object) => Db };
+    return { db: new DatabaseSync(file, { readOnly: true }) };
+  } catch {
+    // Not in this Node.
+  }
   try {
     const { default: Database } = await import('better-sqlite3');
     return { db: new Database(file, { readonly: true, fileMustExist: true }) as unknown as Db };
