@@ -97,7 +97,7 @@ app.post('/api/rename', express.json({ limit: '10kb' }), async (req, res) => {
   res.json(await vault.rename(from.trim(), to.trim()));
 });
 
-mountAssistant(app, vault.root);
+mountAssistant(app, vault);
 
 app.get('/api/file', (req, res, next) => {
   const abs = vault.resolve(pathParam(req));

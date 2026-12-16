@@ -1,5 +1,5 @@
 import type { VaultIndex, VaultInfo } from '../shared/types';
-import type { AssistantEvent, AssistantRequest, ChatItem } from '../shared/assistant';
+import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
 
 async function req(url: string, init?: RequestInit): Promise<Response> {
@@ -60,22 +60,23 @@ export const api = {
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
 export const newHref = (title: string) => `#/new/${encodeURIComponent(title)}`;
 
-export interface AssistantSession {
+export interface AssistantChat {
   id: string;
   title: string;
   updated: number;
+  model: string;
 }
 
-const jsonPost = (body: unknown): RequestInit => ({
-  method: 'POST',
+const jsonInit = (method: string, body?: unknown): RequestInit => ({
+  method,
   headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
-  body: JSON.stringify(body),
+  body: body === undefined ? undefined : JSON.stringify(body),
 });
 
 export const assistantApi = {
   /** Sends a message and calls onEvent for each line of the reply stream. */
   async chat(body: AssistantRequest, onEvent: (ev: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
-    const res = await req('/api/assistant/chat', { ...jsonPost(body), signal });
+    const res = await req('/api/assistant/chat', { ...jsonInit('POST', body), signal });
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     let buf = '';
@@ -91,9 +92,13 @@ export const assistantApi = {
       }
     }
   },
-  answer: (runId: string, id: string, allow: boolean, always = false, message?: string) =>
-    req('/api/assistant/permission', jsonPost({ runId, id, allow, always, message })).then(() => undefined),
-  stop: (runId: string) => req('/api/assistant/stop', jsonPost({ runId })).then(() => undefined),
-  sessions: (): Promise<AssistantSession[]> => req('/api/assistant/sessions').then((r) => r.json()),
-  session: (id: string): Promise<ChatItem[]> => req(`/api/assistant/sessions/${encodeURIComponent(id)}`).then((r) => r.json()),
+  answer: (runId: string, id: string, allow: boolean, message?: string) => req('/api/assistant/permission', jsonInit('POST', { runId, id, allow, message })).then(() => undefined),
+  stop: (runId: string) => req('/api/assistant/stop', jsonInit('POST', { runId })).then(() => undefined),
+  chats: (): Promise<AssistantChat[]> => req('/api/assistant/chats').then((r) => r.json()),
+  loadChat: (id: string): Promise<{ id: string; items: ChatItem[]; providerId: string; model: string }> => req(`/api/assistant/chats/${encodeURIComponent(id)}`).then((r) => r.json()),
+  deleteChat: (id: string) => req(`/api/assistant/chats/${encodeURIComponent(id)}`, jsonInit('DELETE')).then(() => undefined),
+  providers: (): Promise<ProviderInfo[]> => req('/api/assistant/providers').then((r) => r.json()),
+  saveProvider: (p: ProviderInput): Promise<ProviderInfo> => req('/api/assistant/providers', jsonInit('PUT', p)).then((r) => r.json()),
+  deleteProvider: (id: string) => req(`/api/assistant/providers/${encodeURIComponent(id)}`, jsonInit('DELETE')).then(() => undefined),
+  models: (id: string): Promise<string[]> => req(`/api/assistant/providers/${encodeURIComponent(id)}/models`).then((r) => r.json()),
 };
