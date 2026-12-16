@@ -66,6 +66,43 @@ export function isSecretHeading(text: string): boolean {
 }
 
 /**
+ * Drops headings (level 2 and below) with nothing under them before the next heading of the
+ * same or higher level, such as a template's sections not written yet. Works from the end, so a
+ * section holding only empty subsections goes too. Keeps `lineMap` (from stripHidden) in step.
+ */
+export function dropEmptySections(text: string, lineMap?: number[]): string {
+  const lines = text.split('\n');
+  const level: (number | null)[] = [];
+  let fence: string | null = null;
+  for (const line of lines) {
+    const f = FENCE_RE.exec(line);
+    if (fence) {
+      if (f && f[1] === fence) fence = null;
+      level.push(null);
+      continue;
+    }
+    if (f) {
+      fence = f[1];
+      level.push(null);
+      continue;
+    }
+    const h = /^ {0,3}(#{2,6})\s+\S/.exec(line);
+    level.push(h ? h[1].length : /^ {0,3}#\s/.test(line) ? 1 : null);
+  }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const lv = level[i];
+    if (lv === null || lv < 2) continue;
+    let end = i + 1;
+    while (end < lines.length && !(level[end] !== null && level[end]! <= lv)) end++;
+    if (lines.slice(i + 1, end).some((l) => l.trim())) continue;
+    lines.splice(i, end - i);
+    level.splice(i, end - i);
+    lineMap?.splice(i, end - i);
+  }
+  return lines.join('\n');
+}
+
+/**
  * Removes Obsidian `%% comments %%` (always) and, when `secrets` is true,
  * `:::secret ... :::` blocks, GM-only heading sections (down to the next
  * heading of the same or higher level) and HTML comments. An unterminated

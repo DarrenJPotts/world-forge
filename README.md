@@ -260,6 +260,8 @@ year: -212                 # sort order on the timeline (otherwise taken from th
 
 Notes without a `type` are grouped by their top-level folder, so `04 - NPCs/…` lands in the **NPCs** category.
 
+Headings with nothing written under them yet, like a template's sections, are left out of the article and its contents list until you write something there. The vault health page doesn't count headings or `%% prompts %%` as writing either, so a note that is only a template still shows as empty.
+
 ### Maps
 
 ```yaml
