@@ -407,3 +407,7 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 .wa-g-node.dim { opacity: 0.25; }
 .wa-g-view .wa-map-tools { position: absolute; right: 10px; top: 10px; }
 .wa-g-hint { margin: 8px 0 0; font: italic 14px var(--wa-serif); color: var(--ink-soft); }
+
+/* ---------- Secrets shared with one player ---------- */
+.wa-article aside.secret-for { border-color: #5fa8d3; background: rgba(95, 168, 211, 0.08); }
+.wa-article aside.secret-for .secret-label { color: #8cc4e6; }

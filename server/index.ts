@@ -24,7 +24,7 @@ const text = express.text({ type: () => true, limit: '20mb' });
 const pathParam = (req: Request) => (typeof req.query.path === 'string' ? req.query.path : '');
 
 app.get('/api/info', async (_req, res) => {
-  const info: VaultInfo = { name: vault.name, root: vault.root, templatesFolder: await vault.templatesFolder() };
+  const info: VaultInfo = { name: vault.name, root: vault.root, templatesFolder: await vault.templatesFolder(), players: config.site.players };
   res.json(info);
 });
 

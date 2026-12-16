@@ -26,6 +26,7 @@ const TEXT = 'Text';
 
 export const SLASH_COMMANDS: Slash[] = [
   { name: 'secret', aliases: ['gm', 'hidden', 'dm'], detail: 'GM-only block', snippet: ':::secret ${title}\n${}\n:::\n', section: GM },
+  { name: 'player', aliases: ['secretfor', 'for', 'shared'], detail: 'Secret block only one player sees', snippet: ':::secret for=${Player} ${title}\n${}\n:::\n', section: GM },
   { name: 'gmnotes', aliases: ['gm-notes', 'secrets'], detail: 'GM Notes section (to the next heading)', snippet: '## GM Notes\n\n${}', section: GM },
   { name: 'comment', aliases: ['todo'], detail: '%% Comment %%: never shown, even to you in Read', snippet: '%% ${} %%', section: GM, inline: true },
   { name: 'note', detail: 'Note callout', snippet: '> [!note] ${Title}\n> ${}', section: BLOCKS },

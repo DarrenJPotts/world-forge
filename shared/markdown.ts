@@ -42,6 +42,24 @@ const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 /** Headings like "GM Notes", "GM Guidance: …", "DM only" or "Secrets" start a GM-only section. */
 const SECRET_HEADING_RE = /^(gm|dm|game ?master)\b|^secrets?$|\b(gm|dm)[ -]only\b/i;
 
+/**
+ * Players named on a secret block: `:::secret for=Ilsa`, `:::secret for="Ilsa, Bran" Title`.
+ * Null when the block is for the GM alone.
+ */
+export function secretFor(info: string): string[] | null {
+  const m = /\bfor\s*[=:]\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/i.exec(info);
+  if (!m) return null;
+  const names = (m[1] ?? m[2] ?? m[3]).split(',').map((s) => s.trim()).filter(Boolean);
+  return names.length ? names : null;
+}
+
+/** The title of a secret block, without "secret" and the for= part. */
+export function secretTitle(info: string): string {
+  return info.trim().replace(/^secret\b\s*/i, '').replace(/\bfor\s*[=:]\s*(?:"[^"]*"|'[^']*'|[^\s"']+)\s*/i, '').trim();
+}
+
+export const samePlayer = (a: string, b: string) => a.trim().localeCompare(b.trim(), undefined, { sensitivity: 'base' }) === 0;
+
 export function isSecretHeading(text: string): boolean {
   const clean = text.replace(/[*_`~]/g, '').replace(/[^\p{L}\p{N}\s:'-]/gu, '').trim();
   return SECRET_HEADING_RE.test(clean);
@@ -53,7 +71,7 @@ export function isSecretHeading(text: string): boolean {
  * heading of the same or higher level) and HTML comments. An unterminated
  * secret block hides everything after it: failing closed is safer than leaking.
  */
-export function stripHidden(body: string, opts: { secrets: boolean }): string {
+export function stripHidden(body: string, opts: { secrets: boolean; player?: string | null }): string {
   const lines = body.split(/\r?\n/);
   const out: string[] = [];
   let fence: string | null = null;
@@ -92,6 +110,12 @@ export function stripHidden(body: string, opts: { secrets: boolean }): string {
         continue;
       }
       if (SECRET_OPEN_RE.test(line)) {
+        // A block shared with this player stays in their edition of the site.
+        const names = opts.player ? secretFor(line.replace(/^\s*:::\s*/, '')) : null;
+        if (names?.some((n) => samePlayer(n, opts.player!))) {
+          out.push(line);
+          continue;
+        }
         inSecret = true;
         continue;
       }
@@ -174,6 +198,8 @@ export function extractWikilinks(body: string): (ParsedLink & { embed: boolean }
 // ---------------------------------------------------------------------------
 
 export interface RenderEnv {
+  /** Set in one player's edition of the site: their `:::secret for=…` blocks show as theirs. */
+  viewer?: string | null;
   /** Returns the link for a note target, or null if it doesn't exist (or isn't visible). */
   resolveNote(target: string): { href: string; title: string } | null;
   /** Returns a URL for an attachment target (image etc.), or null. */
@@ -247,10 +273,16 @@ md.renderer.rules.wikilink = (tokens, idx, _options, rawEnv) => {
 
 // :::secret [optional title] ... ::: (only reaches the renderer in GM view; player view strips it first)
 md.use(container, 'secret', {
-  render(tokens: { nesting: number; info: string }[], idx: number) {
+  render(tokens: { nesting: number; info: string }[], idx: number, _opts: unknown, env: RenderEnv) {
     if (tokens[idx].nesting !== 1) return '</aside>\n';
-    const title = tokens[idx].info.trim().replace(/^secret\b\s*/i, '');
-    return `<aside class="secret"><div class="secret-label">GM only${title ? ` · <span class="secret-title">${escapeHtml(title)}</span>` : ''}</div>\n`;
+    const info = tokens[idx].info;
+    const title = secretTitle(info);
+    const names = secretFor(info);
+    const t = title ? ` · <span class="secret-title">${escapeHtml(title)}</span>` : '';
+    if (!names) return `<aside class="secret"><div class="secret-label">GM only${t}</div>\n`;
+    // In a player's edition this block is theirs; the GM sees who it is shared with.
+    const label = env?.viewer ? 'Only you can see this' : `GM only · shared with ${escapeHtml(names.join(', '))}`;
+    return `<aside class="secret secret-for"><div class="secret-label">${label}${t}</div>\n`;
   },
 });
 

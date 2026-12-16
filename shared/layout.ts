@@ -31,6 +31,8 @@ export interface PageContext {
   subfolders: boolean;
   /** Relationships of every visible note, both directions (see relationIndex). */
   relations?: Map<string, import('./relations').ShownRelation[]>;
+  /** In one player's edition (site build or "view as"), that player's name. */
+  viewer?: string | null;
   /** The relationship graph page, if there is one. */
   graphHref?: string | null;
   /** URL of a category's or subfolder's cover image, if it has one. */
@@ -86,7 +88,7 @@ type Crumb = { label: string; href: string };
 
 /** The page's render env, plus native drawing of Obsidian Leaflet maps. */
 function articleEnv(ctx: PageContext, player: boolean): RenderEnv {
-  return { ...ctx.env, renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player }) : null) };
+  return { ...ctx.env, viewer: player ? ctx.viewer ?? null : null, renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player }) : null) };
 }
 
 function crumbsHtml(crumbs: Crumb[]): string {

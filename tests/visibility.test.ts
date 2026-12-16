@@ -181,3 +181,19 @@ test('the drop cap ignores paragraphs inside blockquotes', () => {
   const html = markDropcap('<blockquote>\n<p>Quote</p>\n</blockquote>\n<p>Body</p>');
   assert.match(html, /<p class="wa-first">Body/);
 });
+
+import { secretFor, secretTitle } from '../shared/markdown';
+
+test('secret blocks can be shared with named players', () => {
+  assert.deepEqual(secretFor('secret for=Ilsa Dream'), ['Ilsa']);
+  assert.deepEqual(secretFor('secret for="Ilsa, Bran"'), ['Ilsa', 'Bran']);
+  assert.equal(secretFor('secret The plan'), null);
+  assert.equal(secretTitle('secret for="Ilsa, Bran" The dream'), 'The dream');
+  const body = 'Open.\n\n:::secret for=Ilsa\nFor Ilsa.\n:::\n\n:::secret for=Bran\nFor Bran.\n:::\n\n:::secret\nGM.\n:::\nEnd.';
+  const ilsa = stripHidden(body, { secrets: true, player: 'ilsa' });
+  assert.match(ilsa, /For Ilsa\./);
+  assert.doesNotMatch(ilsa, /For Bran|GM\./);
+  assert.match(ilsa, /End\./);
+  const everyone = stripHidden(body, { secrets: true });
+  assert.doesNotMatch(everyone, /For Ilsa|For Bran|GM\./);
+});

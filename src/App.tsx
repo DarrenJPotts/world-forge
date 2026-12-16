@@ -4,6 +4,7 @@ import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
 import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderRelationsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
 import { relationIndex } from '../shared/relations';
+import { samePlayer } from '../shared/markdown';
 import { addPin, movePin, plain, type MapPin } from '../shared/maps';
 import { initPreviews, setPreviewSource } from '../shared/interactive';
 import { categoryOf } from '../shared/types';
@@ -67,6 +68,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('wf.mode') as Mode) || 'split');
   const [playerView, setPlayerView] = useState(false);
+  // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
+  const [viewAs, setViewAs] = useState<string | null>(null);
   const [newNote, setNewNote] = useState<{ title: string } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -185,9 +188,18 @@ export default function App() {
   // In player view, everything behaves as on the published site.
   const isVisible = useCallback(
     (n: NoteMeta | undefined) =>
-      !!n && (!playerView || (n.publish && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))),
-    [playerView, templatesPrefix],
+      !!n &&
+      (!playerView ||
+        ((n.publish || (!!viewAs && !!n.revealTo?.some((p) => samePlayer(p, viewAs)))) && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))),
+    [playerView, viewAs, templatesPrefix],
   );
+  const players = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const p of [...(info?.players ?? []), ...(index?.notes ?? []).flatMap((n) => n.forPlayers ?? [])]) {
+      if (!names.has(p.toLowerCase())) names.set(p.toLowerCase(), p);
+    }
+    return [...names.values()].sort((a, b) => a.localeCompare(b));
+  }, [info, index]);
 
   const ctx = useMemo<PageContext | null>(() => {
     if (!resolver || !index) return null;
@@ -210,6 +222,7 @@ export default function App() {
       homeHref: home ? noteHref(home.path) : '#/world',
       timelineHref: '#/timeline',
       graphHref: '#/graph',
+      viewer: playerView ? viewAs : null,
       relations: relationIndex(index.notes, { player: playerView, visible: (p) => isVisible(byPath.get(p)) }),
       categoryHref: (slug) => `#/category/${slug}`,
       noteHref: (p) => (isVisible(byPath.get(p)) ? noteHref(p) : null),
@@ -226,7 +239,7 @@ export default function App() {
         return p ? api.fileUrl(p) : null;
       },
     };
-  }, [resolver, index, isVisible, playerView, info]);
+  }, [resolver, index, isVisible, playerView, viewAs, info]);
 
   // Hover previews for links in the Read view (same cards as the published site).
   useEffect(() => {
@@ -388,6 +401,16 @@ export default function App() {
               <input type="checkbox" checked={playerView} onChange={(e) => setPlayerView(e.target.checked)} />
               Player view
             </label>
+            {playerView && players.length > 0 && (
+              <select className="view-as" value={viewAs ?? ''} onChange={(e) => setViewAs(e.target.value || null)} aria-label="View as player" title="See one player's edition: secrets shared with them and notes revealed to them">
+                <option value="">All players</option>
+                {players.map((p) => (
+                  <option key={p} value={p}>
+                    As {p}
+                  </option>
+                ))}
+              </select>
+            )}
             {showingNote && (
               <div className="segmented" role="group" aria-label="Layout">
                 {(['edit', 'split', 'read'] as Mode[]).map((m) => (
