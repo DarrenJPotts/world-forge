@@ -206,6 +206,8 @@ export interface RenderEnv {
   resolveFile(target: string): string | null;
   /** Href for a missing note (editor: "create it"). Omit to render missing links as plain text. */
   missingHref?(target: string): string;
+  /** Task checkboxes can be clicked (the editor preview); otherwise they are read-only. */
+  toggleTasks?: boolean;
   /** Draws a plugin code block (e.g. `leaflet`) natively; null falls back to the notice. */
   renderBlock?(lang: string, source: string): string | null;
 }
@@ -312,6 +314,73 @@ md.core.ruler.push('gm_heading', (state) => {
     }
   }
 });
+
+// Task lists: "- [ ] Buy rope" and "- [x] Done" become checkboxes. Each box carries its
+// number among the note's tasks (data-task), so the editor can tick the right line.
+md.core.ruler.push('task_lists', (state) => {
+  const t = state.tokens;
+  const env = state.env as unknown as RenderEnv | undefined;
+  let n = 0;
+  for (let i = 2; i < t.length; i++) {
+    if (t[i].type !== 'inline' || t[i - 1].type !== 'paragraph_open' || t[i - 2].type !== 'list_item_open') continue;
+    const first = t[i].children?.[0];
+    const m = first?.type === 'text' ? TASK_RE.exec(first.content) : null;
+    if (!first || !m) continue;
+    first.content = first.content.slice(m[0].length);
+    const box = new state.Token('html_inline', '', 0);
+    box.content = `<input type="checkbox" class="task-check" data-task="${n++}"${m[1] === ' ' ? '' : ' checked'}${env?.toggleTasks ? '' : ' disabled'}> `;
+    t[i].children!.unshift(box);
+    t[i - 2].attrJoin('class', 'task-item');
+    // The list that holds it.
+    for (let j = i - 3; j >= 0; j--) {
+      if ((t[j].type === 'bullet_list_open' || t[j].type === 'ordered_list_open') && t[j].level === t[i - 2].level - 1) {
+        if (!String(t[j].attrGet('class') ?? '').includes('task-list')) t[j].attrJoin('class', 'task-list');
+        break;
+      }
+    }
+  }
+});
+
+const TASK_RE = /^\[([ xX])\](?:[ \u00a0]+|$)/;
+
+/**
+ * Ticks or unticks the note's task number `index` (counting as the renderer does), and
+ * returns the new note text. Tasks in code blocks and %% comments are skipped, as they
+ * don't render.
+ */
+export function toggleTask(raw: string, index: number): string {
+  const lines = raw.split('\n');
+  let n = 0;
+  let fence: string | null = null;
+  let comment = false;
+  let start = 0;
+  if (/^---\r?$/.test(lines[0] ?? '')) {
+    const end = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\r?$/.test(l));
+    if (end > 0) start = end + 1;
+  }
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i];
+    const f = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
+      continue;
+    }
+    if (f) {
+      fence = f[1];
+      continue;
+    }
+    const wasComment = comment;
+    if ((line.match(/%%/g)?.length ?? 0) % 2 === 1) comment = !comment;
+    if (wasComment) continue;
+    const m = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\](?:\s|$))/.exec(line);
+    if (!m) continue;
+    if (n++ === index) {
+      lines[i] = m[1] + (m[2] === ' ' ? 'x' : ' ') + m[3] + line.slice(m[0].length);
+      return lines.join('\n');
+    }
+  }
+  return raw;
+}
 
 // Heading anchors, for the table of contents.
 md.core.ruler.push('heading_ids', (state) => {

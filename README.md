@@ -137,6 +137,8 @@ The editor has the usual formatting keys, and each one toggles: press it again t
 
 With nothing selected, a format applies to the word under the cursor, or opens an empty pair to type into.
 
+Task lists (`- [ ] Buy rope`, `- [x] Done`) show as checkboxes. In the editor preview, clicking one ticks the task in the note. On the player site they are read-only.
+
 ### Secrets for one player
 
 List your players in the config (`"players": ["Ilsa", "Bran"]` under `site`). Then:
