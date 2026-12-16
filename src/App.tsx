@@ -196,6 +196,8 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The editor uses Ctrl+K on a selection to make a link; it marks the key as handled.
+      if (e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'o')) {
         e.preventDefault();
         setSwitcher((v) => !v);
