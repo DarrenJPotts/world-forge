@@ -23,6 +23,7 @@ import { RenameDialog } from './components/RenameDialog';
 import { HealthPage } from './components/HealthPage';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
+import type { LiveLookups } from './components/livePreview';
 import type { EditorView } from '@codemirror/view';
 
 type Mode = 'edit' | 'split' | 'read';
@@ -296,6 +297,15 @@ export default function App() {
       },
     };
   }, [resolver, index, isVisible, playerView, viewAs, info]);
+  // Live preview in the editor finds links and images the same way the preview does.
+  const liveLookups = useMemo<LiveLookups>(
+    () => ({
+      note: (target) => ctx?.env.resolveNote(target) ?? null,
+      missing: (target) => newHref(target),
+      file: (target) => ctx?.env.resolveFile(target) ?? null,
+    }),
+    [ctx],
+  );
 
   // Hover previews for links in the Read view (same cards as the published site).
   useEffect(() => {
@@ -545,6 +555,7 @@ export default function App() {
                 onChange={(text) => setDoc((d) => (d ? { ...d, text } : d))}
                 onSelection={setSelection}
                 onView={setEditorView}
+                lookups={liveLookups}
                 onAskClaude={() => {
                   setAssistant(true);
                   setAssistantFocus((k) => k + 1);
