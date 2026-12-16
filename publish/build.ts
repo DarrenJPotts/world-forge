@@ -112,7 +112,7 @@ async function main() {
   };
 
   const categories = categorize(articles);
-  const timeline = timelineData(articles);
+  const timeline = timelineData(published, { player: true });
   const hasTimeline = timeline.events.length + timeline.eras.length > 0;
   const byPath = new Map(index.notes.map((n) => [n.path, n]));
   const ctx: PageContext = {

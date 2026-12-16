@@ -308,33 +308,83 @@ ${hero({ title: node.label, subtitle: parts.join(' · '), crumbs, icon, bannerUr
 // Timeline
 // ---------------------------------------------------------------------------
 
-export interface TimelineData {
-  eras: NoteMeta[];
-  events: NoteMeta[];
+export interface TimelineEvent {
+  title: string;
+  year: number;
+  endYear: number | null;
+  date: string | null;
+  text: string | null;
+  /** The note it comes from, and a heading in it (chronology notes). */
+  path: string;
+  anchor?: string;
+  image: string | null;
+  cat: { slug: string; label: string; kind: string };
 }
 
-/** Dated notes for the timeline. Eras (`type: era`) become bands; session reports use real dates, so they're left out. */
-export function timelineData(notes: NoteMeta[]): TimelineData {
-  const dated = notes.filter((n) => n.year !== null && n.type !== 'session');
-  const byYear = (a: NoteMeta, b: NoteMeta) => a.year! - b.year! || collator.compare(a.title, b.title);
-  return { eras: dated.filter((n) => n.type === 'era').sort(byYear), events: dated.filter((n) => n.type !== 'era').sort(byYear) };
+export interface TimelineEra {
+  title: string;
+  start: number;
+  /** null: lasts until the next era starts. */
+  end: number | null;
+  date: string | null;
+  text: string | null;
+  path: string;
+  anchor?: string;
+}
+
+export interface TimelineData {
+  eras: TimelineEra[];
+  events: TimelineEvent[];
+}
+
+const HISTORY_CAT = { slug: 'history', label: 'History', kind: 'Event' };
+
+/**
+ * Dated notes and chronology notes for the timeline. Eras (`type: era`, or the
+ * ages in a chronology note) become bands; session reports use real dates, so
+ * they're left out. `player` uses chronologies with secrets removed.
+ */
+export function timelineData(notes: NoteMeta[], opts: { player?: boolean } = {}): TimelineData {
+  const eras: TimelineEra[] = [];
+  const events: TimelineEvent[] = [];
+  for (const n of notes) {
+    const chron = opts.player ? n.publicChronology : n.chronology;
+    if (chron) {
+      for (const e of chron.eras) eras.push({ title: e.title, start: e.start, end: e.end, date: null, text: e.text, path: n.path, anchor: e.anchor });
+      for (const e of chron.events) events.push({ title: e.title, year: e.year, endYear: e.endYear, date: e.date, text: e.text, path: n.path, anchor: e.anchor, image: null, cat: HISTORY_CAT });
+    }
+    if (n.year === null || n.type === 'session') continue;
+    if (n.type === 'era') eras.push({ title: n.title, start: n.year, end: n.endYear, date: n.date, text: blurb(n), path: n.path });
+    else {
+      const c = categoryOf(n);
+      events.push({ title: n.title, year: n.year, endYear: n.endYear, date: n.date, text: blurb(n), path: n.path, image: n.image ?? n.banner, cat: { slug: c.slug, label: c.label, kind: c.kind } });
+    }
+  }
+  eras.sort((a, b) => a.start - b.start || collator.compare(a.title, b.title));
+  events.sort((a, b) => a.year - b.year || (a.path === b.path ? 0 : collator.compare(a.title, b.title)));
+  return { eras, events };
 }
 
 const fmtYear = (y: number) => (y < 0 ? `−${Math.abs(y)}` : String(y));
 
 export function renderTimelinePage(data: TimelineData, ctx: PageContext): string {
-  const events = data.events.filter((n) => ctx.noteHref(n.path));
-  const eras = data.eras.filter((n) => ctx.noteHref(n.path));
+  // A link to the note, and on the site to the heading inside it.
+  const hrefOf = (e: { path: string; anchor?: string }) => {
+    const h = ctx.noteHref(e.path);
+    return h && e.anchor && !h.startsWith('#') ? `${h}#${e.anchor}` : h;
+  };
+  const events = data.events.filter((e) => ctx.noteHref(e.path));
+  const eras = data.eras.filter((e) => ctx.noteHref(e.path));
   const heroHtml = hero({ title: 'Timeline', subtitle: `The history of ${ctx.worldTitle}`, crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }], icon: iconFor('history') });
   if (!events.length && !eras.length) {
-    return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar"><div class="wa-main"><p class="wa-empty">No dated articles yet. Give an article a <code>date:</code> or <code>year:</code> to place it here, and create <code>type: era</code> articles with <code>year:</code> and <code>end:</code> to divide history into ages.</p></div></div></div>`;
+    return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar"><div class="wa-main"><p class="wa-empty">No dated articles yet. Give an article a <code>date:</code> or <code>year:</code> to place it here (or use <b>+ Add to timeline</b> on it), create <code>type: era</code> articles with <code>year:</code> and <code>end:</code> to divide history into ages, or write a chronology note with <code>## Year 120</code> headings.</p></div></div></div>`;
   }
 
   // Era spans: an era without `end` lasts until the next era starts.
-  const spans = eras.map((e, i) => ({ era: e, start: e.year!, end: e.endYear ?? (eras[i + 1]?.year ?? Math.max(e.year!, ...events.map((v) => v.year!))) }));
+  const spans = eras.map((e, i) => ({ era: e, start: e.start, end: e.end ?? (eras[i + 1]?.start ?? Math.max(e.start, ...events.map((v) => v.year))) }));
   const eraOf = (y: number) => [...spans].reverse().find((s) => y >= s.start && y <= s.end) ?? null;
 
-  const years = [...events.map((e) => e.year!), ...spans.flatMap((s) => [s.start, s.end])];
+  const years = [...events.map((e) => e.year), ...spans.flatMap((s) => [s.start, s.end])];
   const min = Math.min(...years);
   const max = Math.max(...years);
   const span = max - min || 1;
@@ -343,14 +393,11 @@ export function renderTimelinePage(data: TimelineData, ctx: PageContext): string
   const ribbon = `<div class="wa-tl-ribbon" aria-hidden="true"><div class="wa-tl-track">${spans
     .map((s, i) => `<span class="wa-tl-band band-${i % 4}" style="left:${pos(s.start)}%;width:${Math.max(0.6, ((s.end - s.start) / span) * 100).toFixed(2)}%" title="${escapeHtml(s.era.title)}"><b>${escapeHtml(s.era.title)}</b></span>`)
     .join('')}${events
-    .map((e, i) => `<button type="button" class="wa-tl-tick" style="left:${pos(e.year!)}%" data-target="ev-${i}" title="${escapeHtml(`${e.date ?? fmtYear(e.year!)} · ${e.title}`)}"></button>`)
+    .map((e, i) => `<button type="button" class="wa-tl-tick" style="left:${pos(e.year)}%" data-target="ev-${i}" title="${escapeHtml(`${e.date ?? fmtYear(e.year)} · ${e.title}`)}"></button>`)
     .join('')}</div><div class="wa-tl-axis"><span>${escapeHtml(fmtYear(min))}</span><span>${escapeHtml(fmtYear(Math.round((min + max) / 2)))}</span><span>${escapeHtml(fmtYear(max))}</span></div></div>`;
 
   const cats = new Map<string, string>();
-  for (const e of events) {
-    const c = categoryOf(e);
-    cats.set(c.slug, c.label);
-  }
+  for (const e of events) cats.set(e.cat.slug, e.cat.label);
   const controls = `<div class="wa-tl-controls"><input class="wa-tl-search" type="search" placeholder="Search history…" aria-label="Search the timeline"><div class="wa-tl-filters" role="group" aria-label="Filter by category"><button type="button" class="wa-chip active" data-filter="all">All</button>${[
     ...cats,
   ]
@@ -363,28 +410,25 @@ export function renderTimelinePage(data: TimelineData, ctx: PageContext): string
   let currentEra: (typeof spans)[number] | null = null;
   const eraHeader = (s: (typeof spans)[number]) => {
     const i = spans.indexOf(s);
-    const href = ctx.noteHref(s.era.path)!;
-    const text = blurb(s.era);
+    const href = hrefOf(s.era)!;
     return `<li class="wa-tl-era band-${i % 4}" id="era-${i}"><div class="wa-tl-era-years">${escapeHtml(s.era.date ?? `${fmtYear(s.start)} – ${fmtYear(s.end)}`)}</div><h2><a href="${escapeHtml(href)}">${escapeHtml(s.era.title)}</a></h2>${
-      text ? `<p>${escapeHtml(text)}</p>` : ''
+      s.era.text ? `<p>${escapeHtml(s.era.text)}</p>` : ''
     }</li>`;
   };
   // Eras with no events still get a header, in order.
   const pending = [...spans];
   events.forEach((e, i) => {
-    while (pending.length && pending[0].start <= e.year!) {
+    while (pending.length && pending[0].start <= e.year) {
       const s = pending.shift()!;
       if (s !== currentEra) items.push(eraHeader(s));
     }
-    currentEra = eraOf(e.year!);
-    const href = ctx.noteHref(e.path)!;
-    const c = categoryOf(e);
-    const img = ctx.fileUrl(e.image ?? e.banner);
-    const text = blurb(e);
+    currentEra = eraOf(e.year);
+    const href = hrefOf(e)!;
+    const img = ctx.fileUrl(e.image);
     items.push(
-      `<li class="wa-tl-item" id="ev-${i}" data-cat="${escapeHtml(c.slug)}" data-text="${escapeHtml(`${e.title} ${text ?? ''} ${e.date ?? ''}`.toLowerCase())}"><div class="wa-tl-date">${escapeHtml(e.date ?? fmtYear(e.year!))}</div><a class="wa-tl-card" href="${escapeHtml(href)}">${
+      `<li class="wa-tl-item" id="ev-${i}" data-cat="${escapeHtml(e.cat.slug)}" data-text="${escapeHtml(`${e.title} ${e.text ?? ''} ${e.date ?? ''}`.toLowerCase())}"><div class="wa-tl-date">${escapeHtml(e.date ?? fmtYear(e.year))}</div><a class="wa-tl-card" href="${escapeHtml(href)}">${
         img ? `<span class="wa-tl-thumb" style="${escapeHtml(`background-image:${cssUrl(img)}`)}"></span>` : ''
-      }<span class="wa-tl-text"><span class="wa-kicker">${escapeHtml(c.kind)}</span><h3>${escapeHtml(e.title)}</h3>${text ? `<p>${escapeHtml(text)}</p>` : ''}</span></a></li>`,
+      }<span class="wa-tl-text"><span class="wa-kicker">${escapeHtml(e.cat.kind)}</span><h3>${escapeHtml(e.title)}</h3>${e.text ? `<p>${escapeHtml(e.text)}</p>` : ''}</span></a></li>`,
     );
   });
   pending.forEach((s) => items.push(eraHeader(s)));

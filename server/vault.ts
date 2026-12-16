@@ -5,6 +5,7 @@ import { extractWikilinks, splitFrontmatter, stripHidden, toStringList } from '.
 import { basename, createResolver } from '../shared/resolver';
 import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
+import { parseChronology } from '../shared/chronology';
 import { buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
@@ -320,6 +321,15 @@ export class Vault {
             unresolved: [],
             mtime: stat.mtimeMs,
           };
+          const tl = String(data.timeline ?? '').toLowerCase();
+          if (tl !== 'false' && !lower.endsWith('.excalidraw.md')) {
+            const force = tl === 'chronology' || tl === 'true';
+            const gmChron = parseChronology(stripHidden(body, { secrets: false }), { force });
+            if (gmChron) {
+              meta.chronology = gmChron;
+              meta.publicChronology = parseChronology(stripHidden(body, { secrets: true }), { force: true });
+            }
+          }
           return { meta, body };
         }),
       );

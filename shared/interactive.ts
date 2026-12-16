@@ -373,7 +373,7 @@ export function initPreviews(): void {
   const target = (el: EventTarget | null): HTMLAnchorElement | null => {
     const a = (el as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!a || !a.closest('.wa-article')) return null;
-    if (a.closest('.wa-card, .wa-tile, .wa-pin, .wa-crumbs, .wa-map, .wa-toc, .wa-hovercard')) return null;
+    if (a.closest('.wa-card, .wa-tile, .wa-pin, .wa-crumbs, .wa-map, .wa-toc, .wa-tl-card, .wa-tl-eras, .wa-hovercard')) return null;
     return a;
   };
 
@@ -426,6 +426,9 @@ export function initPreviews(): void {
   card.addEventListener('mouseenter', () => clearTimeout(hideTimer));
   card.addEventListener('mouseleave', () => (hideTimer = window.setTimeout(hide, 180)));
   document.addEventListener('keydown', (e) => e.key === 'Escape' && hide());
+  // In the editor, pages change without a reload: the link under the card can vanish.
+  window.addEventListener('hashchange', hide);
+  document.addEventListener('mousemove', () => current && !current.isConnected && hide(), { passive: true });
   window.addEventListener('scroll', hide, true);
   document.addEventListener('click', hide);
 }

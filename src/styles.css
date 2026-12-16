@@ -240,3 +240,6 @@ button:disabled { opacity: 0.6; cursor: default; }
 .chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line, #3a2d3a); background: none; color: var(--muted); cursor: pointer; font-size: 12px; }
 .health-clear { color: #9fc493; padding: 20px 0; }
 a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 5px; text-decoration: none; }
+
+.form-row { display: flex; gap: 12px; }
+.form-row > label { flex: 1; }
