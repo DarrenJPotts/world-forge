@@ -41,6 +41,20 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.json(await vault.index());
   });
 
+  // Live updates: tells the editor when vault files change, whoever changed them
+  // (Obsidian, git, another Worldforge window), so it can refresh without a reload.
+  app.get('/api/events', (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 3000\n\n');
+    const send = (paths: string[]) => res.write(`data: ${JSON.stringify({ paths })}\n\n`);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    vault.events.on('change', send);
+    req.on('close', () => {
+      clearInterval(ping);
+      vault.events.off('change', send);
+    });
+  });
+
   app.get('/api/note', async (req, res) => {
     res.type('text/plain; charset=utf-8').send(await vault.read(pathParam(req)));
   });

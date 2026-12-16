@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -13,6 +14,12 @@ import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/re
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.obsidian', '.trash']);
+
+/** Whether a changed file (vault-relative) matters to the editor: not inside an ignored folder. */
+export function watchedChange(rel: string): boolean {
+  const parts = rel.replace(/\\/g, '/').split('/');
+  return !!rel && !parts.some((p) => IGNORED_DIRS.has(p));
+}
 
 const isTrue = (v: unknown) => v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
 const isFalse = (v: unknown) => v === false || (typeof v === 'string' && v.trim().toLowerCase() === 'false');
@@ -81,6 +88,11 @@ const imageTarget = (v: unknown): string | null => {
 export class Vault {
   readonly root: string;
   private cache: Promise<VaultIndex> | null = null;
+  /** 'change' (paths: string[]) when files in the vault change, from any program. */
+  readonly events = new EventEmitter();
+  private pending = new Set<string>();
+  private flush: ReturnType<typeof setTimeout> | null = null;
+  private watcher: fs.FSWatcher | null = null;
   private publishFolders: string[];
   private excludeFolders: string[];
   private home: string | null;
@@ -93,15 +105,36 @@ export class Vault {
     if (!fs.existsSync(this.root) || !fs.statSync(this.root).isDirectory()) {
       throw new Error(`Vault folder not found: ${this.root}`);
     }
+    // Every open editor window listens; don't warn about many listeners.
+    this.events.setMaxListeners(0);
     if (opts.watch !== false) {
       try {
-        fs.watch(this.root, { recursive: true }, () => {
+        this.watcher = fs.watch(this.root, { recursive: true }, (_event, file) => {
           this.cache = null;
+          const rel = typeof file === 'string' ? file.replace(/\\/g, '/') : '';
+          if (rel && !watchedChange(rel)) return;
+          if (rel) this.pending.add(rel);
+          // One event per burst: saving in Obsidian or moving a folder touches many files at once.
+          if (this.flush) clearTimeout(this.flush);
+          this.flush = setTimeout(() => {
+            this.flush = null;
+            const paths = [...this.pending];
+            this.pending.clear();
+            this.events.emit('change', paths);
+          }, 250);
         });
       } catch {
         // Watching is a nice-to-have; writes through the API still invalidate the cache.
       }
     }
+  }
+
+  /** Stops watching the vault folder. */
+  close(): void {
+    this.watcher?.close();
+    this.watcher = null;
+    if (this.flush) clearTimeout(this.flush);
+    this.flush = null;
   }
 
   get name(): string {

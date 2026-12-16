@@ -69,6 +69,17 @@ function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   );
 }
 
+/** A window with one side panel filled in, for the panel toggles. */
+function PanelIcon({ side }: { side: 'left' | 'right' }) {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3">
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+      <line x1={side === 'left' ? 6 : 10} y1="2.5" x2={side === 'left' ? 6 : 10} y2="13.5" />
+      <rect x={side === 'left' ? 1.5 : 10} y="2.5" width="4.5" height="11" fill="currentColor" opacity="0.35" stroke="none" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [info, setInfo] = useState<VaultInfo | null>(null);
   const [index, setIndex] = useState<VaultIndex | null>(null);
@@ -91,6 +102,9 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [healthKey, setHealthKey] = useState(0);
   const [assistant, setAssistant] = useState(() => localStorage.getItem('wf.assistant.open') === '1');
+  // The side panels can be collapsed (Ctrl+\\ for the sidebar, Ctrl+Shift+\\ for the links panel).
+  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('wf.sidebar') !== '0');
+  const [linksOpen, setLinksOpen] = useState(() => localStorage.getItem('wf.links') !== '0');
   const [assistantFocus, setAssistantFocus] = useState(0);
   const [selection, setSelection] = useState('');
   // Open tabs: each remembers a page by its address; the address bar shows the active one.
@@ -105,7 +119,12 @@ export default function App() {
 
   useEffect(() => localStorage.setItem('wf.mode', mode), [mode]);
   useEffect(() => localStorage.setItem('wf.assistant.open', assistant ? '1' : '0'), [assistant]);
+  useEffect(() => localStorage.setItem('wf.sidebar', sidebarOpen ? '1' : '0'), [sidebarOpen]);
+  useEffect(() => localStorage.setItem('wf.links', linksOpen ? '1' : '0'), [linksOpen]);
   useEffect(() => setSelection(''), [doc?.path]);
+
+  // The text this window last sent for each note, so its own saves aren't taken for outside changes.
+  const lastSent = useRef(new Map<string, string>());
 
   const refreshIndex = useCallback(async () => {
     try {
@@ -123,6 +142,7 @@ export default function App() {
   const save = useCallback(
     async (path: string, text: string) => {
       try {
+        lastSent.current.set(path.toLowerCase(), text);
         await api.save(path, text);
         setDoc((d) => (d && d.path === path ? { ...d, saved: text } : d));
         refreshIndex();
@@ -152,6 +172,65 @@ export default function App() {
     },
     [flush],
   );
+
+  // Files changed outside Worldforge (Obsidian, git, a sync tool, another window): refresh the
+  // index, and the open note unless it has unsaved typing. Our own saves come back here too;
+  // they read the same text as already saved, so nothing changes.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const changed = new Set<string>();
+    let all = false;
+    const apply = async () => {
+      timer = null;
+      const paths = [...changed];
+      const everything = all;
+      changed.clear();
+      all = false;
+      refreshIndex();
+      const d = docRef.current;
+      if (!d || (!everything && !paths.some((p) => p.toLowerCase() === d.path.toLowerCase()))) return;
+      let text: string;
+      try {
+        text = await api.read(d.path);
+      } catch {
+        return; // Deleted or renamed: the index refresh shows that.
+      }
+      const cur = docRef.current;
+      if (!cur || cur.path !== d.path || text === cur.saved || text === lastSent.current.get(cur.path.toLowerCase())) return;
+      if (cur.text !== cur.saved) {
+        setNotice('This note was changed outside Worldforge while you had unsaved typing in it. Your version is still in the editor; saving it will replace the other change.');
+        return;
+      }
+      setDoc((c) => (c && c.path === d.path && c.text === c.saved ? { path: d.path, text, saved: text } : c));
+    };
+    const queue = (paths: string[] | null) => {
+      if (!paths || !paths.length) all = true;
+      else paths.forEach((p) => changed.add(p));
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(apply, 150);
+    };
+    const es = new EventSource('/api/events');
+    let lost = false;
+    es.onmessage = (e) => {
+      try {
+        queue((JSON.parse(e.data) as { paths?: string[] }).paths ?? null);
+      } catch {
+        queue(null);
+      }
+    };
+    es.onerror = () => {
+      lost = true;
+    };
+    // After a dropped connection (the server restarted, the laptop slept) catch up on what was missed.
+    es.onopen = () => {
+      if (lost) queue(null);
+      lost = false;
+    };
+    return () => {
+      es.close();
+      if (timer) clearTimeout(timer);
+    };
+  }, [refreshIndex]);
 
   // The assistant changed a file: reload the index, and the open note unless it has unsaved typing.
   const onAssistantChanged = useCallback(
@@ -219,6 +298,13 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'o')) {
         e.preventDefault();
         setSwitcher((v) => !v);
+        return;
+      }
+      // By key as well as position: on some keyboard layouts the backslash is not on the Backslash key.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Backslash' || e.key === '\\' || e.key === '|')) {
+        e.preventDefault();
+        if (e.shiftKey) setLinksOpen((v) => !v);
+        else setSidebarOpen((v) => !v);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
@@ -583,7 +669,7 @@ export default function App() {
   const showingNote = view.kind === 'note';
 
   return (
-    <div className={`app${assistant ? ' assistant-open' : ''}`}>
+    <div className={`app${assistant ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
       <Sidebar
         vaultName={info?.name ?? 'Vault'}
         notes={index?.notes ?? []}
@@ -619,6 +705,16 @@ export default function App() {
           />
         )}
         <header className="toolbar">
+          <button
+            type="button"
+            className={`panel-toggle${sidebarOpen ? ' on' : ''}`}
+            onClick={() => setSidebarOpen((v) => !v)}
+            title={`${sidebarOpen ? 'Hide' : 'Show'} the sidebar (Ctrl+\\)`}
+            aria-label={`${sidebarOpen ? 'Hide' : 'Show'} the sidebar`}
+            aria-pressed={sidebarOpen}
+          >
+            <PanelIcon side="left" />
+          </button>
           <div className="crumbs">
             {showingNote && doc ? (
               <>
@@ -657,6 +753,18 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            )}
+            {!assistant && (
+              <button
+                type="button"
+                className={`panel-toggle links-toggle${linksOpen ? ' on' : ''}`}
+                onClick={() => setLinksOpen((v) => !v)}
+                title={`${linksOpen ? 'Hide' : 'Show'} the links panel (Ctrl+Shift+\\)`}
+                aria-label={`${linksOpen ? 'Hide' : 'Show'} the links panel`}
+                aria-pressed={linksOpen}
+              >
+                <PanelIcon side="right" />
+              </button>
             )}
           </div>
         </header>

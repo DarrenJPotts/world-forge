@@ -141,6 +141,14 @@ The buttons above a note switch between the editor alone, the editor beside the 
 
 Open notes and pages in tabs, as in Obsidian or VS Code. Clicking a link or a sidebar entry changes the page in the current tab. **Ctrl+click** a link opens it in a new tab, and a **middle-click** opens it in the background. A page that's already open in a tab is brought forward rather than opened twice. **Ctrl+T** picks a note to open in a new tab, **Ctrl+W** closes the tab (in the desktop app; in a browser use the × or middle-click the tab), **Ctrl+Shift+T** reopens the last closed one, **Ctrl+Tab** and **Ctrl+1…9** switch between them. Drag tabs to reorder them; right-click for *Close others*. Tabs are remembered for each vault.
 
+### Side panels
+
+The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
+
+### Editing in Obsidian at the same time
+
+Worldforge watches the vault folder, so changes made in Obsidian, by git or a sync tool, or in another Worldforge window show up straight away without a reload: new and renamed notes, links, family trees and categories, and the open note itself. If the open note changes while you have unsaved typing in it, Worldforge keeps your version and tells you. Saving then replaces the other change.
+
 ### Live preview
 
 The editor shows the note formatted as you type, the way Obsidian's live preview does: headings are sized, **bold** is bold, `[[links]]` show as links (click to follow), images and tables are drawn, and tasks are checkboxes you can tick. The markdown symbols are hidden except around the cursor, so the bit you're editing is always plain text. Frontmatter and code stay as written. The **Live preview** button above the editor switches to plain markdown and back, and the choice is remembered.
