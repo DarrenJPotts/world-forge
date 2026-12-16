@@ -1,4 +1,4 @@
-import { escapeHtml, renderInline, renderMarkdown, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
+import { dropEmptySections, escapeHtml, renderInline, renderMarkdown, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
 
 /** Frontmatter keys that drive the app rather than appear in the infobox. */
 const RESERVED = new Set([
@@ -78,7 +78,8 @@ export function renderArticle(raw: string, env: RenderEnv, opts: { player: boole
   const { data, body, error } = splitFrontmatter(raw);
   // For the editor preview: the note line of each line that is rendered.
   const kept: number[] | undefined = env.sourceLines ? [] : undefined;
-  const visible = stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null }, kept);
+  // Sections with nothing written yet (a fresh template's headings) are left out of the article.
+  const visible = dropEmptySections(stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null }, kept), kept);
   const fmLines = raw.slice(0, raw.length - body.length).split('\n').length - 1;
   let html = renderMarkdown(visible, kept ? { ...env, lineMap: kept.map((n) => n + fmLines) } : env);
 

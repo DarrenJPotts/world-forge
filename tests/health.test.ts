@@ -61,3 +61,14 @@ test('capitalised names match case-sensitively', () => {
 test('wordCount counts words, not markup', () => {
   assert.equal(wordCount('## Title\n- one [[Two Words]] three'), 4);
 });
+
+test('a note with only empty template sections still counts as empty', () => {
+  const tpl = [
+    { path: 'Home.md', title: 'Home', aliases: [], body: '[[Stub]] [[Real]]', hub: true },
+    { path: 'Stub.md', title: 'Stub', aliases: [], body: '---\ntype: settlement\n---\n# Stub\n\n## Overview\n\n%% First impressions as travellers arrive. %%\n\n## Districts\n\n%% Neighbourhoods and what they are known for. %%\n' },
+    { path: 'Real.md', title: 'Real', aliases: [], body: '## Overview\n\n' + 'word '.repeat(30) },
+  ];
+  const r = buildHealth(tpl, createResolver(tpl, tpl.map((n) => n.path)));
+  assert.equal(r.empty.find((e) => e.path === 'Stub.md')?.words, 0);
+  assert.ok(!r.empty.some((e) => e.path === 'Real.md'));
+});

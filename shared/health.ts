@@ -28,6 +28,11 @@ const stripMd = (s: string) => s.replace(/\.md$/i, '');
 const FENCE_RE = /^\s*(```+|~~~+)/;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** A note's own writing: without headings or %% comments %% (a fresh template's empty sections are not content). */
+export function proseOf(body: string): string {
+  return body.replace(/%%[\s\S]*?%%/g, ' ').replace(/^\s*#{1,6}\s.*$/gm, ' ');
+}
+
 /** Words of real content: no frontmatter, links count as one word each, markup ignored. */
 export function wordCount(body: string): number {
   return body
@@ -117,7 +122,7 @@ export function buildHealth(notes: HealthNote[], resolver: Resolver, opts: { ign
 
   const empty = notes
     .filter((n) => !n.hub)
-    .map((n) => ({ path: n.path, words: wordCount(splitFrontmatter(n.body).body.replace(/^\s*#\s.*$/m, '')), inbound: inbound.get(n.path)!.size }))
+    .map((n) => ({ path: n.path, words: wordCount(proseOf(splitFrontmatter(n.body).body)), inbound: inbound.get(n.path)!.size }))
     .filter((e) => e.words < 25)
     .sort((a, b) => b.inbound - a.inbound || a.words - b.words || a.path.localeCompare(b.path));
 
