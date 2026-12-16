@@ -239,6 +239,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Ctrl+Shift+H', label: 'Highlight' },
   { keys: 'Ctrl+E', label: 'Inline code' },
   { keys: 'Ctrl+K', label: 'Make the selection a [[link]]' },
+  { keys: 'Tab or Enter', label: 'Take the highlighted suggestion ([[link]], / command)' },
   { keys: 'Ctrl+/', label: 'GM comment %%…%%' },
   { keys: 'Ctrl+Shift+G', label: 'GM-only :::secret block' },
   { keys: 'Ctrl+Shift+1 … 6', label: 'Heading 1 to 6' },

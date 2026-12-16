@@ -5,7 +5,9 @@ import { SHORTCUTS, formattingKeymap } from "./formatting";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
+import { Prec } from "@codemirror/state";
 import {
+  acceptCompletion,
   autocompletion,
   startCompletion,
   type Completion,
@@ -79,6 +81,8 @@ export function Editor(props: {
         override: [wikilinkSource(() => suggestionsRef.current), slashSource],
         icons: false,
       }),
+      // Tab takes the highlighted suggestion, as Enter does (and does nothing new when none is open).
+      Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
       gmHighlight,
       keymap.of([{ key: "Mod-Shift-g", run: wrapInSecret }]),
       formattingKeymap,
