@@ -11,6 +11,8 @@ export function RenameDialog(props: {
   folders: string[];
   onCancel: () => void;
   onRename: (to: string) => Promise<{ moved: number; updated: string[] }>;
+  /** Offers Delete as well (it asks again before deleting). */
+  onDelete?: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const slash = props.path.lastIndexOf('/');
@@ -64,6 +66,11 @@ export function RenameDialog(props: {
         </p>
         {error && <p className="form-error">{error}</p>}
         <div className="dialog-actions">
+          {props.onDelete && (
+            <button type="button" className="danger dialog-left" onClick={props.onDelete}>
+              Delete…
+            </button>
+          )}
           <button type="button" onClick={props.onCancel}>Cancel</button>
           <button type="submit" className="primary" disabled={busy}>{busy ? 'Renaming…' : 'Rename'}</button>
         </div>

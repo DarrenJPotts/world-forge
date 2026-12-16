@@ -119,6 +119,19 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.json(await vault.rename(from.trim(), to.trim()));
   });
 
+  // Delete = move to the vault's .trash folder: { path } → { path, trashed, files }. Undo with restore.
+  app.post('/api/delete', express.json({ limit: '10kb' }), async (req, res) => {
+    const { path: target } = (req.body ?? {}) as { path?: unknown };
+    if (typeof target !== 'string' || !target.trim()) throw new HttpError(400, 'Expected { path }');
+    res.json(await vault.trash(target.trim()));
+  });
+
+  app.post('/api/restore', express.json({ limit: '10kb' }), async (req, res) => {
+    const { trashed, path: target } = (req.body ?? {}) as { trashed?: unknown; path?: unknown };
+    if (typeof trashed !== 'string' || typeof target !== 'string' || !target.trim()) throw new HttpError(400, 'Expected { trashed, path }');
+    res.json(await vault.restore(trashed, target.trim()));
+  });
+
   mountAssistant(app, vault);
 
   app.get('/api/file', (req, res, next) => {

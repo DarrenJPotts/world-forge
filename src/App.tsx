@@ -20,6 +20,7 @@ import { NewNoteDialog } from './components/NewNoteDialog';
 import { QuickSwitcher } from './components/QuickSwitcher';
 import { AssistantPanel } from './components/AssistantPanel';
 import { RenameDialog } from './components/RenameDialog';
+import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
@@ -99,6 +100,9 @@ export default function App() {
   const [switcher, setSwitcher] = useState(false);
   const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder' } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
+  const [deleting, setDeleting] = useState<{ path: string; isFolder: boolean } | null>(null);
+  // The last delete, for its Undo button.
+  const [trashed, setTrashed] = useState<{ path: string; trashed: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [healthKey, setHealthKey] = useState(0);
   const [assistant, setAssistant] = useState(() => localStorage.getItem('wf.assistant.open') === '1');
@@ -653,6 +657,48 @@ export default function App() {
     return result;
   };
 
+  const startDelete = useCallback(
+    async (path: string, isFolder: boolean) => {
+      await flush();
+      setRenaming(null);
+      setDeleting({ path, isFolder });
+    },
+    [flush],
+  );
+
+  const doDelete = async () => {
+    if (!deleting) return;
+    const { path, isFolder } = deleting;
+    const inside = (p: string) => (isFolder ? p.toLowerCase().startsWith(path.toLowerCase() + '/') : p === path);
+    const r = await api.remove(path);
+    setDeleting(null);
+    // Leave a deleted open note without saving it again.
+    const cur = docRef.current;
+    if (cur && inside(cur.path)) {
+      lastSent.current.delete(cur.path.toLowerCase());
+      setDoc(null);
+      window.location.hash = homeHash();
+    }
+    await refreshIndex();
+    setHealthKey((k) => k + 1);
+    setNotice(null);
+    setTrashed({ path: r.path, trashed: r.trashed, isFolder });
+  };
+
+  const undoDelete = async () => {
+    if (!trashed) return;
+    try {
+      const r = await api.restore(trashed.trashed, trashed.path);
+      setTrashed(null);
+      await refreshIndex();
+      setHealthKey((k) => k + 1);
+      if (!trashed.isFolder && /\.md$/i.test(r.path)) window.location.hash = noteHref(r.path);
+    } catch (e) {
+      setTrashed(null);
+      setNotice(`Could not undo: ${(e as Error).message} It is still in the vault’s .trash folder.`);
+    }
+  };
+
   const folderList = useMemo(() => {
     const set = new Set<string>();
     for (const f of index?.files ?? []) {
@@ -682,6 +728,7 @@ export default function App() {
         currentHash={showingNote ? null : window.location.hash}
         onNew={() => setNewNote({ title: '' })}
         onRename={startRename}
+        onDelete={playerView ? undefined : startDelete}
         onNewIn={playerView ? undefined : (folder) => setNewNote({ title: '', folder })}
       />
 
@@ -769,6 +816,13 @@ export default function App() {
           </div>
         </header>
 
+        {trashed && (
+          <div className="notice-bar" role="status">
+            Deleted “{trashed.path.split('/').pop()!.replace(/\.md$/i, '')}”. It’s in the vault’s .trash folder.
+            <button type="button" className="notice-action" onClick={undoDelete}>Undo</button>
+            <button onClick={() => setTrashed(null)} aria-label="Dismiss">×</button>
+          </div>
+        )}
         {notice && (
           <div className="notice-bar" role="status">
             {notice}
@@ -896,7 +950,10 @@ export default function App() {
         />
       )}
       {renaming && (
-        <RenameDialog path={renaming.path} isFolder={renaming.isFolder} folders={folderList} onCancel={() => setRenaming(null)} onRename={doRename} />
+        <RenameDialog path={renaming.path} isFolder={renaming.isFolder} folders={folderList} onCancel={() => setRenaming(null)} onRename={doRename} onDelete={() => startDelete(renaming.path, renaming.isFolder)} />
+      )}
+      {deleting && (
+        <DeleteDialog path={deleting.path} isFolder={deleting.isFolder} index={index} onCancel={() => setDeleting(null)} onDelete={doDelete} />
       )}
 
       {newNote && info && (

@@ -141,6 +141,10 @@ The buttons above a note switch between the editor alone, the editor beside the 
 
 Open notes and pages in tabs, as in Obsidian or VS Code. Clicking a link or a sidebar entry changes the page in the current tab. **Ctrl+click** a link opens it in a new tab, and a **middle-click** opens it in the background. A page that's already open in a tab is brought forward rather than opened twice. **Ctrl+T** picks a note to open in a new tab, **Ctrl+W** closes the tab (in the desktop app; in a browser use the × or middle-click the tab), **Ctrl+Shift+T** reopens the last closed one, **Ctrl+Tab** and **Ctrl+1…9** switch between them. Drag tabs to reorder them; right-click for *Close others*. Tabs are remembered for each vault.
 
+### Deleting
+
+Right-click a note or folder in the sidebar and choose **Delete…** (or use **Delete…** in the Rename dialog). Before anything is deleted, Worldforge tells you which other notes link to it; those links stay and show as missing. Deleted things go to the vault's `.trash` folder, the same place Obsidian's trash uses, so nothing is gone for good: **Undo** in the bar that appears puts it straight back, and later you can move it back out of `.trash` yourself.
+
 ### Side panels
 
 The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
