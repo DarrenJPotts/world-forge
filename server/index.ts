@@ -71,6 +71,13 @@ app.put('/api/category-image', express.json({ limit: '10kb' }), async (req, res)
   res.status(204).end();
 });
 
+// Rename or move a note, attachment or folder, updating links: { from, to }.
+app.post('/api/rename', express.json({ limit: '10kb' }), async (req, res) => {
+  const { from, to } = (req.body ?? {}) as { from?: unknown; to?: unknown };
+  if (typeof from !== 'string' || typeof to !== 'string' || !from.trim() || !to.trim()) throw new HttpError(400, 'Expected { from, to }');
+  res.json(await vault.rename(from.trim(), to.trim()));
+});
+
 app.get('/api/file', (req, res, next) => {
   const abs = vault.resolve(pathParam(req));
   if (!fs.existsSync(abs)) throw new HttpError(404, 'File not found');

@@ -5,6 +5,7 @@ import { extractWikilinks, splitFrontmatter, stripHidden, toStringList } from '.
 import { basename, createResolver } from '../shared/resolver';
 import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
+import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.obsidian', '.trash']);
@@ -374,6 +375,78 @@ export class Vault {
       throw e;
     }
     this.cache = null;
+  }
+
+  /**
+   * Renames or moves a note, attachment or folder and rewrites every link to
+   * what moved. Returns the notes whose links changed.
+   */
+  async rename(fromRel: string, toRel: string): Promise<{ moved: number; updated: string[] }> {
+    const fromAbs = this.resolve(fromRel);
+    const toAbs = this.resolve(toRel);
+    const from = path.relative(this.root, fromAbs).split(path.sep).join('/');
+    const to = path.relative(this.root, toAbs).split(path.sep).join('/');
+    let stat: fs.Stats;
+    try {
+      stat = await fsp.stat(fromAbs);
+    } catch {
+      throw new HttpError(404, `Not found: ${from}`);
+    }
+    if (from === to) return { moved: 0, updated: [] };
+    // A case-only rename (Ann → ann) is fine; anything else must not overwrite.
+    if (fs.existsSync(toAbs) && from.toLowerCase() !== to.toLowerCase()) throw new HttpError(409, `Something already exists at ${to}`);
+    if (stat.isDirectory() && (to.toLowerCase() + '/').startsWith(from.toLowerCase() + '/')) throw new HttpError(400, 'A folder cannot move inside itself');
+    if (stat.isFile() && from.toLowerCase().endsWith('.md') !== to.toLowerCase().endsWith('.md')) throw new HttpError(400, 'Keep the .md extension when renaming a note');
+
+    const idx = await this.index();
+    const renames = planRename(idx.files, from, to);
+    if (!renames.size) throw new HttpError(400, 'Nothing to rename');
+    const resolver = createResolver(idx.notes, idx.files);
+    const count = nameCounter(idx.files, renames);
+
+    // Rewrite links first (in the notes' current locations), then move.
+    const updated: string[] = [];
+    for (const n of idx.notes) {
+      const abs = path.join(this.root, n.path);
+      const raw = await fsp.readFile(abs, 'utf8');
+      const { text, changed } = rewriteLinks(raw, resolver, renames, count);
+      if (changed) {
+        await fsp.writeFile(abs, text, 'utf8');
+        updated.push(renames.get(n.path) ?? n.path);
+      }
+    }
+    // Move file by file: on Windows a watched folder can't be renamed as a whole.
+    for (const [oldRel, newRel] of renames) {
+      const dest = path.join(this.root, newRel);
+      await fsp.mkdir(path.dirname(dest), { recursive: true });
+      await fsp.rename(path.join(this.root, oldRel), dest);
+    }
+    if (stat.isDirectory()) await this.removeEmptyDirs(fromAbs);
+
+    const vis = await this.readVisibility();
+    const nextVis = { hidden: renamePaths(vis.hidden, from, to), shown: renamePaths(vis.shown, from, to) };
+    if (JSON.stringify(nextVis) !== JSON.stringify(vis)) await this.writeJson(this.visibilityPath, nextVis);
+    const covers = await this.readCategoryImages();
+    const nextCovers = Object.fromEntries(Object.entries(covers).map(([k, v]) => [k, renamePaths([v], from, to)[0]]));
+    if (JSON.stringify(nextCovers) !== JSON.stringify(covers)) await this.writeJson(this.imagesPath, { categories: nextCovers });
+
+    this.cache = null;
+    return { moved: renames.size, updated };
+  }
+
+  private async removeEmptyDirs(dir: string): Promise<void> {
+    let entries: fs.Dirent[];
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) if (e.isDirectory()) await this.removeEmptyDirs(path.join(dir, e.name));
+    try {
+      await fsp.rmdir(dir);
+    } catch {
+      // not empty (or held open): leave it
+    }
   }
 
   private resolveNote(rel: string): string {

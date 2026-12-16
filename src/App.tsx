@@ -12,6 +12,8 @@ import { Editor } from './components/Editor';
 import { Preview, PagePane } from './components/Preview';
 import { LinksPanel } from './components/LinksPanel';
 import { NewNoteDialog } from './components/NewNoteDialog';
+import { RenameDialog } from './components/RenameDialog';
+import { planRename } from '../shared/rename';
 
 type Mode = 'edit' | 'split' | 'read';
 interface Doc {
@@ -58,6 +60,8 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('wf.mode') as Mode) || 'split');
   const [playerView, setPlayerView] = useState(false);
   const [newNote, setNewNote] = useState<{ title: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
@@ -280,6 +284,39 @@ export default function App() {
     window.location.hash = noteHref(path);
   };
 
+  const startRename = useCallback(async (path: string, isFolder: boolean) => {
+    await flush();
+    setRenaming({ path, isFolder });
+  }, [flush]);
+
+  const doRename = async (to: string) => {
+    if (!renaming || !index) return { moved: 0, updated: [] };
+    await flush();
+    const from = renaming.path;
+    const result = await api.rename(from, to);
+    const renames = planRename(index.files, from, to);
+    setRenaming(null);
+    await refreshIndex();
+    const current = docRef.current?.path;
+    if (current) {
+      const next = renames.get(current) ?? current;
+      // Reopen the current note: it may have moved, or had its links rewritten.
+      if (next !== current) window.location.hash = noteHref(next);
+      else await openPath(current);
+    }
+    setNotice(`Renamed to ${to}. ${result.updated.length ? `Updated links in ${result.updated.length} note${result.updated.length === 1 ? '' : 's'}.` : 'No links needed changing.'}`);
+    return result;
+  };
+
+  const folderList = useMemo(() => {
+    const set = new Set<string>();
+    for (const f of index?.files ?? []) {
+      const parts = f.split('/');
+      for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join('/'));
+    }
+    return [...set].sort();
+  }, [index]);
+
   const onAddPin = (pin: MapPin) => setDoc((d) => (d ? { ...d, text: addPin(d.text, pin) } : d));
 
   const dirty = !!doc && doc.text !== doc.saved;
@@ -298,6 +335,7 @@ export default function App() {
         currentPath={showingNote ? doc?.path ?? null : null}
         currentHash={showingNote ? null : window.location.hash}
         onNew={() => setNewNote({ title: '' })}
+        onRename={startRename}
       />
 
       <main className="main">
@@ -305,7 +343,9 @@ export default function App() {
           <div className="crumbs">
             {showingNote && doc ? (
               <>
-                <span className="crumb-path">{doc.path.replace(/\.md$/i, '')}</span>
+                <button type="button" className="crumb-path crumb-rename" title="Rename or move this note (links update automatically)" onClick={() => startRename(doc.path, false)}>
+                  {doc.path.replace(/\.md$/i, '')}
+                </button>
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
@@ -329,6 +369,12 @@ export default function App() {
           </div>
         </header>
 
+        {notice && (
+          <div className="notice-bar" role="status">
+            {notice}
+            <button onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
+          </div>
+        )}
         {error && (
           <div className="error-bar" role="alert">
             {error}
@@ -393,6 +439,10 @@ export default function App() {
       </main>
 
       <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
+
+      {renaming && (
+        <RenameDialog path={renaming.path} isFolder={renaming.isFolder} folders={folderList} onCancel={() => setRenaming(null)} onRename={doRename} />
+      )}
 
       {newNote && info && (
         <NewNoteDialog
