@@ -133,6 +133,7 @@ The editor has the usual formatting keys, and each one toggles: press it again t
 | Ctrl+B, Ctrl+I | Bold, italic (they stack: `***both***`) |
 | Ctrl+Shift+X, Ctrl+Shift+H, Ctrl+E | Strikethrough, ==highlight==, `code` |
 | Ctrl+K | Selection becomes a `[[link]]` (a web address becomes `[](url)`) |
+| Tab or Enter | Takes the highlighted suggestion while typing a `[[link]]` or a `/` command (also @ notes in the assistant) |
 | Ctrl+/ | GM-only comment `%%…%%` |
 | Ctrl+Shift+1 … 6 | Heading level 1 to 6 |
 | Ctrl+Shift+8, 7, 9 | Bullet, numbered or task list |
@@ -176,6 +177,12 @@ It works with whichever AI you choose. Click the ⚙ button in the panel and add
 - **History:** **History** reopens earlier conversations in this vault. They are kept in `~/.worldforge/chats`.
 
 **With Codex CLI**, Worldforge runs `codex exec` on this computer for each message, in Codex's read-only sandbox and without your own Codex config (so none of your other Codex tools or MCP servers come along). Codex reads and changes notes only through Worldforge's note tools, which it reaches over a private local address that lasts one message, so edits still show the same diff and Allow / Deny card. Chats continue Codex's own conversation, and usage counts against your ChatGPT plan.
+
+**Chats from Claudian.** If you used the Claudian plugin in Obsidian, open **History** in the assistant and click **Import … chats from Claudian**. Worldforge finds Claudian's chat list in the vault (or the Obsidian vault folder above it), keeps the chats that belong to this vault, and copies them into its own history, tagged *Claudian*. You can read them and carry on with any provider. It only reads Claudian's and Codex's files.
+
+- Codex chats come from Codex's own history on this computer.
+- Claude chats need Claude Code's transcripts, which Claude Code deletes after 30 days by default, so older ones cannot be brought in. Worldforge says how many it had to skip.
+- Importing again adds only new chats and leaves ones already here as they are.
 
 Your messages and the notes the assistant reads are sent to the provider you picked (with Ollama or LM Studio they stay on your computer). Usage is billed by that provider.
 

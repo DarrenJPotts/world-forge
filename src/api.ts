@@ -65,6 +65,17 @@ export interface AssistantChat {
   title: string;
   updated: number;
   model: string;
+  /** Brought in from another app, e.g. "Claudian". */
+  source?: string;
+}
+
+export interface ClaudianScan {
+  root: string | null;
+  available: number;
+  missing: Record<string, number>;
+  error?: string;
+  imported?: number;
+  already?: number;
 }
 
 const jsonInit = (method: string, body?: unknown): RequestInit => ({
@@ -96,6 +107,8 @@ export const assistantApi = {
   stop: (runId: string) => req('/api/assistant/stop', jsonInit('POST', { runId })).then(() => undefined),
   chats: (): Promise<AssistantChat[]> => req('/api/assistant/chats').then((r) => r.json()),
   loadChat: (id: string): Promise<{ id: string; items: ChatItem[]; providerId: string; model: string }> => req(`/api/assistant/chats/${encodeURIComponent(id)}`).then((r) => r.json()),
+  claudian: (): Promise<ClaudianScan> => req('/api/assistant/import/claudian').then((r) => r.json()),
+  importClaudian: (): Promise<ClaudianScan> => req('/api/assistant/import/claudian', jsonInit('POST')).then((r) => r.json()),
   deleteChat: (id: string) => req(`/api/assistant/chats/${encodeURIComponent(id)}`, jsonInit('DELETE')).then(() => undefined),
   providers: (): Promise<ProviderInfo[]> => req('/api/assistant/providers').then((r) => r.json()),
   saveProvider: (p: ProviderInput): Promise<ProviderInfo> => req('/api/assistant/providers', jsonInit('PUT', p)).then((r) => r.json()),

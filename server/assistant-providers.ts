@@ -134,6 +134,22 @@ export type NeutralMessage =
   | { role: 'assistant'; text: string; toolCalls: ToolCall[]; raw?: { providerId: string; model: string; content: unknown } }
   | { role: 'tool'; results: { id: string; content: string; isError: boolean }[] };
 
+/** Roughly 50k tokens of earlier conversation: long chats (an imported one, say) keep their latest part. */
+const HISTORY_CHARS = 200_000;
+
+/** The latest messages that fit HISTORY_CHARS, starting at a user message so tool calls stay paired. */
+export function recentMessages(messages: NeutralMessage[], max = HISTORY_CHARS): NeutralMessage[] {
+  let size = 0;
+  let start = messages.length;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    size += m.role === 'tool' ? m.results.reduce((n, r) => n + r.content.length, 0) : m.text.length + JSON.stringify(m.role === 'assistant' ? m.toolCalls : []).length;
+    if (size > max && start < messages.length) break;
+    if (m.role === 'user') start = i;
+  }
+  return messages.slice(start);
+}
+
 export function toOpenAIMessages(system: string, messages: NeutralMessage[]): OpenAI.Chat.ChatCompletionMessageParam[] {
   const out: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: 'system', content: system }];
   for (const m of messages) {

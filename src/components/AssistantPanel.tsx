@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MarkdownIt from 'markdown-it';
-import { assistantApi, noteHref, type AssistantChat } from '../api';
+import { assistantApi, noteHref, type AssistantChat, type ClaudianScan } from '../api';
 import { ASSISTANT_MODES, applyEvent, describeTool, wordDiff, type AssistantEvent, type AssistantMode, type ChatItem, type ProviderInfo } from '../../shared/assistant';
 import type { NoteMeta } from '../../shared/types';
 import { ProviderSettings } from './ProviderSettings';
@@ -41,6 +41,9 @@ export function AssistantPanel(props: Props) {
   const [runId, setRunId] = useState<string | null>(null);
   const [useNote, setUseNote] = useState(true);
   const [history, setHistory] = useState<AssistantChat[] | null>(null);
+  const [claudian, setClaudian] = useState<ClaudianScan | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [mention, setMention] = useState<{ query: string; start: number; active: number } | null>(null);
   const mentions = useRef(new Map<string, string>()); // "@Title" -> path
@@ -168,6 +171,26 @@ export function AssistantPanel(props: Props) {
     } catch (e) {
       setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]);
     }
+    // Chats from the Claudian Obsidian plugin that could be brought in.
+    assistantApi.claudian().then(setClaudian, () => setClaudian(null));
+  };
+
+  const importClaudian = async () => {
+    setImporting(true);
+    setImportNote(null);
+    try {
+      const r = await assistantApi.importClaudian();
+      const lines = [r.imported ? `Brought in ${r.imported} Claudian chat${r.imported === 1 ? '' : 's'}.` : 'No new Claudian chats to bring in.'];
+      if (r.missing.claude) lines.push(`${r.missing.claude} Claude chat${r.missing.claude === 1 ? '' : 's'} could not be: Claude Code deletes its chats after 30 days.`);
+      if (r.missing.codex) lines.push(`${r.missing.codex} Codex chat${r.missing.codex === 1 ? '' : 's'} could not be found. ${r.error ?? ''}`.trim());
+      setImportNote(lines.join(' '));
+      setClaudian(r);
+      setHistory(await assistantApi.chats());
+    } catch (e) {
+      setImportNote((e as Error).message);
+    } finally {
+      setImporting(false);
+    }
   };
 
   const loadChat = async (id: string) => {
@@ -278,6 +301,7 @@ export function AssistantPanel(props: Props) {
                 <button type="button" className={c.id === chatId ? 'current' : ''} onClick={() => loadChat(c.id)}>
                   <span>{c.title}</span>
                   <span className="muted small">
+                    {c.source && <span className="history-source">{c.source}</span>}
                     {new Date(c.updated).toLocaleString()} · {c.model}
                   </span>
                 </button>
@@ -286,6 +310,26 @@ export function AssistantPanel(props: Props) {
                 </button>
               </li>
             ))}
+            {claudian?.root && (
+              <li className="history-import">
+                {(() => {
+                  const have = history.filter((c) => c.source === 'Claudian').length;
+                  const fresh = Math.max(0, claudian.available - have);
+                  return (
+                    <div>
+                      {fresh > 0 ? (
+                        <button type="button" className="link-button" disabled={importing} onClick={importClaudian}>
+                          {importing ? 'Bringing in Claudian chats…' : `Import ${fresh} chat${fresh === 1 ? '' : 's'} from Claudian`}
+                        </button>
+                      ) : (
+                        !importNote && <span className="muted small">Claudian chats for this vault are all here.</span>
+                      )}
+                      {importNote && <p className="muted small">{importNote}</p>}
+                    </div>
+                  );
+                })()}
+              </li>
+            )}
           </ul>
         )}
       </header>

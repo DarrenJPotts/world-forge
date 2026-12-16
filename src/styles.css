@@ -368,7 +368,7 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .model-available ul { list-style: none; margin: 0; padding: 4px 6px; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
 .assistant-history li { display: flex; align-items: stretch; gap: 2px; }
 .assistant-history li > button:first-child { flex: 1; min-width: 0; }
-.history-delete { flex: none; background: none !important; border: 0 !important; color: var(--muted); padding: 0 6px !important; font-size: 16px; }
+.assistant-history .history-delete { flex: none; width: auto; background: none !important; border: 0 !important; color: var(--muted); padding: 0 6px !important; font-size: 16px; }
 .history-delete:hover { color: var(--gm); }
 
 /* Keyboard shortcut help */
@@ -395,3 +395,7 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .kind-switch button.on { background: var(--bg-3); color: var(--accent-2); box-shadow: inset 0 -2px 0 var(--accent); }
 .page-tools { flex-wrap: wrap; row-gap: 6px; }
 .page-tools > button { white-space: nowrap; }
+.history-source { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 8px; background: var(--bg); color: var(--accent-2); font-size: 10.5px; letter-spacing: 0.03em; }
+.assistant-history li.history-import { display: block; padding: 8px 8px 4px; margin-top: 4px; border-top: 1px solid var(--line); }
+.history-import .link-button { display: inline; width: auto; padding: 0; font-size: 12.5px; color: var(--accent-2); }
+.history-import p { margin: 6px 0 0; }

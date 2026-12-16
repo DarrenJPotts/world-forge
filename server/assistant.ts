@@ -3,9 +3,10 @@ import path from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
 import { applyEvent, contextBlock, type AssistantEvent, type AssistantMode, type AssistantRequest, type ChatItem, type ProviderInput } from '../shared/assistant';
-import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, providerError, runTurn, saveProvider, type NeutralMessage } from './assistant-providers';
+import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, providerError, recentMessages, runTurn, saveProvider, type NeutralMessage } from './assistant-providers';
 import { TOOLS, ToolError, WRITE_TOOLS, prepareWrite, runReadTool, validateInput, type ToolSpec } from './assistant-tools';
 import { codexStatus, handleMcpMessage, runCodex } from './assistant-codex';
+import { readClaudian } from './assistant-claudian';
 import { HttpError, type Vault } from './vault';
 
 /**
@@ -76,6 +77,8 @@ interface Chat {
   items: ChatItem[];
   /** Codex CLI keeps its own conversation; its thread id per provider. */
   codexThreads?: Record<string, string>;
+  /** Brought in from another app (Claudian). */
+  source?: string;
 }
 
 const runs = new Map<string, Run>();
@@ -147,13 +150,41 @@ export function mountAssistant(app: Express, vault: Vault) {
     }
     const chats = (await Promise.all(names.map((n) => loadChat(n.slice(0, -5))))).filter((c): c is Chat => !!c);
     chats.sort((a, b) => b.updated - a.updated);
-    res.json(chats.slice(0, 60).map((c) => ({ id: c.id, title: c.title, updated: c.updated, model: c.model })));
+    res.json(chats.slice(0, 200).map((c) => ({ id: c.id, title: c.title, updated: c.updated, model: c.model, source: c.source })));
   });
 
   app.get('/api/assistant/chats/:id', async (req, res) => {
     const chat = await loadChat(req.params.id);
     if (!chat) throw new HttpError(404, 'Chat not found');
     res.json({ id: chat.id, items: chat.items, providerId: chat.providerId, model: chat.model });
+  });
+
+  // Claudian (the Obsidian plugin) chats: what can be imported, and importing them.
+  app.get('/api/assistant/import/claudian', async (_req, res) => {
+    res.json(await readClaudian(vault.root));
+  });
+
+  app.post('/api/assistant/import/claudian', async (_req, res) => {
+    let imported = 0;
+    let already = 0;
+    const scan = await readClaudian(vault.root, async (meta, chat) => {
+      const id = `claudian-${meta.id}`;
+      // Leave alone a chat already brought in (it may have been continued here since).
+      if (await loadChat(id)) return void already++;
+      await saveChat({
+        id,
+        title: meta.title.slice(0, 100),
+        created: meta.createdAt,
+        updated: meta.updatedAt,
+        providerId: '',
+        model: meta.model,
+        messages: chat.messages,
+        items: chat.items,
+        source: 'Claudian',
+      });
+      imported++;
+    });
+    res.json({ ...scan, imported, already });
   });
 
   app.delete('/api/assistant/chats/:id', async (req, res) => {
@@ -269,8 +300,7 @@ export function mountAssistant(app: Express, vault: Vault) {
       if (!threadId) {
         // A new Codex thread: give it Worldforge's instructions, and any earlier part of
         // this chat (from another provider) as plain text.
-        const earlier = chat.messages
-          .slice(0, -1)
+        const earlier = recentMessages(chat.messages.slice(0, -1))
           .filter((m): m is Extract<NeutralMessage, { role: 'user' | 'assistant' }> => (m.role === 'user' || m.role === 'assistant') && !!m.text.trim())
           .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
           .join('\n\n');
@@ -320,7 +350,7 @@ export function mountAssistant(app: Express, vault: Vault) {
       }
       let finished = false;
       for (let step = 0; step < MAX_STEPS && !finished; step++) {
-        const turn = await runTurn(provider, model, system, chat.messages, tools, (d) => send({ type: 'text_delta', text: d }), run.abort.signal);
+        const turn = await runTurn(provider, model, system, recentMessages(chat.messages), tools, (d) => send({ type: 'text_delta', text: d }), run.abort.signal);
         tokens += turn.tokens;
         if (turn.text.trim()) send({ type: 'text', text: turn.text });
         chat.messages.push({ role: 'assistant', text: turn.text, toolCalls: turn.toolCalls, ...(turn.raw ? { raw: { providerId: provider.id, model, content: turn.raw } } : {}) });
