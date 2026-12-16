@@ -3,7 +3,7 @@ import { api, newHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
 import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
-import { addPin, plain, type MapPin } from '../shared/maps';
+import { addPin, movePin, plain, type MapPin } from '../shared/maps';
 import { initPreviews, setPreviewSource } from '../shared/interactive';
 import { categoryOf } from '../shared/types';
 import { setFrontmatterField } from '../shared/frontmatter';
@@ -341,6 +341,7 @@ export default function App() {
   }, [index]);
 
   const onAddPin = (pin: MapPin) => setDoc((d) => (d ? { ...d, text: addPin(d.text, pin) } : d));
+  const onMovePin = (src: number, x: number, y: number) => setDoc((d) => (d ? { ...d, text: movePin(d.text, src, x, y) } : d));
 
   const dirty = !!doc && doc.text !== doc.saved;
   const showingNote = view.kind === 'note';
@@ -457,6 +458,7 @@ export default function App() {
                 onSetField={(key, value) => setDoc((d) => (d ? { ...d, text: setFrontmatterField(d.text, key, value) } : d))}
                 onUploaded={refreshIndex}
                 onAddPin={onAddPin}
+                onMovePin={onMovePin}
               />
             )}
           </div>

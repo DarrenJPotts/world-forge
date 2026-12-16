@@ -8,6 +8,10 @@
  *     - { x: 41.2, y: 55, link: "[[Valehall]]", label: Valehall }
  *     - { x: 12, y: 30, label: Smugglers' cove, gm: true }
  *
+ * Pins may also have `type` (city, town, castle, temple, ruin, dungeon, forest,
+ * mountain, port, tavern, camp, battle, person…) for their icon and legend
+ * filter, and `color`. `layers: [{ name, image }]` adds switchable images.
+ *
  * x/y are percentages of the image size. `gm: true` pins never reach players,
  * and pins linking to articles the viewer can't see are dropped in player view.
  * A pin linking to another map note becomes a "zoom into" marker (nested maps).
@@ -33,25 +37,34 @@ export interface MapPin {
   link?: string;
   label?: string;
   gm?: boolean;
+  /** Category for the icon and the legend filter. */
+  type?: string;
+  color?: string;
+  /** Index in the frontmatter `pins` list (for moving a pin). */
+  src?: number;
 }
 
 export function readPins(data: Frontmatter): MapPin[] {
   if (!Array.isArray(data.pins)) return [];
   const pins: MapPin[] = [];
-  for (const p of data.pins as unknown[]) {
-    if (!p || typeof p !== 'object') continue;
+  (data.pins as unknown[]).forEach((p, src) => {
+    if (!p || typeof p !== 'object') return;
     const r = p as Record<string, unknown>;
     const x = Number(r.x);
     const y = Number(r.y);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const type = [r.type, r.icon, r.category].find((v) => typeof v === 'string' && v.trim()) as string | undefined;
     pins.push({
       x: Math.min(100, Math.max(0, x)),
       y: Math.min(100, Math.max(0, y)),
       link: typeof r.link === 'string' ? r.link : undefined,
       label: typeof r.label === 'string' ? r.label : undefined,
       gm: r.gm === true || r.secret === true,
+      ...(type ? { type: type.trim() } : {}),
+      ...(typeof r.color === 'string' && COLOR_RE.test(r.color.trim()) ? { color: r.color.trim() } : {}),
+      src,
     });
-  }
+  });
   return pins;
 }
 
@@ -63,7 +76,60 @@ function linkTarget(link: string): string {
 export const plain = (s: string) =>
   s.replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/!?\[\[([^\]]+)\]\]/g, (_m, t: string) => basename(t)).replace(/[*_`~]/g, '');
 
-const MARKER = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 .5C5.6.5.5 5.6.5 12c0 8.3 11.5 19.3 11.5 19.3S23.5 20.3 23.5 12C23.5 5.6 18.4.5 12 .5z"/><circle cx="12" cy="12" r="4.6"/></svg>';
+const COLOR_RE = /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
+
+// Small glyphs drawn inside the marker (24×32 viewBox, centred on 12,12).
+const GLYPHS: Record<string, string> = {
+  city: 'M7 17v-5l2-1.5V8h2v2.5l1-.8 1 .8V7h2v3l2 1.5V17z',
+  town: 'M7.5 17v-5L12 8l4.5 4v5h-3v-3h-3v3z',
+  castle: 'M7 17v-7h1.5v1.5H10V10h1.3v1.5h1.4V10H14v1.5h1.5V10H17v7h-3.5v-2.5a1.5 1.5 0 0 0-3 0V17z',
+  temple: 'M12 7l5 3H7zM8 11h1.5v5H8zm3.25 0h1.5v5h-1.5zm3.25 0H16v5h-1.5zM7 16.3h10v1.4H7z',
+  ruin: 'M7.5 17v-6h2v6zm3.5 0v-4l2-1v5zm3.5 0V9.5h2V17z',
+  dungeon: 'M7 17v-4a5 5 0 0 1 10 0v4h-3v-3.5a2 2 0 0 0-4 0V17z',
+  forest: 'M12 7l4 5h-2l3 3.5h-4V17h-2v-1.5H7l3-3.5H8z',
+  mountain: 'M6.5 17l4-7 2 3 1.5-2 3.5 6z',
+  port: 'M11.2 9.6a1.6 1.6 0 1 1 1.6 0V15a3 3 0 0 0 2.4-2l-1.1-.2 2.2-1.6.5 2.7-.9-.4A4.7 4.7 0 0 1 12 16.8a4.7 4.7 0 0 1-3.9-3.3l-.9.4.5-2.7 2.2 1.6-1.1.2a3 3 0 0 0 2.4 2z',
+  tavern: 'M8 9h6v8H8zm6 1.5h1.5a1.6 1.6 0 0 1 0 3.2H14v-1.1h1.4a.5.5 0 0 0 0-1H14z',
+  camp: 'M12 7.5l5.5 9.5h-11zm0 4.5L10 17h4z',
+  battle: 'M7.2 8.3l1.1-1.1 8.5 8.5-1.1 1.1zm9.6 0l-1.1-1.1-8.5 8.5 1.1 1.1z',
+  person: 'M12 7.3a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM7.8 17a4.2 4.2 0 0 1 8.4 0z',
+  map: 'M7 9l3-1.3 4 1.3 3-1.3V15l-3 1.3-4-1.3L7 16.3z',
+};
+const GLYPH_WORDS: [string, RegExp][] = [
+  ['city', /\b(city|cities|capital|metropolis)\b/i],
+  ['castle', /\b(castle|fort|fortress|keep|citadel|stronghold|tower|wall)s?\b|wall\b/i],
+  ['temple', /\b(temple|shrine|church|chapel|monastery|abbey|cathedral|sanctum)s?\b|^temple/i],
+  ['ruin', /\bruin/i],
+  ['dungeon', /\b(dungeon|cave|cavern|mine|crypt|tomb|lair|catacomb|underlane)s?\b/i],
+  ['forest', /\b(forest|wood|woods|grove|jungle|thicket)\b|wood$/i],
+  ['mountain', /\b(mountain|peak|hill|volcano|crag|mount)s?\b|\bmt\.?\s/i],
+  ['port', /\b(port|harbou?r|dock|docks|coast|bay|haven)\b|haven$/i],
+  ['tavern', /\b(tavern|inn|pub|alehouse|winehouse)s?\b/i],
+  ['camp', /\b(camp|encampment|outpost)s?\b/i],
+  ['battle', /\b(battle|danger|war|monster|ambush|threat)s?\b/i],
+  ['person', /\b(character|npc|person|people|creature|monster|faction)s?\b/i],
+  ['town', /\b(town|village|hamlet|settlement|location|place|house|estate|manor|farm)s?\b/i],
+];
+
+/** The glyph for a pin's category, or for the place's name. */
+export function glyphFor(...hints: (string | null | undefined)[]): string | null {
+  for (const h of hints) {
+    if (!h) continue;
+    const key = h.toLowerCase().trim();
+    if (GLYPHS[key]) return key;
+    const hit = GLYPH_WORDS.find(([, re]) => re.test(h));
+    if (hit) return hit[0];
+  }
+  return null;
+}
+
+const marker = (glyph: string | null) =>
+  `<svg viewBox="0 0 24 32" aria-hidden="true"><path class="wa-pin-shape" d="M12 .5C5.6.5.5 5.6.5 12c0 8.3 11.5 19.3 11.5 19.3S23.5 20.3 23.5 12C23.5 5.6 18.4.5 12 .5z"/>${
+    glyph ? `<path class="wa-pin-glyph" fill-rule="evenodd" d="${GLYPHS[glyph]}"/>` : '<circle cx="12" cy="12" r="4.6"/>'
+  }</svg>`;
+
+const titleCase = (s: string) => s.trim().replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+const NOT_A_CATEGORY = new Set(['article', 'map', 'default', 'note', 'page', 'stub']);
 
 export function renderMap(data: Frontmatter, ctx: MapContext, opts: { player: boolean }): string {
   if (String(data.type ?? '').toLowerCase() !== 'map') return '';
@@ -72,8 +138,19 @@ export function renderMap(data: Frontmatter, ctx: MapContext, opts: { player: bo
   if (!url) {
     return opts.player ? '' : `<div class="wa-map-missing">Add an <code>image:</code> to this map’s frontmatter to show it.</div>`;
   }
-  return renderMapFigure(url, readPins(data), ctx, opts);
+  const layers = [{ name: typeof data.image_name === 'string' ? data.image_name : 'Map', url }];
+  if (Array.isArray(data.layers)) {
+    for (const l of data.layers as unknown[]) {
+      const r = (l && typeof l === 'object' ? l : { image: l }) as Record<string, unknown>;
+      const t = imageTarget(r.image);
+      const u = t ? ctx.env.resolveFile(t) : null;
+      if (u) layers.push({ name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : layerName(t!), url: u });
+    }
+  }
+  return renderMapFigure(url, readPins(data), ctx, { ...opts, layers, movable: true });
 }
+
+const layerName = (target: string) => titleCase(basename(target).replace(/\.[a-z0-9]+$/i, ''));
 
 /** A pin to draw: x/y in percent of the image, or raw Leaflet coordinates placed in the browser. */
 interface DrawPin extends Partial<MapPin> {
@@ -81,7 +158,16 @@ interface DrawPin extends Partial<MapPin> {
   lng?: number;
 }
 
-function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: { player: boolean; bounds?: 'auto' | null; height?: string | null }): string {
+interface FigureOpts {
+  player: boolean;
+  bounds?: 'auto' | null;
+  height?: string | null;
+  layers?: { name: string; url: string }[];
+  /** Frontmatter pins can be dragged in the editor (they carry data-src). */
+  movable?: boolean;
+}
+
+function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: FigureOpts): string {
   const pins = input.flatMap((p, i) => {
     if (p.gm && opts.player) return [];
     const t = p.link ? linkTarget(p.link) : '';
@@ -90,18 +176,26 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: {
     // Players never learn that a hidden article exists, not even from a pin.
     if (t && !href && opts.player) return [];
     const label = p.label || note?.title || (t ? basename(t) : `Pin ${i + 1}`);
-    return [{ p, i, label, note, href, missing: !!t && !href }];
+    // Category: the pin's own type, the linked note's type or a telling tag, then its kind.
+    const noteType = note?.type && !NOT_A_CATEGORY.has(note.type.toLowerCase()) ? note.type : null;
+    const tag = note?.tags.find((g) => glyphFor(g)) ?? null;
+    const cat = note?.type === 'map' ? 'Map' : titleCase(p.type || noteType || tag || (note ? categoryOf(note).kind : 'Place'));
+    const glyph = note?.type === 'map' ? 'map' : glyphFor(p.type, noteType, tag, label);
+    return [{ p, i, label, note, href, missing: !!t && !href, cat, glyph }];
   });
+  const catSlug = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   const pinHtml = pins
-    .map(({ p, i, label, note, href, missing }) => {
+    .map(({ p, i, label, note, href, missing, cat, glyph }) => {
       const cls = ['wa-pin', p.gm && 'wa-pin-gm', missing && 'wa-pin-missing', note?.type === 'map' && 'wa-pin-submap'].filter(Boolean).join(' ');
       const img = note ? ctx.fileUrl(note.image ?? note.banner) : null;
       const summary = note ? (note.summary ? plain(note.summary) : note.excerpt) : null;
       const pos = p.x != null && p.y != null ? `left:${p.x}%;top:${p.y}%` : 'left:-999px;top:-999px';
       const attrs = [
         `class="${cls}"`,
-        `style="${pos}"`,
+        `style="${pos}${p.color ? `;--pin-color:${p.color}` : ''}"`,
+        `data-cat="${escapeHtml(catSlug(cat))}"`,
+        opts.movable && p.src != null ? `data-src="${p.src}"` : '',
         p.x == null && p.lat != null ? `data-lat="${p.lat}" data-lng="${p.lng}"` : '',
         `data-i="${i}"`,
         `data-label="${escapeHtml(label)}"`,
@@ -110,23 +204,41 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: {
         img ? `data-img="${escapeHtml(img)}"` : '',
         p.gm ? 'data-gm="1"' : '',
       ].filter(Boolean).join(' ');
-      const inner = `<span class="wa-pin-marker">${MARKER}</span><span class="wa-pin-label">${escapeHtml(label)}</span>`;
+      const inner = `<span class="wa-pin-marker">${marker(glyph)}</span><span class="wa-pin-label">${escapeHtml(label)}</span>`;
       return href ? `<a ${attrs} href="${escapeHtml(href)}">${inner}</a>` : `<span ${attrs} tabindex="0">${inner}</span>`;
     })
     .join('');
 
   const sorted = [...pins].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const cats = new Map<string, { label: string; glyph: string | null; n: number }>();
+  for (const p of pins) {
+    const c = cats.get(catSlug(p.cat)) ?? { label: p.cat, glyph: p.glyph, n: 0 };
+    c.n++;
+    cats.set(catSlug(p.cat), c);
+  }
+  const filters =
+    cats.size > 1
+      ? `<div class="wa-map-filters" role="group" aria-label="Show categories">${[...cats]
+          .sort((a, b) => a[1].label.localeCompare(b[1].label))
+          .map(([slug, c]) => `<button type="button" class="wa-chip active" data-cat="${escapeHtml(slug)}" aria-pressed="true">${escapeHtml(c.label)} <span>${c.n}</span></button>`)
+          .join('')}</div>`
+      : '';
   const legend = pins.length
-    ? `<details class="wa-map-legend"><summary>Places on this map <span>${pins.length}</span></summary><input class="wa-map-search" type="search" placeholder="Find a place…" aria-label="Find a place on this map"><ul>${sorted
-        .map(({ i, label, p }) => `<li><button type="button" data-goto="${i}"${p.gm ? ' class="gm"' : ''}>${escapeHtml(label)}</button></li>`)
+    ? `<details class="wa-map-legend"><summary>Places on this map <span>${pins.length}</span></summary>${filters}<input class="wa-map-search" type="search" placeholder="Find a place…" aria-label="Find a place on this map"><ul>${sorted
+        .map(({ i, label, p, cat }) => `<li data-cat="${escapeHtml(catSlug(cat))}"><button type="button" data-goto="${i}"${p.gm ? ' class="gm"' : ''}>${escapeHtml(label)}</button></li>`)
         .join('')}</ul></details>`
+    : '';
+  const layers = opts.layers && opts.layers.length > 1
+    ? `<div class="wa-map-layers" role="group" aria-label="Map layers">${opts.layers
+        .map((l, i) => `<button type="button" data-layer="${escapeHtml(l.url)}"${i === 0 ? ' class="active" aria-pressed="true"' : ' aria-pressed="false"'}>${escapeHtml(l.name)}</button>`)
+        .join('')}</div>`
     : '';
 
   const height = opts.height && /^\d+(\.\d+)?(px|vh|em|rem)$/.test(opts.height) ? ` style="--map-h:${opts.height}"` : '';
   return `<figure class="wa-map"${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
 <div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${pinHtml}</div></div>
 <div class="wa-map-tools" role="toolbar" aria-label="Map controls"><button type="button" data-act="in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-act="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-act="reset" aria-label="Reset view" title="Reset view">⟲</button><button type="button" data-act="full" aria-label="Full screen" title="Full screen">⛶</button></div>
-<div class="wa-map-popup" hidden></div>
+${layers}<div class="wa-map-popup" hidden></div>
 ${legend}
 </figure>`;
 }
@@ -197,10 +309,17 @@ const GM_MARKER_RE = /^(gm|dm|secret|hidden|private)\b/i;
  */
 export function renderLeaflet(source: string, ctx: MapContext, opts: { player: boolean }): string {
   const cfg = parseLeafletBlock(source);
-  const imageRaw = (cfg.image ?? [])[0] ?? '';
-  // `image: [[A.png]], [[B.png]]` (layers) or a plain path: use the first.
-  const first = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/.exec(imageRaw)?.[1] ?? imageRaw.split(',')[0];
-  const url = first ? ctx.env.resolveFile(first.trim()) : null;
+  // `image: [[A.png]], [[B.png]]` or a list of images: the first is shown, the rest are layers.
+  const images = (cfg.image ?? []).flatMap((v) => {
+    const links = [...v.matchAll(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g)].map((m) => ({ target: m[1].trim(), name: m[2]?.trim() }));
+    return links.length ? links : v.split(',').map((t) => ({ target: t.trim(), name: undefined as string | undefined })).filter((l) => l.target);
+  });
+  const first = images[0]?.target ?? '';
+  const url = first ? ctx.env.resolveFile(first) : null;
+  const layers = images.flatMap((l) => {
+    const u = ctx.env.resolveFile(l.target);
+    return u ? [{ name: l.name || layerName(l.target), url: u }] : [];
+  });
   if (!url) {
     return opts.player
       ? ''
@@ -226,6 +345,7 @@ export function renderLeaflet(source: string, ctx: MapContext, opts: { player: b
       link: link && !/^https?:/i.test(link) ? link : undefined,
       label: description.replace(/^\[\[|\]\]$/g, '') || undefined,
       gm: GM_MARKER_RE.test(type),
+      ...(type && !/^default$/i.test(type) && !GM_MARKER_RE.test(type) ? { type } : {}),
     };
     if (bounds) {
       const [[lat0, lng0], [lat1, lng1]] = bounds;
@@ -240,7 +360,7 @@ export function renderLeaflet(source: string, ctx: MapContext, opts: { player: b
     }
     pins.push(pin);
   }
-  return renderMapFigure(url, pins, ctx, { player: opts.player, bounds: bounds ? null : 'auto', height: (cfg.height ?? [])[0] ?? null });
+  return renderMapFigure(url, pins, ctx, { player: opts.player, bounds: bounds ? null : 'auto', height: (cfg.height ?? [])[0] ?? null, layers });
 }
 
 const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
@@ -255,6 +375,7 @@ export function addPin(raw: string, pin: MapPin): string {
   if (pin.link) clean.link = pin.link;
   if (pin.label) clean.label = pin.label;
   if (pin.gm) clean.gm = true;
+  if (pin.type) clean.type = pin.type;
   const node = doc.createNode(clean);
   node.flow = true;
 
@@ -269,4 +390,20 @@ export function addPin(raw: string, pin: MapPin): string {
   const yamlText = doc.toString({ lineWidth: 0 }).trimEnd();
   const rest = fm ? raw.slice(fm[0].length) : raw;
   return `---\n${yamlText}\n---\n${rest}`;
+}
+
+/** Moves frontmatter pin number `src` to x/y (percent), keeping everything else as written. */
+export function movePin(raw: string, src: number, x: number, y: number): string {
+  const fm = FM_RE.exec(raw);
+  if (!fm) return raw;
+  const doc = YAML.parseDocument(fm[1] ?? '') as unknown as YAML.Document;
+  const pins = doc.get('pins');
+  if (!YAML.isSeq(pins)) return raw;
+  const pin = pins.items[src];
+  if (!YAML.isMap(pin)) return raw;
+  pin.set('x', Math.round(Math.min(100, Math.max(0, x)) * 10) / 10);
+  pin.set('y', Math.round(Math.min(100, Math.max(0, y)) * 10) / 10);
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);
+  return `---${eol}${yamlText}${eol}---${eol}${raw.slice(fm[0].length)}`;
 }
