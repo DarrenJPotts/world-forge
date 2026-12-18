@@ -117,8 +117,8 @@ export const assistantApi = {
     }
   },
   /** Answers a permission card. For a card left waiting after its reply ended, says what happened. */
-  answer: (runId: string | null, id: string, allow: boolean, message?: string): Promise<{ status: 'allowed' | 'denied'; outcome: string; changed: string[] } | undefined> =>
-    req('/api/assistant/permission', jsonInit('POST', { runId, id, allow, message })).then((r) => (r.status === 204 ? undefined : r.json())),
+  answer: (runId: string | null, id: string, allow: boolean, message?: string, chatId?: string | null): Promise<{ status: 'allowed' | 'denied'; outcome: string; changed: string[] } | undefined> =>
+    req('/api/assistant/permission', jsonInit('POST', { runId, id, allow, message, chatId })).then((r) => (r.status === 204 ? undefined : r.json())),
   stop: (runId: string) => req('/api/assistant/stop', jsonInit('POST', { runId })).then(() => undefined),
   chats: (): Promise<AssistantChat[]> => req('/api/assistant/chats').then((r) => r.json()),
   loadChat: (id: string): Promise<{ id: string; items: ChatItem[]; providerId: string; model: string }> => req(`/api/assistant/chats/${encodeURIComponent(id)}`).then((r) => r.json()),

@@ -159,7 +159,7 @@ export function AssistantPanel(props: Props) {
       // The reply that asked has ended; the server makes the change itself.
       set({ waiting: false, outcome: allow ? 'Saving…' : undefined, status: allow ? 'pending' : 'denied' });
       assistantApi
-        .answer(null, id, allow, message)
+        .answer(null, id, allow, message, chatId)
         .then((r) => {
           if (!r) return;
           set({ status: r.status, outcome: r.outcome });

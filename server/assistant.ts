@@ -431,7 +431,7 @@ export function mountAssistant(app: Express, vault: Vault) {
 
   // The user's answer to a permission card: { runId, id, allow, message? }.
   app.post('/api/assistant/permission', json, async (req, res) => {
-    const { runId, id, allow, message } = (req.body ?? {}) as Record<string, unknown>;
+    const { runId, id, allow, message, chatId } = (req.body ?? {}) as Record<string, unknown>;
     const resolve = typeof runId === 'string' && typeof id === 'string' ? runs.get(runId)?.pending.get(id) : undefined;
     const note = typeof message === 'string' && message.trim() ? message.trim() : undefined;
     if (resolve) {
@@ -440,7 +440,19 @@ export function mountAssistant(app: Express, vault: Vault) {
     }
     // A card answered after its reply ended.
     for (const [k, c] of lateCards) if (Date.now() - c.at > LATE_MS) lateCards.delete(k);
-    const card = typeof id === 'string' ? lateCards.get(id) : undefined;
+    let card = typeof id === 'string' ? lateCards.get(id) : undefined;
+    // After Worldforge restarts, the open card is still in the saved chat.
+    if (!card && typeof id === 'string' && typeof chatId === 'string') {
+      const saved = await loadChat(chatId);
+      const it = saved?.items.find((x): x is Extract<ChatItem, { kind: 'permission' }> => x.kind === 'permission' && x.id === id);
+      if (saved && it && it.status === 'pending' && it.waiting && WRITE_TOOLS.has(it.tool) && Date.now() - saved.updated < 7 * LATE_MS) {
+        try {
+          card = { tool: it.tool, input: validateInput(it.tool, it.input), before: it.before ?? null, chatId: saved.id, at: saved.updated };
+        } catch {
+          card = undefined;
+        }
+      }
+    }
     if (!card) throw new HttpError(404, 'That request is no longer waiting. Ask the assistant again.');
     lateCards.delete(id as string);
     const what = `${card.tool} ${String(card.input.path ?? card.input.from ?? '')}`.trim();
