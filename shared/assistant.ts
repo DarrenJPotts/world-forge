@@ -91,6 +91,8 @@ export type AssistantEvent =
   | { type: 'changed'; path: string }
   | { type: 'permission'; id: string; tool: string; input: Record<string, unknown>; before?: string | null }
   | { type: 'permission_closed'; id: string; allowed: boolean }
+  /** The reply ended while this change was still waiting: it can still be allowed. */
+  | { type: 'permission_waiting'; id: string }
   | { type: 'result'; ok: boolean; durationMs: number; tokens?: number; error?: string }
   | { type: 'error'; message: string };
 
@@ -99,7 +101,7 @@ export type ChatItem =
   | { kind: 'user'; text: string }
   | { kind: 'text'; text: string; streaming?: boolean }
   | { kind: 'tool'; id: string; name: string; input: Record<string, unknown>; result?: string; isError?: boolean }
-  | { kind: 'permission'; id: string; tool: string; input: Record<string, unknown>; before?: string | null; status: 'pending' | 'allowed' | 'denied' }
+  | { kind: 'permission'; id: string; tool: string; input: Record<string, unknown>; before?: string | null; status: 'pending' | 'allowed' | 'denied'; waiting?: boolean; outcome?: string }
   | { kind: 'result'; ok: boolean; durationMs: number; tokens?: number; error?: string }
   | { kind: 'error'; text: string };
 
@@ -120,6 +122,8 @@ export function applyEvent(items: ChatItem[], ev: AssistantEvent): ChatItem[] {
       return [...items, { kind: 'permission', id: ev.id, tool: ev.tool, input: ev.input, before: ev.before, status: 'pending' }];
     case 'permission_closed':
       return items.map((it) => (it.kind === 'permission' && it.id === ev.id ? { ...it, status: ev.allowed ? 'allowed' : 'denied' } : it));
+    case 'permission_waiting':
+      return items.map((it) => (it.kind === 'permission' && it.id === ev.id ? { ...it, waiting: true } : it));
     case 'result':
       return [...items.map((it) => (it.kind === 'text' && it.streaming ? { ...it, streaming: false } : it)), { kind: 'result', ok: ev.ok, durationMs: ev.durationMs, tokens: ev.tokens, error: ev.error }];
     case 'error':

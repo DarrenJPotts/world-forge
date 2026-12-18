@@ -151,9 +151,29 @@ export function AssistantPanel(props: Props) {
   };
 
   const answer = (id: string, allow: boolean, message?: string) => {
+    const card = items.find((x): x is Extract<ChatItem, { kind: 'permission' }> => x.kind === 'permission' && x.id === id);
+    if (!card) return;
+    const set = (patch: Partial<Extract<ChatItem, { kind: 'permission' }>>) => setItems((it) => it.map((x) => (x.kind === 'permission' && x.id === id ? { ...x, ...patch } : x)));
+    const failed = (e: unknown) => setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]);
+    if (card.waiting) {
+      // The reply that asked has ended; the server makes the change itself.
+      set({ waiting: false, outcome: allow ? 'Saving…' : undefined, status: allow ? 'pending' : 'denied' });
+      assistantApi
+        .answer(null, id, allow, message)
+        .then((r) => {
+          if (!r) return;
+          set({ status: r.status, outcome: r.outcome });
+          r.changed.forEach((p) => props.onChanged(p));
+        })
+        .catch((e) => {
+          set({ status: 'denied', outcome: (e as Error).message });
+          failed(e);
+        });
+      return;
+    }
     if (!runId) return;
-    setItems((it) => it.map((x) => (x.kind === 'permission' && x.id === id ? { ...x, status: allow ? 'allowed' : 'denied' } : x)));
-    assistantApi.answer(runId, id, allow, message).catch((e) => setItems((it) => [...it, { kind: 'error', text: (e as Error).message }]));
+    set({ status: allow ? 'allowed' : 'denied' });
+    assistantApi.answer(runId, id, allow, message).catch(failed);
   };
 
   const newChat = () => {
@@ -488,7 +508,7 @@ function Diff({ from, to }: { from: string; to: string }) {
 
 function PermissionCard({ item, onAnswer, live }: { item: Extract<ChatItem, { kind: 'permission' }>; onAnswer: (id: string, allow: boolean, message?: string) => void; live: boolean }) {
   const [instead, setInstead] = useState('');
-  const pending = item.status === 'pending' && live;
+  const pending = item.status === 'pending' && (live || !!item.waiting);
   const input = item.input as Record<string, string>;
   let title = describeTool(item.tool, input);
   let body: React.ReactNode = null;
@@ -513,7 +533,11 @@ function PermissionCard({ item, onAnswer, live }: { item: Extract<ChatItem, { ki
   return (
     <div className={`perm ${item.status}`}>
       <div className="perm-title">{title}</div>
-      {body && <div className="perm-body">{body}</div>}
+      {pending && (
+        <p className="perm-hint small">
+          {item.waiting ? 'The assistant’s reply has ended, but you can still allow this change.' : 'The assistant is waiting for your answer.'}
+        </p>
+      )}
       {pending ? (
         <div className="perm-actions">
           <button type="button" className="primary" onClick={() => onAnswer(item.id, true)}>
@@ -525,8 +549,11 @@ function PermissionCard({ item, onAnswer, live }: { item: Extract<ChatItem, { ki
           </button>
         </div>
       ) : (
-        <div className="perm-status small">{item.status === 'allowed' ? 'Allowed' : item.status === 'denied' ? 'Denied' : 'Not answered'}</div>
+        <div className="perm-status small">
+          {item.outcome ?? (item.status === 'allowed' ? 'Allowed' : item.status === 'denied' ? 'Denied' : 'Not answered')}
+        </div>
       )}
+      {body && <div className="perm-body">{body}</div>}
     </div>
   );
 }

@@ -29,6 +29,10 @@ test('stream events build the chat, with streamed text replaced by the final tex
   items = applyEvent(items, { type: 'permission', id: 'p1', tool: 'edit_note', input: {} });
   items = applyEvent(items, { type: 'permission_closed', id: 'p1', allowed: false });
   assert.equal((items[3] as Extract<ChatItem, { kind: 'permission' }>).status, 'denied');
+  // A card left waiting when the reply ends stays pending, and can still be answered.
+  items = applyEvent(items, { type: 'permission', id: 'p2', tool: 'write_note', input: { path: 'b.md' } });
+  items = applyEvent(items, { type: 'permission_waiting', id: 'p2' });
+  assert.deepEqual([(items[4] as Extract<ChatItem, { kind: 'permission' }>).status, (items[4] as Extract<ChatItem, { kind: 'permission' }>).waiting], ['pending', true]);
   items = applyEvent(items, { type: 'result', ok: true, durationMs: 1200 });
   assert.equal(items.at(-1)?.kind, 'result');
 });

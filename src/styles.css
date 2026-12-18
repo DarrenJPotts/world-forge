@@ -326,9 +326,10 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .perm-diff ins { text-decoration: none; background: rgba(116, 185, 138, 0.25); color: #bfe8c9; }
 .perm-diff del { background: rgba(201, 96, 96, 0.25); color: #f0b3ab; }
 .perm-plan { max-height: 340px; overflow: auto; font-size: 13.5px; }
-.perm-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.perm-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.perm-hint { margin: 0; padding: 6px 10px 0; color: var(--accent-2); }
 .perm-actions input { flex: 1 1 140px; min-width: 0; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
-.perm-status { padding: 5px 10px; color: var(--muted); border-top: 1px solid var(--line); }
+.perm-status { padding: 5px 10px; color: var(--muted); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .assistant-compose { border-top: 1px solid var(--line); padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 7px; }
 .assistant-context:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px 2px 5px; border: 1px solid var(--line); border-radius: 12px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
