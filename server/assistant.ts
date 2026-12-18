@@ -52,6 +52,9 @@ const CODEX_INTRO = `
 You are running inside Worldforge as its notes assistant, not as a coding agent. The
 working folder is the user's vault. Use only the tools from the "worldforge" MCP server to
 look at and change notes: shell commands and direct file edits are blocked here.
+edit_note, write_note and rename_note wait for the user to press Allow, which can take
+minutes. If such a call is still running, keep waiting for it (check on it again) rather
+than ending your reply or calling it again; the user is reading the change, not stuck.
 `.trim();
 
 const MAX_STEPS = 40;
@@ -61,9 +64,17 @@ interface Decision {
   message?: string;
 }
 
+interface Card {
+  tool: string;
+  input: Record<string, unknown>;
+  before: string | null;
+}
+
 interface Run {
   abort: AbortController;
   pending: Map<string, (d: Decision) => void>;
+  /** What each permission card asked, so it can still be answered after the reply ends. */
+  cards: Map<string, Card>;
 }
 
 interface Chat {
@@ -79,9 +90,17 @@ interface Chat {
   codexThreads?: Record<string, string>;
   /** Brought in from another app (Claudian). */
   source?: string;
+  /** Changes the user answered after the reply that asked for them ended; told to the assistant next time. */
+  lateNotes?: string[];
 }
 
 const runs = new Map<string, Run>();
+/**
+ * Changes still waiting for the user's answer after the reply that asked for them ended (Codex
+ * sometimes stops waiting). Allowing one later still makes the change. Kept for a day.
+ */
+const lateCards = new Map<string, Card & { chatId: string; at: number }>();
+const LATE_MS = 24 * 60 * 60 * 1000;
 
 /** The MCP server Codex uses for one message, by its secret token. */
 const mcpRuns = new Map<string, { tools: ToolSpec[]; call: (name: string, args: unknown) => Promise<{ content: string; isError: boolean }> }>();
@@ -217,11 +236,13 @@ export function mountAssistant(app: Express, vault: Vault) {
     chat.providerId = provider.id;
     chat.model = model;
     const context = contextBlock({ notePath: str(body.notePath), selection: str(body.selection), mentions });
-    chat.messages.push({ role: 'user', text: context ? `${body.prompt.trim()}\n\n${context}` : body.prompt.trim() });
+    const late = chat.lateNotes?.length ? `(Since your last reply: ${chat.lateNotes.join(' ')})` : '';
+    chat.lateNotes = undefined;
+    chat.messages.push({ role: 'user', text: [body.prompt.trim(), context, late].filter(Boolean).join('\n\n') });
     chat.items.push({ kind: 'user', text: body.prompt.trim() });
 
     const runId = randomUUID();
-    const run: Run = { abort: new AbortController(), pending: new Map() };
+    const run: Run = { abort: new AbortController(), pending: new Map(), cards: new Map() };
     runs.set(runId, run);
 
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -249,6 +270,7 @@ export function mountAssistant(app: Express, vault: Vault) {
       const id = randomUUID();
       const decision = new Promise<Decision>((resolve) => {
         run.pending.set(id, resolve);
+        run.cards.set(id, { tool, input, before });
         run.abort.signal.addEventListener('abort', () => resolve({ allow: false, message: 'Stopped by the user.' }), { once: true });
       });
       send({ type: 'permission', id, tool, input, before });
@@ -377,7 +399,17 @@ export function mountAssistant(app: Express, vault: Vault) {
       send({ type: 'result', ok: false, durationMs: Date.now() - started, tokens: tokens || undefined, error: 'see above' });
     } finally {
       runs.delete(runId);
-      chat.items = chat.items.map((it) => (it.kind === 'permission' && it.status === 'pending' ? { ...it, status: 'denied' } : it));
+      // A reply can end (Codex gives up waiting) with a change still waiting for the user. Unless
+      // they stopped it, leave the card open: allowing it later still makes the change.
+      if (!run.abort.signal.aborted) {
+        for (const id of run.pending.keys()) {
+          const card = run.cards.get(id);
+          if (!card) continue;
+          lateCards.set(id, { ...card, chatId: chat.id, at: Date.now() });
+          send({ type: 'permission_waiting', id });
+        }
+      }
+      chat.items = chat.items.map((it) => (it.kind === 'permission' && it.status === 'pending' && !lateCards.has(it.id) ? { ...it, status: 'denied' } : it));
       chat.updated = Date.now();
       await saveChat(chat).catch((e) => console.error('Could not save the chat:', e));
       if (open) res.end();
@@ -398,12 +430,51 @@ export function mountAssistant(app: Express, vault: Vault) {
   app.delete('/api/assistant/mcp/:token', (_req, res) => void res.status(204).end());
 
   // The user's answer to a permission card: { runId, id, allow, message? }.
-  app.post('/api/assistant/permission', json, (req, res) => {
+  app.post('/api/assistant/permission', json, async (req, res) => {
     const { runId, id, allow, message } = (req.body ?? {}) as Record<string, unknown>;
     const resolve = typeof runId === 'string' && typeof id === 'string' ? runs.get(runId)?.pending.get(id) : undefined;
-    if (!resolve) throw new HttpError(404, 'That request is no longer waiting');
-    resolve({ allow: allow === true, message: typeof message === 'string' && message.trim() ? message.trim() : undefined });
-    res.status(204).end();
+    const note = typeof message === 'string' && message.trim() ? message.trim() : undefined;
+    if (resolve) {
+      resolve({ allow: allow === true, message: note });
+      return void res.status(204).end();
+    }
+    // A card answered after its reply ended.
+    for (const [k, c] of lateCards) if (Date.now() - c.at > LATE_MS) lateCards.delete(k);
+    const card = typeof id === 'string' ? lateCards.get(id) : undefined;
+    if (!card) throw new HttpError(404, 'That request is no longer waiting. Ask the assistant again.');
+    lateCards.delete(id as string);
+    const what = `${card.tool} ${String(card.input.path ?? card.input.from ?? '')}`.trim();
+    let status: 'allowed' | 'denied' = 'denied';
+    let outcome: string;
+    let changed: string[] = [];
+    let told: string;
+    if (allow === true) {
+      try {
+        const prepared = await prepareWrite(vault, card.tool, card.input as Record<string, string>);
+        // Don't make a change against a note that has moved on since the user saw it.
+        if ((prepared.before ?? null) !== (card.before ?? null)) throw new ToolError('The note changed after the assistant asked, so this change was not made. Ask the assistant again.');
+        const done = await prepared.run();
+        status = 'allowed';
+        outcome = done.text;
+        changed = done.changed;
+        told = `the user allowed your earlier change after your reply ended: ${done.text}`;
+      } catch (e) {
+        if (!(e instanceof ToolError)) throw e;
+        outcome = e.message;
+        told = `the user allowed your earlier change (${what}) after your reply ended, but it could not be made: ${e.message}`;
+      }
+    } else {
+      outcome = 'Denied.';
+      told = `the user said no to your earlier change (${what})${note ? `: ${note}` : '.'}`;
+    }
+    const chat = await loadChat(card.chatId);
+    if (chat) {
+      chat.items = chat.items.map((it) => (it.kind === 'permission' && it.id === id ? { ...it, status, waiting: false, outcome } : it));
+      (chat.lateNotes ??= []).push(told.charAt(0).toUpperCase() + told.slice(1));
+      chat.updated = Date.now();
+      await saveChat(chat);
+    }
+    res.json({ status, outcome, changed });
   });
 
   app.post('/api/assistant/stop', json, (req, res) => {

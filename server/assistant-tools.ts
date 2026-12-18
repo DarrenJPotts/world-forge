@@ -14,6 +14,10 @@ export interface ToolSpec {
 
 const str = (description: string) => ({ type: 'string', description });
 
+/** Said on every tool that changes notes. */
+const ASKS =
+  ' Worldforge shows the user the change with Allow and Deny buttons, and this call returns only when they answer, which can take several minutes. Wait for the result: do not end your reply, retry or try another way while it is pending.';
+
 export const TOOLS: ToolSpec[] = [
   {
     name: 'list_notes',
@@ -32,17 +36,17 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'edit_note',
-    description: 'Change part of a note: replaces old_text with new_text. old_text must appear exactly once in the note, so include enough surrounding words. Read the note first.',
+    description: 'Change part of a note: replaces old_text with new_text. old_text must appear exactly once in the note, so include enough surrounding words. Read the note first.' + ASKS,
     parameters: { type: 'object', properties: { path: str('Vault-relative path of the note'), old_text: str('The exact text to replace'), new_text: str('The text to put in its place') }, required: ['path', 'old_text', 'new_text'] },
   },
   {
     name: 'write_note',
-    description: 'Create a note, or replace a whole note. Prefer edit_note for changes to an existing note.',
+    description: 'Create a note, or replace a whole note. Prefer edit_note for changes to an existing note.' + ASKS,
     parameters: { type: 'object', properties: { path: str('Vault-relative path ending in .md'), content: str('The full Markdown text of the note') }, required: ['path', 'content'] },
   },
   {
     name: 'rename_note',
-    description: 'Rename or move a note. Links to it in other notes are updated.',
+    description: 'Rename or move a note. Links to it in other notes are updated.' + ASKS,
     parameters: { type: 'object', properties: { from: str('Current vault-relative path'), to: str('New vault-relative path ending in .md') }, required: ['from', 'to'] },
   },
 ];
