@@ -253,17 +253,25 @@ export interface CategoryNode {
   type: string | null;
 }
 
-/** The folder most of these notes live in ("" for the vault root, or when there are none). */
+/**
+ * Where these notes live: the deepest folder that holds more than half of them ("" for the
+ * vault root, or when there are none). Characters spread over NPCs/Umbar, NPCs/Valehall… give
+ * the NPCs folder, not whichever subfolder happens to be biggest.
+ */
 export function usualFolder(notes: { path: string }[]): string {
-  const counts = new Map<string, number>();
-  for (const n of notes) {
-    const dir = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
-    counts.set(dir, (counts.get(dir) ?? 0) + 1);
+  let folder = '';
+  for (;;) {
+    const prefix = folder ? folder + '/' : '';
+    const counts = new Map<string, number>();
+    for (const n of notes) {
+      if (!n.path.startsWith(prefix)) continue;
+      const rest = n.path.slice(prefix.length);
+      if (rest.includes('/')) counts.set(rest.slice(0, rest.indexOf('/')), (counts.get(rest.slice(0, rest.indexOf('/'))) ?? 0) + 1);
+    }
+    const next = [...counts].find(([, c]) => c * 2 > notes.length);
+    if (!next) return folder;
+    folder = prefix + next[0];
   }
-  let best = '';
-  let most = 0;
-  for (const [dir, c] of counts) if (c > most || (c === most && collator.compare(dir, best) < 0)) [best, most] = [dir, c];
-  return best;
 }
 
 /** Groups visible notes into categories (by type, else by top-level folder). */

@@ -19,6 +19,22 @@ test('usualFolder picks the folder most of the notes are in', () => {
   assert.equal(usualFolder([]), '');
   assert.equal(usualFolder([note('Root.md')]), '');
   assert.equal(usualFolder([note('Lore/A.md'), note('World/B.md'), note('World/C.md')]), 'World');
-  // A tie goes to the first folder alphabetically, so it doesn't jump around.
-  assert.equal(usualFolder([note('World/B.md'), note('Lore/A.md')]), 'Lore');
+  // No folder holds more than half: the vault root.
+  assert.equal(usualFolder([note('World/B.md'), note('Lore/A.md')]), '');
+  // The deepest folder with a majority, not the biggest subfolder.
+  const npcs = ['NPCs/Umbar/A', 'NPCs/Umbar/B', 'NPCs/Umbar/C', 'NPCs/Vale/D', 'NPCs/Vale/E', 'NPCs/Ashveil/F', 'G'].map((p) => note(`03 - Characters/${p}.md`));
+  assert.equal(usualFolder(npcs), '03 - Characters/NPCs');
+  assert.equal(usualFolder([note('Atlas/Places/A.md'), note('Atlas/Places/B.md')]), 'Atlas/Places');
+});
+
+test('the Session prep and Quest templates', async () => {
+  const { BUILTIN_TEMPLATES } = await import('../shared/templates');
+  const { RECAP_HEADING_RE } = await import('../shared/sessions');
+  const prep = BUILTIN_TEMPLATES.find((t) => t.id === 'session-prep')!;
+  // A prep note joins the Sessions category, and its first section feeds the Session log.
+  assert.match(prep.content, /^type: session$/m);
+  assert.ok(RECAP_HEADING_RE.test(/^## (.+)$/m.exec(prep.content)![1]));
+  const quest = BUILTIN_TEMPLATES.find((t) => t.id === 'quest')!;
+  assert.match(quest.content, /^type: quest$/m);
+  assert.match(quest.content, /^## GM Notes$/m);
 });

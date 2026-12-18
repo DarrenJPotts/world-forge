@@ -32,9 +32,13 @@ export function NewNoteDialog(props: {
     const vaultTemplates = props.notes
       .filter((n) => n.path.toLowerCase().startsWith(prefix))
       .map((n) => ({ id: `vault:${n.path}`, name: `${n.title} (vault template)`, folder: '', load: () => api.read(n.path) }));
-    // A template starts in the folder where notes of its type already live, else its usual folder.
+    // A template starts in the folder where notes of its type already live, else in the vault's
+    // own folder of that name ("Sessions" is "02 - Sessions" here), else its usual folder.
     const home = (type: string) => usualFolder(props.notes.filter((n) => n.type?.trim().toLowerCase() === type));
-    return [...BUILTIN_TEMPLATES.map((t) => ({ id: t.id, name: t.name, folder: home(t.id) || t.folder, load: async () => t.content })), ...vaultTemplates];
+    const tops = [...new Set(props.notes.filter((n) => n.path.includes('/')).map((n) => n.path.slice(0, n.path.indexOf('/'))))];
+    const named = (folder: string) => tops.find((t) => t.replace(/^\d+\s*[-.)]\s*/, '').trim().toLowerCase() === folder.toLowerCase()) ?? '';
+    const typeOf = (content: string) => /^type:\s*(\S+)/m.exec(content)?.[1].toLowerCase() ?? '';
+    return [...BUILTIN_TEMPLATES.map((t) => ({ id: t.id, name: t.name, folder: home(typeOf(t.content) || t.id) || named(t.folder) || t.folder, load: async () => t.content })), ...vaultTemplates];
   }, [props.notes, props.templatesFolder]);
 
   const [title, setTitle] = useState(props.initialTitle);
