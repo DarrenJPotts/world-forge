@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { BUILTIN_TEMPLATES, applyTemplate, safeFileName } from '../../shared/templates';
 import type { NoteMeta } from '../../shared/types';
+import { usualFolder } from '../../shared/layout';
 
 interface Choice {
   id: string;
@@ -19,6 +20,8 @@ export function NewNoteDialog(props: {
   initialFolder?: string;
   /** Make a folder (with its first article) rather than just an article. */
   initialKind?: 'note' | 'folder';
+  /** From a category made from `type:`: start on that type's template, and give the article that type. */
+  initialType?: string;
   templatesFolder: string;
   notes: NoteMeta[];
   onCancel: () => void;
@@ -29,13 +32,18 @@ export function NewNoteDialog(props: {
     const vaultTemplates = props.notes
       .filter((n) => n.path.toLowerCase().startsWith(prefix))
       .map((n) => ({ id: `vault:${n.path}`, name: `${n.title} (vault template)`, folder: '', load: () => api.read(n.path) }));
-    return [...BUILTIN_TEMPLATES.map((t) => ({ id: t.id, name: t.name, folder: t.folder, load: async () => t.content })), ...vaultTemplates];
+    // A template starts in the folder where notes of its type already live, else its usual folder.
+    const home = (type: string) => usualFolder(props.notes.filter((n) => n.type?.trim().toLowerCase() === type));
+    return [...BUILTIN_TEMPLATES.map((t) => ({ id: t.id, name: t.name, folder: home(t.id) || t.folder, load: async () => t.content })), ...vaultTemplates];
   }, [props.notes, props.templatesFolder]);
 
   const [title, setTitle] = useState(props.initialTitle);
-  const [templateId, setTemplateId] = useState(props.initialTitle ? 'character' : 'blank');
+  const type = props.initialType?.trim().toLowerCase();
+  // A type with no built-in template (type: tavern) starts blank, and gets the type on create.
+  const typeTemplate = type && choices.some((c) => c.id === type) ? type : null;
+  const [templateId, setTemplateId] = useState(typeTemplate ?? (props.initialTitle ? 'character' : 'blank'));
   const [kind, setKind] = useState<'note' | 'folder'>(props.initialKind ?? 'note');
-  const [folder, setFolder] = useState(() => props.initialFolder ?? choices.find((c) => c.id === templateId)?.folder ?? '');
+  const [folder, setFolder] = useState(() => props.initialFolder ?? (type && !typeTemplate ? usualFolder(props.notes.filter((n) => n.type?.trim().toLowerCase() === type)) : choices.find((c) => c.id === templateId)?.folder) ?? '');
   const [folderName, setFolderName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +89,10 @@ export function NewNoteDialog(props: {
     setError(null);
     try {
       const choice = choices.find((c) => c.id === templateId) ?? choices[0];
-      await props.onCreate(path, applyTemplate(await choice.load(), name));
+      let content = applyTemplate(await choice.load(), name);
+      // Keep it in the category it was made from.
+      if (type && !typeTemplate && choice.id === 'blank') content = content.replace(/^---\n/, `---\ntype: ${type}\n`);
+      await props.onCreate(path, content);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

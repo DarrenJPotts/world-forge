@@ -232,6 +232,8 @@ export interface Category {
   sort: string;
   /** The top-level folder, for folder-based categories. */
   folder: string | null;
+  /** The `type` value, for categories made from `type:` rather than a folder. */
+  type: string | null;
   notes: NoteMeta[];
 }
 
@@ -247,6 +249,21 @@ export interface CategoryNode {
   trail: { label: string; slugPath: string }[];
   /** The vault folder this node stands for, if any. */
   folder: string | null;
+  /** The `type` value, on the top node of a category made from `type:`. */
+  type: string | null;
+}
+
+/** The folder most of these notes live in ("" for the vault root, or when there are none). */
+export function usualFolder(notes: { path: string }[]): string {
+  const counts = new Map<string, number>();
+  for (const n of notes) {
+    const dir = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
+    counts.set(dir, (counts.get(dir) ?? 0) + 1);
+  }
+  let best = '';
+  let most = 0;
+  for (const [dir, c] of counts) if (c > most || (c === most && collator.compare(dir, best) < 0)) [best, most] = [dir, c];
+  return best;
 }
 
 /** Groups visible notes into categories (by type, else by top-level folder). */
@@ -254,7 +271,7 @@ export function categorize(notes: NoteMeta[]): Category[] {
   const bySlug = new Map<string, Category>();
   for (const n of notes) {
     const info = categoryOf(n);
-    const cat = bySlug.get(info.slug) ?? { slug: info.slug, label: info.label, sort: info.sort, folder: info.fromFolder ? n.path.slice(0, n.path.indexOf('/')) : null, notes: [] };
+    const cat = bySlug.get(info.slug) ?? { slug: info.slug, label: info.label, sort: info.sort, folder: info.fromFolder ? n.path.slice(0, n.path.indexOf('/')) : null, type: info.fromFolder ? null : (n.type?.trim().toLowerCase() || null), notes: [] };
     cat.notes.push(n);
     bySlug.set(info.slug, cat);
   }
@@ -263,13 +280,13 @@ export function categorize(notes: NoteMeta[]): Category[] {
 
 /** A category's subfolders as a tree, in natural order ("Session 9" before "Session 10"). */
 export function categoryTree(cat: Category, subfolders = true): CategoryNode {
-  const root: CategoryNode = { slugPath: cat.slug, label: cat.label, notes: [], children: [], total: 0, trail: [{ label: cat.label, slugPath: cat.slug }], folder: cat.folder };
+  const root: CategoryNode = { slugPath: cat.slug, label: cat.label, notes: [], children: [], total: 0, trail: [{ label: cat.label, slugPath: cat.slug }], folder: cat.folder, type: cat.type };
   for (const n of cat.notes) {
     let node = root;
     for (const f of subfolders ? folderTrail(n) : []) {
       let child = node.children.find((c) => c.slugPath === f.slugPath);
       if (!child) {
-        child = { slugPath: f.slugPath, label: f.label, notes: [], children: [], total: 0, trail: [...node.trail, { label: f.label, slugPath: f.slugPath }], folder: f.folder };
+        child = { slugPath: f.slugPath, label: f.label, notes: [], children: [], total: 0, trail: [...node.trail, { label: f.label, slugPath: f.slugPath }], folder: f.folder, type: null };
         node.children.push(child);
       }
       node = child;
