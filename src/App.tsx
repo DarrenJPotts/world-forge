@@ -98,7 +98,7 @@ export default function App() {
   // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
   const [viewAs, setViewAs] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
-  const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder' } | null>(null);
+  const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder'; type?: string } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [deleting, setDeleting] = useState<{ path: string; isFolder: boolean } | null>(null);
   // The last delete, for its Undo button.
@@ -729,7 +729,7 @@ export default function App() {
         onNew={() => setNewNote({ title: '' })}
         onRename={startRename}
         onDelete={playerView ? undefined : startDelete}
-        onNewIn={playerView ? undefined : (folder) => setNewNote({ title: '', folder })}
+        onNewIn={playerView ? undefined : (folder, type) => setNewNote({ title: '', folder, type })}
       />
 
       <main className="main">
@@ -844,6 +844,7 @@ export default function App() {
           <div className="workspace mode-read page-with-tools">
             {view.kind === 'category' && !playerView && categoryNode && (
               <div className="page-tools">
+                {!categoryNode.folder && categoryNode.type && <button onClick={() => setNewNote({ title: '', type: categoryNode.type! })}>+ New article here</button>}
                 {categoryNode.folder && (
                   <>
                     <button onClick={() => setNewNote({ title: '', folder: categoryNode.folder! })}>+ New article here</button>
@@ -961,6 +962,7 @@ export default function App() {
           initialTitle={newNote.title}
           initialFolder={newNote.folder}
           initialKind={newNote.kind}
+          initialType={newNote.type}
           templatesFolder={info.templatesFolder}
           notes={index?.notes ?? []}
           onCancel={() => setNewNote(null)}

@@ -69,7 +69,7 @@ function useExpanded(currentHash: string | null) {
 }
 
 /** One row of the category tree: an arrow to expand or collapse it, and the name to open it. */
-function CategoryLink(props: { node: CategoryNode; currentHash: string | null; depth: number; open: Set<string>; toggle: (slugPath: string) => void; onNewIn?: (folder: string) => void }) {
+function CategoryLink(props: { node: CategoryNode; currentHash: string | null; depth: number; open: Set<string>; toggle: (slugPath: string) => void; onNewIn?: (folder?: string, type?: string) => void }) {
   const { node, currentHash, depth, open, toggle, onNewIn } = props;
   const href = `#/category/${node.slugPath}`;
   const hasChildren = node.children.length > 0;
@@ -94,8 +94,14 @@ function CategoryLink(props: { node: CategoryNode; currentHash: string | null; d
           <span className="cat-name">{node.label}</span>
           <span className="count">{node.total}</span>
         </a>
-        {onNewIn && node.folder && (
-          <button type="button" className="row-add" title={`New article or folder in “${node.label}”`} aria-label={`New in ${node.label}`} onClick={() => onNewIn(node.folder!)}>
+        {onNewIn && (node.folder || node.type) && (
+          <button
+            type="button"
+            className="row-add"
+            title={node.folder ? `New article or folder in “${node.label}”` : `New article in “${node.label}”`}
+            aria-label={`New in ${node.label}`}
+            onClick={() => (node.folder ? onNewIn(node.folder) : onNewIn(undefined, node.type!))}
+          >
             {PLUS}
           </button>
         )}
@@ -251,8 +257,8 @@ export function Sidebar(props: {
   currentHash: string | null;
   onNew: () => void;
   onRename: (path: string, isFolder: boolean) => void;
-  /** Off in Player view. */
-  onNewIn?: (folder: string) => void;
+  /** Off in Player view. A category made from `type:` passes its type and no folder. */
+  onNewIn?: (folder?: string, type?: string) => void;
   /** Off in Player view. */
   onDelete?: (path: string, isFolder: boolean) => void;
 }) {
