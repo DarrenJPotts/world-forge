@@ -38,3 +38,18 @@ test('the Session prep and Quest templates', async () => {
   assert.match(quest.content, /^type: quest$/m);
   assert.match(quest.content, /^## GM Notes$/m);
 });
+
+test("a subfolder page lists notes of other types kept in that folder", () => {
+  const cats = categorize([
+    note('02 - Sessions/Session 26/0. Prep.md'),
+    note('02 - Sessions/Session 26/The Hunt for Fum.md', 'quest'),
+    note('Atlas/Places/Ashveil.md', 'settlement'),
+    note('Atlas/Dolmir.md'),
+  ]);
+  const sessions = categoryTree(cats.find((c) => c.folder === '02 - Sessions')!);
+  assert.deepEqual(sessions.children[0].notes.map((n) => n.title), ['0. Prep', 'The Hunt for Fum']);
+  // Still under Quests as well.
+  assert.equal(cats.find((c) => c.type === 'quest')!.notes.length, 1);
+  // Atlas has no notes of its own in Places, so the settlements are not copied there.
+  assert.deepEqual(cats.find((c) => c.folder === 'Atlas')!.notes.map((n) => n.title), ['Dolmir']);
+});
