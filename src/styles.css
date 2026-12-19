@@ -37,7 +37,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 .app { --left: 270px; --right: 260px; display: grid; grid-template-columns: var(--left) minmax(0, 1fr) var(--right); height: 100%; }
 .app > .sidebar { grid-column: 1; }
 .app > .panes { grid-column: 2; display: flex; min-width: 0; min-height: 0; }
-.panes > .main { flex: 1 1 0; }
+.panes > .main { flex: 1 1 0; position: relative; }
+/* Where a dragged tab would go: the far half splits or moves it, the whole page takes one from the other pane. */
+.pane-drop { position: absolute; z-index: 25; top: 35px; bottom: 0; left: 0; right: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; background: rgba(200, 161, 90, 0.1); border: 2px dashed var(--accent); border-radius: 4px; }
+.pane-drop.half { left: 50%; }
+.pane-drop.half.in-side { left: 0; right: 50%; }
+.pane-drop span { padding: 6px 14px; border-radius: 4px; background: var(--bg-3); color: var(--accent-2); font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
 /* Side by side: the side pane is the app again, in a frame, with only its tabs and page. */
 .side-frame { flex: 0 0 50%; min-width: 320px; max-width: calc(100% - 320px); border: 0; background: var(--bg); }
 .pane-resizer { flex: none; width: 7px; margin: 0 -3px; position: relative; z-index: 2; cursor: col-resize; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }

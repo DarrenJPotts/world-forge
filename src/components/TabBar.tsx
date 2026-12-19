@@ -19,11 +19,18 @@ export function TabBar(props: {
   onSplit?: () => void;
   /** In the side pane: close it. */
   onCloseSplit?: () => void;
+  /** Drag and drop between panes: the data type this bar's tabs carry (their page's address)... */
+  dragType?: string;
+  /** ...and the other pane's, whose tabs dropped here move here, at that position. */
+  foreignType?: string;
+  onDropForeign?: (hash: string, at: number) => void;
 }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const dragId = useRef<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+  // A tab from the other pane is being dragged over this bar.
+  const isForeign = (e: React.DragEvent) => !!props.foreignType && e.dataTransfer.types.includes(props.foreignType);
 
   // Keep the active tab in view when there are more tabs than fit.
   useEffect(() => {
@@ -42,7 +49,14 @@ export function TabBar(props: {
   }, [menu]);
 
   return (
-    <div className="tab-bar" role="tablist" aria-label="Open pages">
+    <div
+      className="tab-bar"
+      role="tablist"
+      aria-label="Open pages"
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+      }}
+    >
       <div
         className="tab-strip"
         ref={strip}
@@ -50,13 +64,18 @@ export function TabBar(props: {
           if (strip.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current.scrollLeft += e.deltaY;
         }}
         onDragOver={(e) => {
-          if (dragId.current && e.target === e.currentTarget) {
+          if ((dragId.current || isForeign(e)) && e.target === e.currentTarget) {
             e.preventDefault();
             setDropAt(props.tabs.tabs.length);
           }
         }}
         onDrop={(e) => {
-          if (dragId.current && dropAt !== null) props.onMove(dragId.current, dropAt);
+          // A tab from the other pane first: only those carry its type.
+          if (isForeign(e)) {
+            const hash = e.dataTransfer.getData(props.foreignType!);
+            if (hash) props.onDropForeign?.(hash, dropAt ?? props.tabs.tabs.length);
+          } else if (dragId.current && dropAt !== null) props.onMove(dragId.current, dropAt);
+          dragId.current = null;
           e.preventDefault();
           setDropAt(null);
         }}
@@ -94,13 +113,14 @@ export function TabBar(props: {
                 dragId.current = tab.id;
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', title);
+                if (props.dragType) e.dataTransfer.setData(props.dragType, tab.hash);
               }}
               onDragEnd={() => {
                 dragId.current = null;
                 setDropAt(null);
               }}
               onDragOver={(e) => {
-                if (!dragId.current) return;
+                if (!dragId.current && !isForeign(e)) return;
                 e.preventDefault();
                 e.stopPropagation();
                 const r = e.currentTarget.getBoundingClientRect();
