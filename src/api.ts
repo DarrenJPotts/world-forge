@@ -1,4 +1,4 @@
-import type { VaultIndex, VaultInfo } from '../shared/types';
+import type { DesktopStatus, VaultIndex, VaultInfo } from '../shared/types';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
 
@@ -17,6 +17,9 @@ const writeInit = (method: string, body: string): RequestInit => ({
 
 export const api = {
   info: (): Promise<VaultInfo> => req('/api/info').then((r) => r.json()),
+  /** The desktop app's update status; null outside the desktop app. */
+  desktop: (): Promise<DesktopStatus | null> => fetch('/api/desktop').then((r) => (r.ok ? r.json() : null), () => null),
+  restart: () => req('/api/desktop/restart', writeInit('POST', '')).then(() => undefined),
   index: (): Promise<VaultIndex> => req('/api/index').then((r) => r.json()),
   read: (path: string) => req(`/api/note${q(path)}`).then((r) => r.text()),
   save: (path: string, text: string) => req(`/api/note${q(path)}`, writeInit('PUT', text)).then(() => undefined),

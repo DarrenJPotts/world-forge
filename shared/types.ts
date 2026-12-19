@@ -63,6 +63,15 @@ export interface VaultInfo {
   players: string[];
 }
 
+/** The desktop app's build, and a newer one waiting for a restart (build numbers are build times). */
+export interface DesktopStatus {
+  build: number;
+  /** Running a quick update rather than the copy that came with the installer. */
+  staged: boolean;
+  /** A newer build that a restart would run, or null. */
+  ready: number | null;
+}
+
 /** Category name (plural) and article kind (singular) for each article type. */
 export const TYPES: Record<string, { category: string; singular: string }> = {
   character: { category: 'Characters', singular: 'Character' },

@@ -50,6 +50,21 @@ The installer puts Worldforge in the Start menu and on the desktop. It isn't cod
 - **Same data as the browser version.** Assistant providers, chats and the remembered vault (`desktop.json`) are all in `~/.worldforge`. The app answers only on this computer (127.0.0.1, port 4319, or another free port if that one is busy).
 - Links to the web open in your normal browser.
 
+### Quick updates
+
+Once the app is installed, most changes don't need the installer again:
+
+```powershell
+npm run desktop:update
+```
+
+This builds the editor and the server (a few seconds) and puts them in `~/.worldforge/app`. A running Worldforge shows **A Worldforge update is ready** with a **Restart now** button; it saves your typing first, and the restart takes a couple of seconds. Close the bar to restart later; the next start uses the new build anyway.
+
+- **Help** in the menu shows which build is running, and whether it is a quick update.
+- A new Electron version (or a new dependency with native code) still needs `npm run desktop:dist` and the installer. A quick update built for another Electron is ignored, and so is one older than the installed app.
+- If a quick update fails to load, the app opens with the copy that came with the installer. Deleting `~/.worldforge/app` also goes back to that copy.
+- Only the newest two quick updates are kept.
+
 ## Publishing the player site
 
 ```powershell
