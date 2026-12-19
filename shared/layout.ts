@@ -57,8 +57,8 @@ const linkTarget = (v: unknown) => {
 };
 
 /** Subfolders below the category's top folder, each with its slug path. */
-function folderTrail(n: NoteMeta): { label: string; slugPath: string; folder: string }[] {
-  let slugPath = categoryOf(n).slug;
+function folderTrail(n: NoteMeta, catSlug = categoryOf(n).slug): { label: string; slugPath: string; folder: string }[] {
+  let slugPath = catSlug;
   const parts = n.path.split('/');
   return parts.slice(1, -1).map((seg, i) => {
     slugPath += '/' + (slugify(seg) || 'folder');
@@ -283,6 +283,17 @@ export function categorize(notes: NoteMeta[]): Category[] {
     cat.notes.push(n);
     bySlug.set(info.slug, cat);
   }
+  // A subfolder page shows the whole folder: a quest (type: quest) kept in a session's folder
+  // is listed there too, as well as under Quests. Only in subfolders the category already has
+  // notes of its own in, so a type kept in its own folder doesn't get copied in wholesale.
+  const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  for (const cat of bySlug.values()) {
+    if (!cat.folder) continue;
+    const own = new Set(cat.notes.map((n) => dirOf(n.path).toLowerCase()).filter((d) => d.includes('/')));
+    if (!own.size) continue;
+    const mine = new Set(cat.notes.map((n) => n.path));
+    for (const n of notes) if (!mine.has(n.path) && own.has(dirOf(n.path).toLowerCase())) cat.notes.push(n);
+  }
   return [...bySlug.values()].sort((a, b) => collator.compare(a.sort, b.sort));
 }
 
@@ -291,7 +302,7 @@ export function categoryTree(cat: Category, subfolders = true): CategoryNode {
   const root: CategoryNode = { slugPath: cat.slug, label: cat.label, notes: [], children: [], total: 0, trail: [{ label: cat.label, slugPath: cat.slug }], folder: cat.folder, type: cat.type };
   for (const n of cat.notes) {
     let node = root;
-    for (const f of subfolders ? folderTrail(n) : []) {
+    for (const f of subfolders ? folderTrail(n, cat.slug) : []) {
       let child = node.children.find((c) => c.slugPath === f.slugPath);
       if (!child) {
         child = { slugPath: f.slugPath, label: f.label, notes: [], children: [], total: 0, trail: [...node.trail, { label: f.label, slugPath: f.slugPath }], folder: f.folder, type: null };
