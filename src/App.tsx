@@ -30,6 +30,14 @@ import { TabBar } from './components/TabBar';
 import { NO_TABS, closeOthers, closeTab, cycle, loadTabs, moveTab, navigate, openInNewTab, pruneMissing, restore, samePage, saveTabs, type Tab, type Tabs } from './components/tabs';
 
 type Mode = 'edit' | 'split' | 'read';
+
+/**
+ * Side by side: the side pane is this same app in a frame (/?pane=side#...), with its own tabs
+ * and editor, and no sidebar or right-hand panel. The panes talk with postMessage.
+ */
+const SIDE = new URLSearchParams(window.location.search).get('pane') === 'side';
+const PANE_MSG = 'wf-pane';
+type PaneMessage = { type: typeof PANE_MSG; open?: string; close?: boolean };
 interface Doc {
   path: string;
   text: string;
@@ -125,10 +133,10 @@ export default function App() {
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
-  useEffect(() => localStorage.setItem('wf.mode', mode), [mode]);
-  useEffect(() => localStorage.setItem('wf.assistant.open', assistant ? '1' : '0'), [assistant]);
-  useEffect(() => localStorage.setItem('wf.sidebar', sidebarOpen ? '1' : '0'), [sidebarOpen]);
-  useEffect(() => localStorage.setItem('wf.links', linksOpen ? '1' : '0'), [linksOpen]);
+  useEffect(() => void (SIDE || localStorage.setItem('wf.mode', mode)), [mode]);
+  useEffect(() => void (SIDE || localStorage.setItem('wf.assistant.open', assistant ? '1' : '0')), [assistant]);
+  useEffect(() => void (SIDE || localStorage.setItem('wf.sidebar', sidebarOpen ? '1' : '0')), [sidebarOpen]);
+  useEffect(() => void (SIDE || localStorage.setItem('wf.links', linksOpen ? '1' : '0')), [linksOpen]);
   useEffect(() => setSelection(''), [doc?.path]);
 
   // The text this window last sent for each note, so its own saves aren't taken for outside changes.
@@ -309,13 +317,13 @@ export default function App() {
         return;
       }
       // By key as well as position: on some keyboard layouts the backslash is not on the Backslash key.
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Backslash' || e.key === '\\' || e.key === '|')) {
+      if (!SIDE && (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Backslash' || e.key === '\\' || e.key === '|')) {
         e.preventDefault();
         if (e.shiftKey) setLinksOpen((v) => !v);
         else setSidebarOpen((v) => !v);
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+      if (!SIDE && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         setAssistant(true);
         setAssistantFocus((k) => k + 1);
@@ -341,6 +349,7 @@ export default function App() {
   // In the desktop app, notice a quick update (npm run desktop:update): the app pings the page
   // when one is staged, and the page also checks when it gets focus and once a minute.
   useEffect(() => {
+    if (SIDE) return; // the main pane shows updates
     const check = () => void api.desktop().then(setDesktop);
     check();
     const timer = setInterval(check, 60_000);
@@ -357,6 +366,7 @@ export default function App() {
     setRestarting(true);
     try {
       await flush();
+      await (sideFrame.current?.contentWindow as (Window & { __wfFlush?: () => Promise<void> }) | null | undefined)?.__wfFlush?.();
       await api.restart();
     } catch (e) {
       setRestarting(false);
@@ -476,11 +486,11 @@ export default function App() {
     if (!info || tabsLoaded.current) return;
     tabsLoaded.current = true;
     // Read now: the save below runs in this same pass, before the restored tabs are set.
-    const saved = loadTabs(info.root);
+    const saved = loadTabs(info.root + (SIDE ? '#side' : ''));
     setTabs((cur) => restore(saved, cur));
   }, [info]);
   useEffect(() => {
-    if (info && tabsLoaded.current) saveTabs(info.root, tabs);
+    if (info && tabsLoaded.current) saveTabs(info.root + (SIDE ? '#side' : ''), tabs);
   }, [info, tabs]);
   // Tabs for notes that were deleted or renamed away go.
   useEffect(() => {
@@ -493,6 +503,63 @@ export default function App() {
     if (!samePage(window.location.hash, hash)) window.location.hash = hash;
   };
   const homeHash = useCallback(() => (homeMeta ? noteHref(homeMeta.path) : '#/world'), [homeMeta]);
+  // ---- Side by side ----
+  const sideFrame = useRef<HTMLIFrameElement>(null);
+  const panesRef = useRef<HTMLDivElement>(null);
+  // The side pane's first page (its frame's address), or null when there is no side pane.
+  const [side, setSide] = useState<string | null>(null);
+  const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem('wf.sideWidth')) || 0);
+  // Open the side pane again if it was open last time, on the page it showed.
+  const sideRestored = useRef(false);
+  useEffect(() => {
+    if (SIDE || !info || sideRestored.current) return;
+    sideRestored.current = true;
+    if (localStorage.getItem(`wf.side:${info.root}`) !== '1') return;
+    const saved = loadTabs(info.root + '#side');
+    const shown = saved.tabs.find((t) => t.id === saved.active) ?? saved.tabs[0];
+    if (shown) setSide(shown.hash);
+  }, [info]);
+  useEffect(() => {
+    if (!SIDE && info && sideRestored.current) localStorage.setItem(`wf.side:${info.root}`, side ? '1' : '0');
+  }, [info, side]);
+  useEffect(() => {
+    if (sideWidth) localStorage.setItem('wf.sideWidth', String(sideWidth));
+  }, [sideWidth]);
+  // The main pane saves the side pane's typing before a restart for an update.
+  useEffect(() => {
+    if (SIDE) (window as { __wfFlush?: () => Promise<void> }).__wfFlush = flush;
+  }, [flush]);
+
+  /** Show a page in the other pane: the side pane (opening it), or from the side pane the main one. */
+  const toOtherPane = useCallback((href: string) => {
+    const msg: PaneMessage = { type: PANE_MSG, open: href };
+    if (SIDE) return window.parent.postMessage(msg, window.location.origin);
+    const frame = sideFrame.current?.contentWindow;
+    if (frame) frame.postMessage(msg, window.location.origin);
+    else setSide(href);
+  }, []);
+  /** Close the side pane. From inside it: save, then ask the main pane to remove it. */
+  const closeSide = useCallback(async () => {
+    if (!SIDE) return setSide(null);
+    await flush();
+    window.parent.postMessage({ type: PANE_MSG, close: true } satisfies PaneMessage, window.location.origin);
+  }, [flush]);
+  const startResize = (e: React.PointerEvent) => {
+    const panes = panesRef.current;
+    if (!panes) return;
+    e.preventDefault();
+    const box = panes.getBoundingClientRect();
+    panes.classList.add('resizing');
+    const move = (ev: PointerEvent) => setSideWidth(Math.round(Math.max(320, Math.min(box.right - ev.clientX, box.width - 320))));
+    const up = () => {
+      panes.classList.remove('resizing');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
   const selectTab = useCallback((tab: Tab | null | undefined) => {
     if (!tab) return;
     setTabs((t) => ({ ...t, active: tab.id }));
@@ -505,6 +572,10 @@ export default function App() {
       if (!closing) return;
       closedTabs.current = [...closedTabs.current.slice(-19), closing.hash];
       const after = closeTab(before, id);
+      if (!after.tabs.length && SIDE) {
+        void closeSide();
+        return;
+      }
       if (!after.tabs.length) {
         // Closing the last tab goes home, as a fresh tab.
         const home = homeHash();
@@ -516,7 +587,7 @@ export default function App() {
       const next = after.tabs.find((t) => t.id === after.active);
       if (before.active === id && next) showHash(next.hash);
     },
-    [homeHash],
+    [homeHash, closeSide],
   );
   const openTab = useCallback((href: string, background = false) => {
     if (!href.startsWith('#/') || href.startsWith('#/new/')) {
@@ -527,13 +598,38 @@ export default function App() {
     if (!background) showHash(href);
   }, []);
 
-  // Ctrl+click or middle-click a link: open it in a new tab. Tab shortcuts.
+  // Messages between the panes: open a page here, or (in the main pane) close the side pane.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent<PaneMessage>) => {
+      if (e.origin !== window.location.origin || e.data?.type !== PANE_MSG) return;
+      const from = SIDE ? window.parent : sideFrame.current?.contentWindow;
+      if (!from || e.source !== from) return;
+      if (typeof e.data.open === 'string' && e.data.open.startsWith('#/')) openTab(e.data.open);
+      if (e.data.close && !SIDE) {
+        setSide(null);
+        // A closed side pane starts afresh next time.
+        if (info) saveTabs(info.root + '#side', NO_TABS);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [openTab, info]);
+
+  // Ctrl+click or middle-click a link: open it in a new tab; Alt+click: in the other pane. Tab shortcuts.
   useEffect(() => {
     const linkOf = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.('a[href^="#/"]') as HTMLAnchorElement | null;
       return a?.getAttribute('href') ?? null;
     };
     const onClick = (e: MouseEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.button === 0) {
+        const href = linkOf(e);
+        if (!href || href.startsWith('#/new/')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        toOtherPane(href);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return;
       const href = linkOf(e);
       if (!href) return;
@@ -588,7 +684,7 @@ export default function App() {
       window.removeEventListener('wf:open-tab', onOpenTab);
       window.removeEventListener('keydown', onKey);
     };
-  }, [openTab, closeTabId, selectTab]);
+  }, [openTab, closeTabId, selectTab, toOtherPane]);
 
   const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', graph: 'Relationships', sessions: 'Session log' };
   const tabTitle = useCallback(
@@ -745,8 +841,8 @@ export default function App() {
   const showingNote = view.kind === 'note';
 
   return (
-    <div className={`app${assistant ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
-      <Sidebar
+    <div className={`app${SIDE ? ' side-pane' : ''}${assistant && !SIDE ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
+      {!SIDE && <Sidebar
         vaultName={info?.name ?? 'Vault'}
         notes={index?.notes ?? []}
         categories={categories}
@@ -760,8 +856,10 @@ export default function App() {
         onRename={startRename}
         onDelete={playerView ? undefined : startDelete}
         onNewIn={playerView ? undefined : (folder, type) => setNewNote({ title: '', folder, type })}
-      />
+        onOpenSide={(p) => toOtherPane(noteHref(p))}
+      />}
 
+      <div className={`panes${side ? ' split' : ''}`} ref={panesRef}>
       <main className="main">
         {tabs.tabs.length > 0 && (
           <TabBar
@@ -779,10 +877,17 @@ export default function App() {
               setSwitcherNewTab(true);
               setSwitcher(true);
             }}
+            onToOther={(id) => {
+              const tab = tabs.tabs.find((t) => t.id === id);
+              if (tab) toOtherPane(tab.hash);
+            }}
+            otherLabel={SIDE ? 'Open in the main pane' : 'Open to the side'}
+            onSplit={SIDE ? undefined : () => toOtherPane(tabs.tabs.find((t) => t.id === tabs.active)?.hash ?? window.location.hash)}
+            onCloseSplit={SIDE ? closeSide : undefined}
           />
         )}
         <header className="toolbar">
-          <button
+          {!SIDE && <button
             type="button"
             className={`panel-toggle${sidebarOpen ? ' on' : ''}`}
             onClick={() => setSidebarOpen((v) => !v)}
@@ -791,7 +896,7 @@ export default function App() {
             aria-pressed={sidebarOpen}
           >
             <PanelIcon side="left" />
-          </button>
+          </button>}
           <div className="crumbs">
             {showingNote && doc ? (
               <>
@@ -805,9 +910,9 @@ export default function App() {
             )}
           </div>
           <div className="toolbar-actions">
-            <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
+            {!SIDE && <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
               ✦ Assistant
-            </button>
+            </button>}
             <label className={`player-toggle ${playerView ? 'on' : ''}`} title="Preview exactly what players will see on the published site">
               <input type="checkbox" checked={playerView} onChange={(e) => setPlayerView(e.target.checked)} />
               Player view
@@ -831,7 +936,7 @@ export default function App() {
                 ))}
               </div>
             )}
-            {!assistant && (
+            {!assistant && !SIDE && (
               <button
                 type="button"
                 className={`panel-toggle links-toggle${linksOpen ? ' on' : ''}`}
@@ -953,8 +1058,25 @@ export default function App() {
           <div className="empty">{index && index.notes.length === 0 ? 'This vault is empty. Create your first article.' : 'Loading…'}</div>
         )}
       </main>
+      {side && (
+        <>
+          <div
+            className="pane-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize; double-click for half and half"
+            onPointerDown={startResize}
+            onDoubleClick={() => {
+              setSideWidth(0);
+              localStorage.removeItem('wf.sideWidth');
+            }}
+          />
+          <iframe ref={sideFrame} className="side-frame" title="Side pane" src={`${window.location.pathname}?pane=side${side}`} style={sideWidth ? { flexBasis: sideWidth } : undefined} />
+        </>
+      )}
+      </div>
 
-      {assistant && info ? (
+      {SIDE ? null : assistant && info ? (
         <AssistantPanel
           notes={index?.notes ?? []}
           notePath={showingNote ? doc?.path ?? null : null}

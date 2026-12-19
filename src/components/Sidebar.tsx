@@ -261,6 +261,8 @@ export function Sidebar(props: {
   onNewIn?: (folder?: string, type?: string) => void;
   /** Off in Player view. */
   onDelete?: (path: string, isFolder: boolean) => void;
+  /** Open a note in the side pane. */
+  onOpenSide?: (path: string) => void;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; isFolder: boolean } | null>(null);
   const openMenu = useMemo<OpenMenu | null>(
@@ -269,7 +271,7 @@ export function Sidebar(props: {
         ? (e, path, isFolder) => {
             e.preventDefault();
             e.stopPropagation();
-            setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - 90), path, isFolder });
+            setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - 120), path, isFolder });
           }
         : null,
     [props.onDelete],
@@ -357,6 +359,11 @@ export function Sidebar(props: {
       </RowMenu.Provider>
       {menu && (
         <div className="tab-menu" style={{ left: menu.x, top: menu.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>
+          {!menu.isFolder && props.onOpenSide && (
+            <button type="button" role="menuitem" onClick={() => (setMenu(null), props.onOpenSide!(menu.path))}>
+              Open to the side
+            </button>
+          )}
           <button type="button" role="menuitem" onClick={() => (setMenu(null), props.onRename(menu.path, menu.isFolder))}>
             Rename or move…
           </button>
