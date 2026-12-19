@@ -11,7 +11,7 @@ import { initPreviews, setPreviewSource } from '../shared/interactive';
 import { categoryOf } from '../shared/types';
 import { setFrontmatterField } from '../shared/frontmatter';
 import { ImagePicker } from './components/ImagePicker';
-import type { NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
+import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
 import { Preview, PagePane } from './components/Preview';
@@ -104,6 +104,10 @@ export default function App() {
   // The last delete, for its Undo button.
   const [trashed, setTrashed] = useState<{ path: string; trashed: string; isFolder: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The desktop app's quick updates: a newer build waiting for a restart.
+  const [desktop, setDesktop] = useState<DesktopStatus | null>(null);
+  const [updateHidden, setUpdateHidden] = useState(0);
+  const [restarting, setRestarting] = useState(false);
   const [healthKey, setHealthKey] = useState(0);
   const [assistant, setAssistant] = useState(() => localStorage.getItem('wf.assistant.open') === '1');
   // The side panels can be collapsed (Ctrl+\\ for the sidebar, Ctrl+Shift+\\ for the links panel).
@@ -332,6 +336,32 @@ export default function App() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onUnload);
     };
+  }, [flush]);
+
+  // In the desktop app, notice a quick update (npm run desktop:update): the app pings the page
+  // when one is staged, and the page also checks when it gets focus and once a minute.
+  useEffect(() => {
+    const check = () => void api.desktop().then(setDesktop);
+    check();
+    const timer = setInterval(check, 60_000);
+    window.addEventListener('wf-update', check);
+    window.addEventListener('focus', check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('wf-update', check);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
+
+  const restartForUpdate = useCallback(async () => {
+    setRestarting(true);
+    try {
+      await flush();
+      await api.restart();
+    } catch (e) {
+      setRestarting(false);
+      setError(`Could not restart: ${(e as Error).message}`);
+    }
   }, [flush]);
 
   const resolver = useMemo(() => (index ? createResolver(index.notes, index.files) : null), [index]);
@@ -821,6 +851,13 @@ export default function App() {
             Deleted “{trashed.path.split('/').pop()!.replace(/\.md$/i, '')}”. It’s in the vault’s .trash folder.
             <button type="button" className="notice-action" onClick={undoDelete}>Undo</button>
             <button onClick={() => setTrashed(null)} aria-label="Dismiss">×</button>
+          </div>
+        )}
+        {desktop?.ready && desktop.ready !== updateHidden && (
+          <div className="notice-bar" role="status">
+            {restarting ? 'Restarting Worldforge…' : 'A Worldforge update is ready. Your notes are saved before it restarts.'}
+            {!restarting && <button type="button" className="notice-action" onClick={restartForUpdate}>Restart now</button>}
+            {!restarting && <button onClick={() => setUpdateHidden(desktop.ready!)} aria-label="Later" title="Later">×</button>}
           </div>
         )}
         {notice && (

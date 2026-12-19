@@ -15,7 +15,8 @@
     "desktop": "npm run desktop:bundle && electron .",
     "desktop:bundle": "vite build && node desktop/bundle.mjs",
     "desktop:pack": "npm run desktop:bundle && electron-builder --win --dir",
-    "desktop:dist": "npm run desktop:bundle && electron-builder --win"
+    "desktop:dist": "npm run desktop:bundle && electron-builder --win",
+    "desktop:update": "npm run desktop:bundle && node desktop/stage.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -54,7 +55,7 @@
     "typescript": "^7.0.2",
     "vite": "^6.4.6"
   },
-  "main": "desktop/build/main.cjs",
+  "main": "desktop/build/loader.cjs",
   "build": {
     "appId": "com.worldforge.desktop",
     "productName": "Worldforge",
@@ -63,7 +64,7 @@
       "buildResources": "desktop/resources"
     },
     "files": [
-      "desktop/build/main.cjs",
+      "desktop/build/*.cjs",
       "dist/**/*",
       "package.json",
       "!**/node_modules/**/*"

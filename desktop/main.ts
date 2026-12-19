@@ -8,6 +8,44 @@ import path from 'node:path';
 import { startServer } from '../server/app';
 import { configForFolder, readConfigFile, type WorldforgeConfig } from '../server/config';
 import { DATA_DIR } from '../server/assistant-providers';
+import { isNewer, readStaged, UPDATES_DIR } from './updates';
+import type { RunningApp } from './loader';
+import type { DesktopStatus } from '../shared/types';
+
+/** The build the loader chose (loader.ts); `electron desktop/build/main.cjs` runs without one. */
+const running: RunningApp = (globalThis as { __wfApp?: RunningApp }).__wfApp ?? { dir: app.getAppPath(), build: 0, staged: false };
+
+function desktopStatus(): DesktopStatus {
+  const staged = readStaged();
+  return { build: running.build, staged: running.staged, ready: isNewer(staged, running.build) && staged.build !== running.failed ? staged.build : null };
+}
+
+/** Run before a restart for an update (the window's close event doesn't fire on app.exit). */
+let beforeRestart = () => {};
+
+function restartForUpdate() {
+  beforeRestart();
+  app.relaunch({ args: process.argv.slice(1) });
+  app.exit(0);
+}
+
+/** Tell the page when `npm run desktop:update` stages a newer build. */
+function watchForUpdates(win: BrowserWindow) {
+  try {
+    fs.mkdirSync(UPDATES_DIR, { recursive: true });
+    let timer: NodeJS.Timeout | undefined;
+    const watcher = fs.watch(UPDATES_DIR, (_e, name) => {
+      if (name !== 'current.json') return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (desktopStatus().ready && !win.isDestroyed()) void win.webContents.executeJavaScript("window.dispatchEvent(new Event('wf-update'))").catch(() => {});
+      }, 500);
+    });
+    win.on('closed', () => watcher.close());
+  } catch (e) {
+    console.error('Worldforge: cannot watch for updates', e);
+  }
+}
 
 /** What to open: a worldforge config file, or a vault folder with default settings. */
 interface Target {
@@ -121,7 +159,11 @@ function buildMenu(win: BrowserWindow, target: Target, config: WorldforgeConfig)
     },
     {
       label: 'Help',
-      submenu: [{ label: 'Worldforge on GitHub', click: () => void shell.openExternal('https://github.com/DarrenJPotts/world-forge#readme') }],
+      submenu: [
+        { label: 'Worldforge on GitHub', click: () => void shell.openExternal('https://github.com/DarrenJPotts/world-forge#readme') },
+        { type: 'separator' },
+        { label: running.build ? `Build of ${new Date(running.build).toLocaleString()}${running.staged ? ' (quick update)' : ''}` : 'Development build', enabled: false },
+      ],
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -149,7 +191,7 @@ async function start() {
   let port: number;
   try {
     config = configFor(target);
-    ({ port } = await startServer(config, { staticDir: path.join(app.getAppPath(), 'dist'), fallback: true }));
+    ({ port } = await startServer(config, { staticDir: path.join(running.dir, 'dist'), fallback: true, desktop: { status: desktopStatus, restart: restartForUpdate } }));
   } catch (e) {
     const r = await dialog.showMessageBox({
       type: 'error',
@@ -208,11 +250,16 @@ async function start() {
     writeSettings(s);
   };
   win.on('close', saveBounds);
+  beforeRestart = saveBounds;
+  watchForUpdates(win);
 
   buildMenu(win, target, config);
   await win.loadURL(`${origin}/#/world`);
   console.log(`Worldforge desktop: ${config.vault} on ${origin}`);
 }
+
+// A separate Worldforge home (WORLDFORGE_HOME) is a separate app, with its own window and lock.
+if (process.env.WORLDFORGE_HOME) app.setPath('userData', path.join(DATA_DIR, 'electron'));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

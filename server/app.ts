@@ -4,14 +4,21 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { WorldforgeConfig } from './config';
 import { HttpError, Vault } from './vault';
-import type { VaultInfo } from '../shared/types';
+import type { DesktopStatus, VaultInfo } from '../shared/types';
 import { mountAssistant } from './assistant';
 
 /**
  * The Worldforge API for one vault. With staticDir (the built editor, from `vite build`)
  * it also serves the editor itself, as the desktop app does.
  */
-export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean } = {}): Express {
+/** What the desktop app tells the editor about quick updates (see desktop/updates.ts). */
+export interface DesktopHooks {
+  status(): DesktopStatus;
+  /** Start the app again, on the newest build. */
+  restart(): void;
+}
+
+export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks } = {}): Express {
   const vault = new Vault(config.vault, { publish: config.site, watch: opts.watch });
   const app = express();
 
@@ -35,6 +42,17 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
   app.get('/api/info', async (_req, res) => {
     const info: VaultInfo = { name: vault.name, root: vault.root, templatesFolder: await vault.templatesFolder(), players: config.site.players };
     res.json(info);
+  });
+
+  // Only in the desktop app: whether a newer build is staged, and a restart onto it.
+  app.get('/api/desktop', (_req, res) => {
+    if (!opts.desktop) return void res.status(404).send('Not the desktop app');
+    res.json(opts.desktop.status());
+  });
+  app.post('/api/desktop/restart', (_req, res) => {
+    if (!opts.desktop) return void res.status(404).send('Not the desktop app');
+    res.status(204).end();
+    setTimeout(() => opts.desktop!.restart(), 100);
   });
 
   app.get('/api/index', async (_req, res) => {
@@ -166,7 +184,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
  * Start the API on 127.0.0.1. With fallback, a busy port gives way to a free one.
  * Resolves with the port it listens on.
  */
-export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean } = {}): Promise<{ port: number; close: () => void }> {
+export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean; desktop?: DesktopHooks } = {}): Promise<{ port: number; close: () => void }> {
   const app = createApp(config, opts);
   const listen = (port: number) =>
     new Promise<{ port: number; close: () => void }>((resolve, reject) => {
