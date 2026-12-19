@@ -12,6 +12,13 @@ export function TabBar(props: {
   onCloseOthers: (id: string) => void;
   onMove: (id: string, to: number) => void;
   onNew: () => void;
+  /** Open a tab's page in the other pane: the side pane, or from it the main one. */
+  onToOther?: (id: string) => void;
+  otherLabel?: string;
+  /** In the main pane: show the active page to the side. */
+  onSplit?: () => void;
+  /** In the side pane: close it. */
+  onCloseSplit?: () => void;
 }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -121,8 +128,23 @@ export function TabBar(props: {
       <button type="button" className="tab-new" onClick={props.onNew} title="Open a note in a new tab (Ctrl+T)" aria-label="New tab">
         +
       </button>
+      {props.onSplit && (
+        <button type="button" className="tab-new tab-split" onClick={props.onSplit} title="Show this page side by side (or Alt+click a link)" aria-label="Open to the side">
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" /></svg>
+        </button>
+      )}
+      {props.onCloseSplit && (
+        <button type="button" className="tab-new tab-split" onClick={props.onCloseSplit} title="Close the side pane" aria-label="Close the side pane">
+          ✕
+        </button>
+      )}
       {menu && (
         <div className="tab-menu" style={{ left: menu.x, top: menu.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>
+          {props.onToOther && (
+            <button role="menuitem" onClick={() => (props.onToOther!(menu.id), setMenu(null))}>
+              {props.otherLabel ?? 'Open to the side'}
+            </button>
+          )}
           <button role="menuitem" onClick={() => (props.onClose(menu.id), setMenu(null))}>
             Close
           </button>

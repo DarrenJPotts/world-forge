@@ -36,7 +36,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 .app { --left: 270px; --right: 260px; display: grid; grid-template-columns: var(--left) minmax(0, 1fr) var(--right); height: 100%; }
 .app > .sidebar { grid-column: 1; }
-.app > .main { grid-column: 2; }
+.app > .panes { grid-column: 2; display: flex; min-width: 0; min-height: 0; }
+.panes > .main { flex: 1 1 0; }
+/* Side by side: the side pane is the app again, in a frame, with only its tabs and page. */
+.side-frame { flex: 0 0 50%; min-width: 320px; max-width: calc(100% - 320px); border: 0; background: var(--bg); }
+.pane-resizer { flex: none; width: 7px; margin: 0 -3px; position: relative; z-index: 2; cursor: col-resize; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.pane-resizer:hover, .panes.resizing .pane-resizer { background-image: linear-gradient(var(--accent), var(--accent)); background-size: 3px 100%; }
+.panes.resizing { cursor: col-resize; user-select: none; }
+.panes.resizing .side-frame { pointer-events: none; }
+.app.side-pane { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.tab-split { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
 .app > .links-panel, .app > .assistant { grid-column: 3; }
 /* Collapsed side panels (the toolbar's panel buttons, Ctrl+\ and Ctrl+Shift+\). */
 .app.sidebar-closed { --left: 0px; }

@@ -164,6 +164,18 @@ Right-click a note or folder in the sidebar and choose **Delete…** (or use **D
 
 The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
 
+### Side by side
+
+Open a second pane to the right, with its own tabs, to read or edit two notes at once:
+
+- **Alt+click** a link anywhere (a page, a card, the sidebar) to open it in the other pane.
+- The **split button** at the end of the tab bar shows the current page to the side.
+- Right-click a tab for **Open to the side**, or a note in the Files list. In the side pane, a tab's menu has **Open in the main pane**.
+- Drag the divider to resize the panes; double-click it for half and half.
+- Close the side pane with its **✕**, or by closing its last tab.
+
+Both panes edit and save normally, even the same note: a change in one shows up in the other. The sidebar, the links panel and the assistant follow the main pane. Worldforge remembers whether the side pane was open and how wide it was.
+
 ### Editing in Obsidian at the same time
 
 Worldforge watches the vault folder, so changes made in Obsidian, by git or a sync tool, or in another Worldforge window show up straight away without a reload: new and renamed notes, links, family trees and categories, and the open note itself. If the open note changes while you have unsaved typing in it, Worldforge keeps your version and tells you. Saving then replaces the other change.
