@@ -37,7 +37,10 @@ type Mode = 'edit' | 'split' | 'read';
  */
 const SIDE = new URLSearchParams(window.location.search).get('pane') === 'side';
 const PANE_MSG = 'wf-pane';
-type PaneMessage = { type: typeof PANE_MSG; open?: string; close?: boolean };
+type PaneMessage = { type: typeof PANE_MSG; open?: string; close?: boolean; closeHash?: string };
+/** Tabs dragged between panes carry their page's address under their pane's own type. */
+const TAB_DRAG = SIDE ? 'application/x-worldforge-tab-side' : 'application/x-worldforge-tab-main';
+const FOREIGN_TAB = SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
 interface Doc {
   path: string;
   text: string;
@@ -538,6 +541,24 @@ export default function App() {
     if (frame) frame.postMessage(msg, window.location.origin);
     else setSide(href);
   }, []);
+  /** Send the other pane a message (to the side pane only if it is open). */
+  const tellOther = useCallback((msg: Omit<PaneMessage, 'type'>) => {
+    const to = SIDE ? window.parent : sideFrame.current?.contentWindow;
+    to?.postMessage({ type: PANE_MSG, ...msg } satisfies PaneMessage, window.location.origin);
+  }, []);
+  // Dragging a tab: over the far half of this pane's page (to split, or move to the other
+  // pane), or anywhere on this page when it comes from the other pane (to move it here).
+  const [dropZone, setDropZone] = useState<'half' | 'all' | null>(null);
+  useEffect(() => {
+    const clear = () => setDropZone(null);
+    window.addEventListener('dragend', clear);
+    window.addEventListener('drop', clear);
+    return () => {
+      window.removeEventListener('dragend', clear);
+      window.removeEventListener('drop', clear);
+    };
+  }, []);
+
   /** Close the side pane. From inside it: save, then ask the main pane to remove it. */
   const closeSide = useCallback(async () => {
     if (!SIDE) return setSide(null);
@@ -605,6 +626,11 @@ export default function App() {
       const from = SIDE ? window.parent : sideFrame.current?.contentWindow;
       if (!from || e.source !== from) return;
       if (typeof e.data.open === 'string' && e.data.open.startsWith('#/')) openTab(e.data.open);
+      // A tab dragged from here to the other pane: close it here.
+      if (typeof e.data.closeHash === 'string') {
+        const tab = tabsRef.current.tabs.find((t) => samePage(t.hash, e.data.closeHash!));
+        if (tab) closeTabId(tab.id);
+      }
       if (e.data.close && !SIDE) {
         setSide(null);
         // A closed side pane starts afresh next time.
@@ -613,7 +639,57 @@ export default function App() {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [openTab, info]);
+  }, [openTab, info, closeTabId]);
+
+  /** Move a tab of this pane to the other one (dragged onto the far half of the page). */
+  const moveToOther = useCallback(
+    (hash: string) => {
+      toOtherPane(hash);
+      const tab = tabsRef.current.tabs.find((t) => samePage(t.hash, hash));
+      if (tab) closeTabId(tab.id);
+    },
+    [toOtherPane, closeTabId],
+  );
+  /** A tab from the other pane dropped here: open it here (at a place in the tab row) and close it there. */
+  const takeFromOther = useCallback(
+    (hash: string, at?: number) => {
+      if (!hash.startsWith('#/')) return;
+      openTab(hash);
+      if (at !== undefined) setTabs((t) => {
+        const tab = t.tabs.find((x) => samePage(x.hash, hash));
+        return tab ? moveTab(t, tab.id, at) : t;
+      });
+      tellOther({ closeHash: hash });
+    },
+    [openTab, tellOther],
+  );
+  const onPaneDragOver = (e: React.DragEvent<HTMLElement>) => {
+    const types = e.dataTransfer.types;
+    if ((e.target as Element).closest?.('.tab-bar') || !(types.includes(FOREIGN_TAB) || types.includes(TAB_DRAG))) {
+      if (dropZone) setDropZone(null);
+      return;
+    }
+    let zone: 'half' | 'all' | null = 'all';
+    if (!types.includes(FOREIGN_TAB)) {
+      const r = e.currentTarget.getBoundingClientRect();
+      zone = (SIDE ? e.clientX < r.left + r.width / 2 : e.clientX > r.left + r.width / 2) ? 'half' : null;
+    }
+    if (zone) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    }
+    if (zone !== dropZone) setDropZone(zone);
+  };
+  const onPaneDrop = (e: React.DragEvent<HTMLElement>) => {
+    const zone = dropZone;
+    setDropZone(null);
+    if (!zone) return;
+    e.preventDefault();
+    const foreign = e.dataTransfer.getData(FOREIGN_TAB);
+    if (foreign) return takeFromOther(foreign);
+    const own = e.dataTransfer.getData(TAB_DRAG);
+    if (own && zone === 'half') moveToOther(own);
+  };
 
   // Ctrl+click or middle-click a link: open it in a new tab; Alt+click: in the other pane. Tab shortcuts.
   useEffect(() => {
@@ -860,7 +936,19 @@ export default function App() {
       />}
 
       <div className={`panes${side ? ' split' : ''}`} ref={panesRef}>
-      <main className="main">
+      <main
+        className="main"
+        onDragOver={onPaneDragOver}
+        onDrop={onPaneDrop}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropZone(null);
+        }}
+      >
+        {dropZone && (
+          <div className={`pane-drop ${dropZone}${SIDE ? ' in-side' : ''}`} aria-hidden="true">
+            <span>{dropZone === 'all' ? 'Move here' : SIDE ? 'Move to the main pane' : side ? 'Move to the side pane' : 'Split: show it side by side'}</span>
+          </div>
+        )}
         {tabs.tabs.length > 0 && (
           <TabBar
             tabs={tabs}
@@ -884,6 +972,9 @@ export default function App() {
             otherLabel={SIDE ? 'Open in the main pane' : 'Open to the side'}
             onSplit={SIDE ? undefined : () => toOtherPane(tabs.tabs.find((t) => t.id === tabs.active)?.hash ?? window.location.hash)}
             onCloseSplit={SIDE ? closeSide : undefined}
+            dragType={TAB_DRAG}
+            foreignType={FOREIGN_TAB}
+            onDropForeign={takeFromOther}
           />
         )}
         <header className="toolbar">

@@ -171,6 +171,7 @@ Open a second pane to the right, with its own tabs, to read or edit two notes at
 - **Alt+click** a link anywhere (a page, a card, the sidebar) to open it in the other pane.
 - The **split button** at the end of the tab bar shows the current page to the side.
 - Right-click a tab for **Open to the side**, or a note in the Files list. In the side pane, a tab's menu has **Open in the main pane**.
+- **Drag a tab** onto the right half of the page to split it off to the side, or onto the other pane (its page, or a place in its tab row) to move it there. A side-pane tab dragged onto its left half goes back to the main pane.
 - Drag the divider to resize the panes; double-click it for half and half.
 - Close the side pane with its **✕**, or by closing its last tab.
 
