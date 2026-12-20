@@ -11,6 +11,129 @@ export function initInteractive(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('.wa-map:not([data-ready])').forEach(initMap);
   root.querySelectorAll<HTMLElement>('.wa-tl:not([data-ready])').forEach(initTimeline);
   root.querySelectorAll<HTMLElement>('.wa-graph:not([data-ready])').forEach(initGraph);
+  root.querySelectorAll<HTMLElement>('.wa-body:not([data-folds])').forEach(initFolds);
+  watchHash();
+}
+
+// ---------------------------------------------------------------------------
+// Collapsible sections: each heading in an article gets an arrow that folds
+// away everything under it, up to the next heading of the same or a higher
+// level. Folded sections are remembered per page in this browser.
+// ---------------------------------------------------------------------------
+
+const FOLDS_KEY = 'wf.folds';
+const HEADING_RE = /^H([1-6])$/;
+
+/** The page folds are remembered for: the note's address in the editor, the page's on the site. */
+const foldPage = () => (location.hash.startsWith('#/') ? decodeURIComponent(location.hash) : location.pathname);
+
+function readFolds(): Record<string, string[]> {
+  try {
+    const all = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? '{}');
+    return all && typeof all === 'object' ? all : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveFolds(body: HTMLElement) {
+  try {
+    const all = readFolds();
+    const ids = [...body.querySelectorAll<HTMLElement>(':scope > .wa-collapsed')].map((h) => h.id).filter(Boolean);
+    if (ids.length) all[foldPage()] = ids;
+    else delete all[foldPage()];
+    localStorage.setItem(FOLDS_KEY, JSON.stringify(all));
+  } catch {
+    // Storage blocked: folds just aren't remembered.
+  }
+}
+
+const levelOf = (el: Element) => Number(HEADING_RE.exec(el.tagName)?.[1] ?? 0);
+
+/** Hide what is under folded headings (a folded section hides its subsections too). */
+function applyFolds(body: HTMLElement) {
+  const open: { level: number; collapsed: boolean }[] = [];
+  for (const el of body.children) {
+    const level = levelOf(el);
+    if (level) while (open.length && open[open.length - 1].level >= level) open.pop();
+    el.classList.toggle('wa-folded', open.some((s) => s.collapsed));
+    if (level) {
+      const collapsed = el.classList.contains('wa-collapsed');
+      open.push({ level, collapsed });
+      const btn = el.querySelector(':scope > .wa-fold');
+      btn?.setAttribute('aria-expanded', String(!collapsed));
+      btn?.setAttribute('aria-label', `${collapsed ? 'Expand' : 'Collapse'} “${el.textContent?.trim() ?? ''}”`);
+    }
+  }
+}
+
+function initFolds(body: HTMLElement) {
+  body.dataset.folds = '1';
+  const headings = [...body.children].filter((el): el is HTMLElement => levelOf(el) > 0);
+  if (!headings.length) return;
+  const saved = new Set(readFolds()[foldPage()] ?? []);
+  for (const h of headings) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'wa-fold';
+    btn.title = 'Collapse or expand this section (Alt+click: every section at this level)';
+    h.prepend(btn);
+    h.classList.add('wa-foldable');
+    if (h.id && saved.has(h.id)) h.classList.add('wa-collapsed');
+  }
+  applyFolds(body);
+  body.addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest('.wa-fold');
+    const h = btn?.parentElement;
+    if (!btn || !h || h.parentElement !== body) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const fold = !h.classList.contains('wa-collapsed');
+    // Alt+click: fold or unfold every heading of this level.
+    const level = levelOf(h);
+    const targets = (e as MouseEvent).altKey ? headings.filter((x) => levelOf(x) === level) : [h];
+    for (const t of targets) t.classList.toggle('wa-collapsed', fold);
+    applyFolds(body);
+    saveFolds(body);
+  });
+}
+
+/** Unfold the sections around an element (a contents link or #address leading into one). */
+export function revealSection(el: Element | null) {
+  const body = el?.closest<HTMLElement>('.wa-body[data-folds]');
+  if (!el || !body) return;
+  let item: Element | null = el;
+  while (item && item.parentElement !== body) item = item.parentElement;
+  if (!item) return;
+  // Every heading above it whose section contains it.
+  let level = levelOf(item) || 7;
+  let changed = false;
+  for (let prev = item.previousElementSibling; prev && level > 1; prev = prev.previousElementSibling) {
+    const l = levelOf(prev);
+    if (!l || l >= level) continue;
+    level = l;
+    if (prev.classList.contains('wa-collapsed')) {
+      prev.classList.remove('wa-collapsed');
+      changed = true;
+    }
+  }
+  if (changed) {
+    applyFolds(body);
+    saveFolds(body);
+  }
+}
+
+let hashWatched = false;
+function watchHash() {
+  if (hashWatched || typeof window === 'undefined') return;
+  hashWatched = true;
+  // On the site, contents links are plain #anchors.
+  const reveal = () => {
+    const id = location.hash.slice(1);
+    if (id && !id.startsWith('/')) revealSection(document.getElementById(decodeURIComponent(id)));
+  };
+  window.addEventListener('hashchange', reveal);
+  reveal();
 }
 
 // ---------------------------------------------------------------------------

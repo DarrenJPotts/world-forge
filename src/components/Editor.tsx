@@ -5,6 +5,7 @@ import { SHORTCUTS, formattingKeymap } from "./formatting";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
+import { foldGutter } from "@codemirror/language";
 import { Compartment, Prec } from "@codemirror/state";
 import { livePreview, type LiveLookups } from "./livePreview";
 import {
@@ -90,6 +91,15 @@ export function Editor(props: {
     () => [
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       EditorView.lineWrapping,
+      // Fold a heading's section with the arrow beside it (Ctrl+Shift+[ and ] too).
+      foldGutter({
+        markerDOM: (open) => {
+          const el = document.createElement("span");
+          el.className = `wf-fold ${open ? "open" : "closed"}`;
+          el.title = open ? "Fold this section" : "Unfold this section";
+          return el;
+        },
+      }),
       // The browser's (or the desktop app's) spellcheck: CodeMirror turns it off by default.
       EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "off", autocapitalize: "sentences" }),
       autocompletion({
