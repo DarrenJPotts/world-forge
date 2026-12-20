@@ -51,7 +51,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 .panes.resizing .side-frame { pointer-events: none; }
 .app.side-pane { grid-template-columns: 0 minmax(0, 1fr) 0; }
 .tab-split { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
-.tab-pin.on { color: var(--accent-2); background: rgba(200, 161, 90, 0.14); }
+/* A floating window's toolbar can be narrow: let its controls wrap. */
+.float-pane .toolbar { flex-wrap: wrap; row-gap: 6px; }
+.float-pane .toolbar-actions { flex-wrap: wrap; }
 .app > .links-panel, .app > .assistant { grid-column: 3; }
 /* Collapsed side panels (the toolbar's panel buttons, Ctrl+\ and Ctrl+Shift+\). */
 .app.sidebar-closed { --left: 0px; }

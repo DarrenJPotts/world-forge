@@ -43,15 +43,30 @@ interface FloatState {
   onTop?: boolean;
 }
 
-/** Keep a window above other programs, or stop, and tell its page (for its pin button). */
+/**
+ * Always on top: keep a window above other programs (the highest level, so it also stays above
+ * a full-screen game), or stop. Tells its page and the Window menu. New floating windows
+ * start the way the last one was set.
+ */
 function setOnTop(win: BrowserWindow, on: boolean) {
-  win.setAlwaysOnTop(on, 'floating');
+  win.setAlwaysOnTop(on, 'screen-saver');
   void win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('wf-ontop', { detail: ${on} }))`).catch(() => {});
+  if (floats.has(win.id)) writeSettings({ ...readSettings(), floatOnTop: on });
+  syncOnTopMenu(win);
 }
+
+/** The Window menu's Always on Top tick follows the window in front. */
+function syncOnTopMenu(win: BrowserWindow | null) {
+  const item = Menu.getApplicationMenu()?.getMenuItemById('on-top');
+  if (item && win && !win.isDestroyed()) item.checked = win.isAlwaysOnTop();
+}
+app.on('browser-window-focus', (_e, win) => syncOnTopMenu(win));
 
 function openFloat(state: FloatState) {
   if (!origin || !state.hash.startsWith('#/')) return;
-  const size = state.bounds ?? readSettings().floatSize;
+  const saved = readSettings();
+  const size = state.bounds ?? saved.floatSize;
+  const onTop = state.onTop ?? saved.floatOnTop === true;
   const win = new BrowserWindow({
     width: size?.width ?? 560,
     height: size?.height ?? 760,
@@ -67,7 +82,7 @@ function openFloat(state: FloatState) {
   });
   floats.set(win.id, win);
   guardWindow(win);
-  if (state.onTop) win.setAlwaysOnTop(true, 'floating');
+  if (onTop) win.setAlwaysOnTop(true, 'screen-saver');
   // The next floating window opens at this one's size.
   win.on('close', () => {
     const s = readSettings();
@@ -76,7 +91,7 @@ function openFloat(state: FloatState) {
     writeSettings(s);
   });
   win.on('closed', () => floats.delete(win.id));
-  void win.loadURL(`${origin}/?pane=float&win=${win.id}${state.onTop ? '&top=1' : ''}${state.hash}`);
+  void win.loadURL(`${origin}/?pane=float&win=${win.id}${onTop ? '&top=1' : ''}${state.hash}`);
 }
 
 /** The floating windows open now, to bring back after a restart. */
@@ -155,6 +170,8 @@ interface DesktopSettings {
   spellcheck?: boolean;
   /** Size of the last floating window closed, for the next one. */
   floatSize?: { width: number; height: number };
+  /** Whether new floating windows start Always on top (as the last one was set). */
+  floatOnTop?: boolean;
   /** Floating windows open when the app last closed, to open again. */
   floats?: FloatState[];
 }
@@ -296,10 +313,12 @@ function buildMenu(win: BrowserWindow, target: Target, config: WorldforgeConfig)
           },
         },
         {
-          label: 'Keep on Top',
+          id: 'on-top',
+          label: 'Always on Top',
+          type: 'checkbox',
           accelerator: 'CmdOrCtrl+Shift+P',
-          click: (_item, focused) => {
-            if (focused instanceof BrowserWindow) setOnTop(focused, !focused.isAlwaysOnTop());
+          click: (item, focused) => {
+            if (focused instanceof BrowserWindow) setOnTop(focused, item.checked);
           },
         },
         { type: 'separator' },

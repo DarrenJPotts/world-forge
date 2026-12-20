@@ -644,7 +644,7 @@ export default function App() {
     },
     [desktop],
   );
-  // A floating window's pin: keep it above other programs (desktop app only).
+  // A floating window's Always on top: keep it above other programs (desktop app only).
   const [pinned, setPinned] = useState(() => PAGE_PARAMS.get('top') === '1');
   useEffect(() => {
     if (!FLOAT) return;
@@ -654,7 +654,7 @@ export default function App() {
   }, []);
   const togglePin = () => {
     const on = !pinned;
-    void api.setOnTop(WIN, on).then(() => setPinned(on), (e) => setError(`Could not change Keep on top: ${(e as Error).message}`));
+    void api.setOnTop(WIN, on).then(() => setPinned(on), (e) => setError(`Could not change Always on top: ${(e as Error).message}`));
   };
 
   // Messages between the panes: open a page here, or (in the main pane) close the side pane.
@@ -1015,8 +1015,6 @@ export default function App() {
               const tab = tabs.tabs.find((t) => t.id === id);
               if (tab) openFloat(tab.hash);
             }}
-            pinned={FLOAT && desktop ? pinned : undefined}
-            onPin={FLOAT && desktop ? togglePin : undefined}
             onToOther={FLOAT ? undefined : (id) => {
               const tab = tabs.tabs.find((t) => t.id === id);
               if (tab) toOtherPane(tab.hash);
@@ -1056,6 +1054,12 @@ export default function App() {
             {!EMBED && <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
               ✦ Assistant
             </button>}
+            {FLOAT && desktop && (
+              <label className={`player-toggle on-top-toggle ${pinned ? 'on' : ''}`} title="Keep this window above other programs, such as Foundry, even in full screen (Ctrl+Shift+P)">
+                <input type="checkbox" checked={pinned} onChange={togglePin} />
+                Always on top
+              </label>
+            )}
             <label className={`player-toggle ${playerView ? 'on' : ''}`} title="Preview exactly what players will see on the published site">
               <input type="checkbox" checked={playerView} onChange={(e) => setPlayerView(e.target.checked)} />
               Player view
