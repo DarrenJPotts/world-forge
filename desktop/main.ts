@@ -2,7 +2,7 @@
 // on 127.0.0.1, serving the built editor, and shows it in a window. The vault comes
 // from a config file or a plain folder, chosen with File → Open and remembered.
 
-import { app, BrowserWindow, dialog, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, Menu, session, shell, type MenuItemConstructorOptions } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startServer } from '../server/app';
@@ -23,10 +23,104 @@ function desktopStatus(): DesktopStatus {
 /** Run before a restart for an update (the window's close event doesn't fire on app.exit). */
 let beforeRestart = () => {};
 
-function restartForUpdate() {
+async function restartForUpdate() {
+  // Floating windows save their typing first (the main window's page already has).
+  await Promise.all([...floats.values()].map((w) => w.webContents.executeJavaScript('window.__wfFlush && window.__wfFlush()').catch(() => {})));
   beforeRestart();
   app.relaunch({ args: process.argv.slice(1) });
   app.exit(0);
+}
+
+// ---- Floating windows: one page in a small window, which can stay above other programs
+// (to read notes while Foundry or another game is open). The page runs as /?pane=float. ----
+let origin = '';
+const floats = new Map<number, BrowserWindow>();
+const WEB_PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } as const;
+
+interface FloatState {
+  hash: string;
+  bounds?: { x?: number; y?: number; width: number; height: number };
+  onTop?: boolean;
+}
+
+/** Keep a window above other programs, or stop, and tell its page (for its pin button). */
+function setOnTop(win: BrowserWindow, on: boolean) {
+  win.setAlwaysOnTop(on, 'floating');
+  void win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('wf-ontop', { detail: ${on} }))`).catch(() => {});
+}
+
+function openFloat(state: FloatState) {
+  if (!origin || !state.hash.startsWith('#/')) return;
+  const size = state.bounds ?? readSettings().floatSize;
+  const win = new BrowserWindow({
+    width: size?.width ?? 560,
+    height: size?.height ?? 760,
+    x: state.bounds?.x,
+    y: state.bounds?.y,
+    minWidth: 320,
+    minHeight: 220,
+    title: 'Worldforge',
+    backgroundColor: '#14101a',
+    icon: fs.existsSync(DEV_ICON) ? DEV_ICON : undefined,
+    autoHideMenuBar: true,
+    webPreferences: WEB_PREFS,
+  });
+  floats.set(win.id, win);
+  guardWindow(win);
+  if (state.onTop) win.setAlwaysOnTop(true, 'floating');
+  // The next floating window opens at this one's size.
+  win.on('close', () => {
+    const s = readSettings();
+    const { width, height } = win.getNormalBounds();
+    s.floatSize = { width, height };
+    writeSettings(s);
+  });
+  win.on('closed', () => floats.delete(win.id));
+  void win.loadURL(`${origin}/?pane=float&win=${win.id}${state.onTop ? '&top=1' : ''}${state.hash}`);
+}
+
+/** The floating windows open now, to bring back after a restart. */
+function floatStates(): FloatState[] {
+  return [...floats.values()].map((w) => {
+    let hash = '#/world';
+    try {
+      hash = new URL(w.webContents.getURL()).hash || hash;
+    } catch {
+      // keep the default
+    }
+    return { hash, bounds: w.getNormalBounds(), onTop: w.isAlwaysOnTop() };
+  });
+}
+
+/**
+ * The same rules for every window: web links open in the normal browser and the window only
+ * shows Worldforge; right-click gives spelling suggestions and Cut, Copy and Paste.
+ */
+function guardWindow(win: BrowserWindow) {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url) && !url.startsWith(origin)) void shell.openExternal(url);
+    else if (url.startsWith(origin)) return { action: 'allow' };
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url.startsWith(origin)) return;
+    e.preventDefault();
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  });
+  // Pages with their own menu (tabs, the sidebar) prevent this one.
+  win.webContents.on('context-menu', (_e, p) => {
+    const items: MenuItemConstructorOptions[] = [];
+    if (p.misspelledWord) {
+      for (const word of p.dictionarySuggestions.slice(0, 6)) items.push({ label: word, click: () => win.webContents.replaceMisspelling(word) });
+      if (!p.dictionarySuggestions.length) items.push({ label: 'No suggestions', enabled: false });
+      items.push({ label: 'Add to Dictionary', click: () => win.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' });
+    }
+    if (p.isEditable) {
+      items.push({ role: 'undo', enabled: p.editFlags.canUndo }, { role: 'redo', enabled: p.editFlags.canRedo }, { type: 'separator' });
+      items.push({ role: 'cut', enabled: p.editFlags.canCut }, { role: 'copy', enabled: p.editFlags.canCopy }, { role: 'paste', enabled: p.editFlags.canPaste }, { role: 'selectAll' });
+    } else if (p.selectionText.trim()) items.push({ role: 'copy' });
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+  });
 }
 
 /** Tell the page when `npm run desktop:update` stages a newer build. */
@@ -57,6 +151,12 @@ interface DesktopSettings {
   last?: Target;
   recent: Target[];
   bounds?: { x?: number; y?: number; width: number; height: number; maximized?: boolean };
+  /** Spellcheck in the editor (View → Check Spelling); on unless turned off. */
+  spellcheck?: boolean;
+  /** Size of the last floating window closed, for the next one. */
+  floatSize?: { width: number; height: number };
+  /** Floating windows open when the app last closed, to open again. */
+  floats?: FloatState[];
 }
 
 /**
@@ -132,6 +232,8 @@ async function chooseConfig(win?: BrowserWindow): Promise<Target | null> {
 /** Switch vaults: remember the choice and start the app again on it. */
 function openTarget(target: Target) {
   remember(target);
+  // Floating windows belong to the vault being left.
+  writeSettings({ ...readSettings(), floats: [] });
   app.relaunch({ args: process.argv.slice(1).filter((a, i, all) => a !== '--config' && a !== '--vault' && all[i - 1] !== '--config' && all[i - 1] !== '--vault') });
   app.exit(0);
 }
@@ -155,7 +257,55 @@ function buildMenu(win: BrowserWindow, target: Target, config: WorldforgeConfig)
     { role: 'editMenu' },
     {
       label: 'View',
-      submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }],
+      submenu: [
+        {
+          label: 'Check Spelling',
+          type: 'checkbox',
+          checked: readSettings().spellcheck !== false,
+          click: (item) => {
+            session.defaultSession.setSpellCheckerEnabled(item.checked);
+            writeSettings({ ...readSettings(), spellcheck: item.checked });
+          },
+        },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        {
+          label: 'Open Page in Floating Window',
+          accelerator: 'CmdOrCtrl+Shift+N',
+          click: (_item, focused) => {
+            const w = focused instanceof BrowserWindow ? focused : win;
+            let hash = '#/world';
+            try {
+              hash = new URL(w.webContents.getURL()).hash || hash;
+            } catch {
+              // keep the default
+            }
+            openFloat({ hash });
+          },
+        },
+        {
+          label: 'Keep on Top',
+          accelerator: 'CmdOrCtrl+Shift+P',
+          click: (_item, focused) => {
+            if (focused instanceof BrowserWindow) setOnTop(focused, !focused.isAlwaysOnTop());
+          },
+        },
+        { type: 'separator' },
+        { role: 'minimize' },
+        { role: 'close' },
+      ],
     },
     {
       label: 'Help',
@@ -191,7 +341,21 @@ async function start() {
   let port: number;
   try {
     config = configFor(target);
-    ({ port } = await startServer(config, { staticDir: path.join(running.dir, 'dist'), fallback: true, desktop: { status: desktopStatus, restart: restartForUpdate } }));
+    ({ port } = await startServer(config, {
+      staticDir: path.join(running.dir, 'dist'),
+      fallback: true,
+      desktop: {
+        status: desktopStatus,
+        restart: () => void restartForUpdate(),
+        openWindow: (hash) => openFloat({ hash }),
+        setOnTop: (id, on) => {
+          const w = BrowserWindow.fromId(id);
+          if (!w || w.isDestroyed()) return false;
+          setOnTop(w, on);
+          return true;
+        },
+      },
+    }));
   } catch (e) {
     const r = await dialog.showMessageBox({
       type: 'error',
@@ -224,38 +388,35 @@ async function start() {
     // The installed app takes its icon from the .exe; this is for `npm run desktop`.
     icon: fs.existsSync(DEV_ICON) ? DEV_ICON : undefined,
     autoHideMenuBar: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+    webPreferences: WEB_PREFS,
   });
   mainWindow = win;
+  session.defaultSession.setSpellCheckerEnabled(settings.spellcheck !== false);
   if (b?.maximized) win.maximize();
   // Keep the vault's name in the title; the page sets its own.
   win.on('page-title-updated', (e) => e.preventDefault());
 
-  const origin = `http://127.0.0.1:${port}`;
-  // Links to the web open in the normal browser; the window only ever shows Worldforge.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url) && !url.startsWith(origin)) void shell.openExternal(url);
-    else if (url.startsWith(origin)) return { action: 'allow' };
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (e, url) => {
-    if (url.startsWith(origin)) return;
-    e.preventDefault();
-    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
-  });
+  origin = `http://127.0.0.1:${port}`;
+  guardWindow(win);
 
+  // Closing the main window remembers its place and the floating windows, then closes them too.
   const saveBounds = () => {
     const s = readSettings();
     s.bounds = { ...win.getNormalBounds(), maximized: win.isMaximized() };
+    s.floats = floatStates();
     writeSettings(s);
   };
   win.on('close', saveBounds);
+  win.on('closed', () => {
+    for (const f of floats.values()) if (!f.isDestroyed()) f.close();
+  });
   beforeRestart = saveBounds;
   watchForUpdates(win);
 
   buildMenu(win, target, config);
   await win.loadURL(`${origin}/#/world`);
   console.log(`Worldforge desktop: ${config.vault} on ${origin}`);
+  for (const f of settings.floats ?? []) if (f && typeof f.hash === 'string') openFloat(f);
 }
 
 // A separate Worldforge home (WORLDFORGE_HOME) is a separate app, with its own window and lock.

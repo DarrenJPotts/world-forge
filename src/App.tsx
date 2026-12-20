@@ -35,12 +35,22 @@ type Mode = 'edit' | 'split' | 'read';
  * Side by side: the side pane is this same app in a frame (/?pane=side#...), with its own tabs
  * and editor, and no sidebar or right-hand panel. The panes talk with postMessage.
  */
-const SIDE = new URLSearchParams(window.location.search).get('pane') === 'side';
+const PAGE_PARAMS = new URLSearchParams(window.location.search);
+const SIDE = PAGE_PARAMS.get('pane') === 'side';
+/**
+ * A floating window (desktop app: Window → Open Page in Floating Window, or a tab's menu): one
+ * page with its own tabs, no sidebar or panels, which can stay on top of other programs.
+ * WIN is its window's id, for the pin button.
+ */
+const FLOAT = PAGE_PARAMS.get('pane') === 'float';
+const WIN = Number(PAGE_PARAMS.get('win')) || 0;
+/** Either: the app without its sidebar and right-hand panel. */
+const EMBED = SIDE || FLOAT;
 const PANE_MSG = 'wf-pane';
 type PaneMessage = { type: typeof PANE_MSG; open?: string; close?: boolean; closeHash?: string };
 /** Tabs dragged between panes carry their page's address under their pane's own type. */
-const TAB_DRAG = SIDE ? 'application/x-worldforge-tab-side' : 'application/x-worldforge-tab-main';
-const FOREIGN_TAB = SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
+const TAB_DRAG = FLOAT ? 'application/x-worldforge-tab-float' : SIDE ? 'application/x-worldforge-tab-side' : 'application/x-worldforge-tab-main';
+const FOREIGN_TAB = FLOAT ? 'application/x-worldforge-tab-none' : SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
 interface Doc {
   path: string;
   text: string;
@@ -98,7 +108,7 @@ export default function App() {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [view, setView] = useState<View>({ kind: 'note' });
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('wf.mode') as Mode) || 'split');
+  const [mode, setMode] = useState<Mode>(() => (FLOAT ? 'read' : (localStorage.getItem('wf.mode') as Mode) || 'split'));
   // In Split view the editor and the preview scroll together.
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   useEffect(() => {
@@ -136,10 +146,10 @@ export default function App() {
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
-  useEffect(() => void (SIDE || localStorage.setItem('wf.mode', mode)), [mode]);
-  useEffect(() => void (SIDE || localStorage.setItem('wf.assistant.open', assistant ? '1' : '0')), [assistant]);
-  useEffect(() => void (SIDE || localStorage.setItem('wf.sidebar', sidebarOpen ? '1' : '0')), [sidebarOpen]);
-  useEffect(() => void (SIDE || localStorage.setItem('wf.links', linksOpen ? '1' : '0')), [linksOpen]);
+  useEffect(() => void (EMBED || localStorage.setItem('wf.mode', mode)), [mode]);
+  useEffect(() => void (EMBED || localStorage.setItem('wf.assistant.open', assistant ? '1' : '0')), [assistant]);
+  useEffect(() => void (EMBED || localStorage.setItem('wf.sidebar', sidebarOpen ? '1' : '0')), [sidebarOpen]);
+  useEffect(() => void (EMBED || localStorage.setItem('wf.links', linksOpen ? '1' : '0')), [linksOpen]);
   useEffect(() => setSelection(''), [doc?.path]);
 
   // The text this window last sent for each note, so its own saves aren't taken for outside changes.
@@ -320,13 +330,13 @@ export default function App() {
         return;
       }
       // By key as well as position: on some keyboard layouts the backslash is not on the Backslash key.
-      if (!SIDE && (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Backslash' || e.key === '\\' || e.key === '|')) {
+      if (!EMBED && (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'Backslash' || e.key === '\\' || e.key === '|')) {
         e.preventDefault();
         if (e.shiftKey) setLinksOpen((v) => !v);
         else setSidebarOpen((v) => !v);
         return;
       }
-      if (!SIDE && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+      if (!EMBED && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
         setAssistant(true);
         setAssistantFocus((k) => k + 1);
@@ -352,7 +362,8 @@ export default function App() {
   // In the desktop app, notice a quick update (npm run desktop:update): the app pings the page
   // when one is staged, and the page also checks when it gets focus and once a minute.
   useEffect(() => {
-    if (SIDE) return; // the main pane shows updates
+    // The main window shows updates; the others only need to know they are in the desktop app.
+    if (EMBED) return void api.desktop().then(setDesktop);
     const check = () => void api.desktop().then(setDesktop);
     check();
     const timer = setInterval(check, 60_000);
@@ -489,11 +500,11 @@ export default function App() {
     if (!info || tabsLoaded.current) return;
     tabsLoaded.current = true;
     // Read now: the save below runs in this same pass, before the restored tabs are set.
-    const saved = loadTabs(info.root + (SIDE ? '#side' : ''));
+    const saved = FLOAT ? NO_TABS : loadTabs(info.root + (SIDE ? '#side' : ''));
     setTabs((cur) => restore(saved, cur));
   }, [info]);
   useEffect(() => {
-    if (info && tabsLoaded.current) saveTabs(info.root + (SIDE ? '#side' : ''), tabs);
+    if (info && tabsLoaded.current && !FLOAT) saveTabs(info.root + (SIDE ? '#side' : ''), tabs);
   }, [info, tabs]);
   // Tabs for notes that were deleted or renamed away go.
   useEffect(() => {
@@ -515,7 +526,7 @@ export default function App() {
   // Open the side pane again if it was open last time, on the page it showed.
   const sideRestored = useRef(false);
   useEffect(() => {
-    if (SIDE || !info || sideRestored.current) return;
+    if (EMBED || !info || sideRestored.current) return;
     sideRestored.current = true;
     if (localStorage.getItem(`wf.side:${info.root}`) !== '1') return;
     const saved = loadTabs(info.root + '#side');
@@ -523,18 +534,20 @@ export default function App() {
     if (shown) setSide(shown.hash);
   }, [info]);
   useEffect(() => {
-    if (!SIDE && info && sideRestored.current) localStorage.setItem(`wf.side:${info.root}`, side ? '1' : '0');
+    if (!EMBED && info && sideRestored.current) localStorage.setItem(`wf.side:${info.root}`, side ? '1' : '0');
   }, [info, side]);
   useEffect(() => {
     if (sideWidth) localStorage.setItem('wf.sideWidth', String(sideWidth));
   }, [sideWidth]);
   // The main pane saves the side pane's typing before a restart for an update.
   useEffect(() => {
-    if (SIDE) (window as { __wfFlush?: () => Promise<void> }).__wfFlush = flush;
+    if (EMBED) (window as { __wfFlush?: () => Promise<void> }).__wfFlush = flush;
   }, [flush]);
 
   /** Show a page in the other pane: the side pane (opening it), or from the side pane the main one. */
   const toOtherPane = useCallback((href: string) => {
+    // A floating window has no side pane: a new tab instead.
+    if (FLOAT) return void window.dispatchEvent(new CustomEvent('wf:open-tab', { detail: { href } }));
     const msg: PaneMessage = { type: PANE_MSG, open: href };
     if (SIDE) return window.parent.postMessage(msg, window.location.origin);
     const frame = sideFrame.current?.contentWindow;
@@ -593,6 +606,10 @@ export default function App() {
       if (!closing) return;
       closedTabs.current = [...closedTabs.current.slice(-19), closing.hash];
       const after = closeTab(before, id);
+      if (!after.tabs.length && FLOAT) {
+        void flush().then(() => window.close());
+        return;
+      }
       if (!after.tabs.length && SIDE) {
         void closeSide();
         return;
@@ -608,7 +625,7 @@ export default function App() {
       const next = after.tabs.find((t) => t.id === after.active);
       if (before.active === id && next) showHash(next.hash);
     },
-    [homeHash, closeSide],
+    [homeHash, closeSide, flush],
   );
   const openTab = useCallback((href: string, background = false) => {
     if (!href.startsWith('#/') || href.startsWith('#/new/')) {
@@ -618,6 +635,27 @@ export default function App() {
     setTabs((t) => openInNewTab(t, href, undefined, !background));
     if (!background) showHash(href);
   }, []);
+
+  /** Open a page in a floating window (in the browser version, a popup window without the pin). */
+  const openFloat = useCallback(
+    (href: string) => {
+      if (desktop) void api.openWindow(href).catch((e) => setError(`Could not open a window: ${(e as Error).message}`));
+      else window.open(`${window.location.pathname}?pane=float${href}`, '_blank', 'popup,width=560,height=760');
+    },
+    [desktop],
+  );
+  // A floating window's pin: keep it above other programs (desktop app only).
+  const [pinned, setPinned] = useState(() => PAGE_PARAMS.get('top') === '1');
+  useEffect(() => {
+    if (!FLOAT) return;
+    const onTop = (e: Event) => setPinned(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener('wf-ontop', onTop);
+    return () => window.removeEventListener('wf-ontop', onTop);
+  }, []);
+  const togglePin = () => {
+    const on = !pinned;
+    void api.setOnTop(WIN, on).then(() => setPinned(on), (e) => setError(`Could not change Keep on top: ${(e as Error).message}`));
+  };
 
   // Messages between the panes: open a page here, or (in the main pane) close the side pane.
   useEffect(() => {
@@ -664,6 +702,7 @@ export default function App() {
     [openTab, tellOther],
   );
   const onPaneDragOver = (e: React.DragEvent<HTMLElement>) => {
+    if (FLOAT) return;
     const types = e.dataTransfer.types;
     if ((e.target as Element).closest?.('.tab-bar') || !(types.includes(FOREIGN_TAB) || types.includes(TAB_DRAG))) {
       if (dropZone) setDropZone(null);
@@ -781,6 +820,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [index, categories, ctx],
   );
+  // A floating window is titled after its page.
+  useEffect(() => {
+    if (!FLOAT) return;
+    const tab = tabs.tabs.find((t) => t.id === tabs.active);
+    if (tab) document.title = `${tabTitle(tab.hash).title} — Worldforge`;
+  }, [tabs, tabTitle]);
 
   const coverChosen = categoryNode ? index?.categoryImages[categoryNode.slugPath] ?? null : null;
   const coverPath =
@@ -917,8 +962,8 @@ export default function App() {
   const showingNote = view.kind === 'note';
 
   return (
-    <div className={`app${SIDE ? ' side-pane' : ''}${assistant && !SIDE ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
-      {!SIDE && <Sidebar
+    <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
+      {!EMBED && <Sidebar
         vaultName={info?.name ?? 'Vault'}
         notes={index?.notes ?? []}
         categories={categories}
@@ -933,6 +978,7 @@ export default function App() {
         onDelete={playerView ? undefined : startDelete}
         onNewIn={playerView ? undefined : (folder, type) => setNewNote({ title: '', folder, type })}
         onOpenSide={(p) => toOtherPane(noteHref(p))}
+        onFloat={(p) => openFloat(noteHref(p))}
       />}
 
       <div className={`panes${side ? ' split' : ''}`} ref={panesRef}>
@@ -965,20 +1011,26 @@ export default function App() {
               setSwitcherNewTab(true);
               setSwitcher(true);
             }}
-            onToOther={(id) => {
+            onFloat={(id) => {
+              const tab = tabs.tabs.find((t) => t.id === id);
+              if (tab) openFloat(tab.hash);
+            }}
+            pinned={FLOAT && desktop ? pinned : undefined}
+            onPin={FLOAT && desktop ? togglePin : undefined}
+            onToOther={FLOAT ? undefined : (id) => {
               const tab = tabs.tabs.find((t) => t.id === id);
               if (tab) toOtherPane(tab.hash);
             }}
             otherLabel={SIDE ? 'Open in the main pane' : 'Open to the side'}
-            onSplit={SIDE ? undefined : () => toOtherPane(tabs.tabs.find((t) => t.id === tabs.active)?.hash ?? window.location.hash)}
+            onSplit={EMBED ? undefined : () => toOtherPane(tabs.tabs.find((t) => t.id === tabs.active)?.hash ?? window.location.hash)}
             onCloseSplit={SIDE ? closeSide : undefined}
-            dragType={TAB_DRAG}
-            foreignType={FOREIGN_TAB}
+            dragType={FLOAT ? undefined : TAB_DRAG}
+            foreignType={FLOAT ? undefined : FOREIGN_TAB}
             onDropForeign={takeFromOther}
           />
         )}
         <header className="toolbar">
-          {!SIDE && <button
+          {!EMBED && <button
             type="button"
             className={`panel-toggle${sidebarOpen ? ' on' : ''}`}
             onClick={() => setSidebarOpen((v) => !v)}
@@ -1001,7 +1053,7 @@ export default function App() {
             )}
           </div>
           <div className="toolbar-actions">
-            {!SIDE && <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
+            {!EMBED && <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
               ✦ Assistant
             </button>}
             <label className={`player-toggle ${playerView ? 'on' : ''}`} title="Preview exactly what players will see on the published site">
@@ -1027,7 +1079,7 @@ export default function App() {
                 ))}
               </div>
             )}
-            {!assistant && !SIDE && (
+            {!assistant && !EMBED && (
               <button
                 type="button"
                 className={`panel-toggle links-toggle${linksOpen ? ' on' : ''}`}
@@ -1049,7 +1101,7 @@ export default function App() {
             <button onClick={() => setTrashed(null)} aria-label="Dismiss">×</button>
           </div>
         )}
-        {desktop?.ready && desktop.ready !== updateHidden && (
+        {!EMBED && desktop?.ready && desktop.ready !== updateHidden && (
           <div className="notice-bar" role="status">
             {restarting ? 'Restarting Worldforge…' : 'A Worldforge update is ready. Your notes are saved before it restarts.'}
             {!restarting && <button type="button" className="notice-action" onClick={restartForUpdate}>Restart now</button>}
@@ -1167,7 +1219,7 @@ export default function App() {
       )}
       </div>
 
-      {SIDE ? null : assistant && info ? (
+      {EMBED ? null : assistant && info ? (
         <AssistantPanel
           notes={index?.notes ?? []}
           notePath={showingNote ? doc?.path ?? null : null}

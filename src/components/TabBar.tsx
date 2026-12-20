@@ -24,6 +24,11 @@ export function TabBar(props: {
   /** ...and the other pane's, whose tabs dropped here move here, at that position. */
   foreignType?: string;
   onDropForeign?: (hash: string, at: number) => void;
+  /** Open a tab's page in a floating window. */
+  onFloat?: (id: string) => void;
+  /** In a floating window in the desktop app: whether it stays on top, and its pin button. */
+  pinned?: boolean;
+  onPin?: () => void;
 }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -148,6 +153,18 @@ export function TabBar(props: {
       <button type="button" className="tab-new" onClick={props.onNew} title="Open a note in a new tab (Ctrl+T)" aria-label="New tab">
         +
       </button>
+      {props.onPin && (
+        <button
+          type="button"
+          className={`tab-new tab-split tab-pin${props.pinned ? ' on' : ''}`}
+          onClick={props.onPin}
+          aria-pressed={!!props.pinned}
+          title={props.pinned ? 'Kept on top of other programs: click to stop (Ctrl+Shift+P)' : 'Keep this window on top of other programs, such as Foundry (Ctrl+Shift+P)'}
+          aria-label="Keep on top"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 1.5h4l-.6 4.2 2.6 2.3v1H9v5.5l-1 1-1-1V9H4V8l2.6-2.3z" fill={props.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeLinejoin="round" /></svg>
+        </button>
+      )}
       {props.onSplit && (
         <button type="button" className="tab-new tab-split" onClick={props.onSplit} title="Show this page side by side (or Alt+click a link)" aria-label="Open to the side">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" /><line x1="8" y1="2.5" x2="8" y2="13.5" stroke="currentColor" /></svg>
@@ -160,6 +177,11 @@ export function TabBar(props: {
       )}
       {menu && (
         <div className="tab-menu" style={{ left: menu.x, top: menu.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>
+          {props.onFloat && (
+            <button role="menuitem" onClick={() => (props.onFloat!(menu.id), setMenu(null))}>
+              Open in a floating window
+            </button>
+          )}
           {props.onToOther && (
             <button role="menuitem" onClick={() => (props.onToOther!(menu.id), setMenu(null))}>
               {props.otherLabel ?? 'Open to the side'}

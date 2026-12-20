@@ -49,6 +49,8 @@ The installer puts Worldforge in the Start menu and on the desktop. It isn't cod
 - **Folder or config file.** A plain folder gets default settings, with its player site built in `~/.worldforge/sites/<folder name>`. A config file (the same format as below, for example `~/.worldforge/dolmir.config.json`) keeps your publishing settings.
 - **Same data as the browser version.** Assistant providers, chats and the remembered vault (`desktop.json`) are all in `~/.worldforge`. The app answers only on this computer (127.0.0.1, port 4319, or another free port if that one is busy).
 - Links to the web open in your normal browser.
+- **Spellcheck.** The editor underlines misspelled words, using Windows' own dictionaries. Right-click one for suggestions or **Add to Dictionary**. **View → Check Spelling** turns it off and on.
+- **Floating windows.** Right-click a tab or a note in the Files list and choose **Open in a floating window**, or press **Ctrl+Shift+N** for the page you're on. A floating window has its own tabs and opens in Read mode. Its **pin** button (or **Ctrl+Shift+P**) keeps it on top of other programs, so you can read notes while Foundry is open. Floating windows close with the main window and open again, pinned or not, next time.
 
 ### Quick updates
 

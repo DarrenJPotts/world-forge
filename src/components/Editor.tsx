@@ -90,6 +90,8 @@ export function Editor(props: {
     () => [
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       EditorView.lineWrapping,
+      // The browser's (or the desktop app's) spellcheck: CodeMirror turns it off by default.
+      EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "off", autocapitalize: "sentences" }),
       autocompletion({
         override: [wikilinkSource(() => suggestionsRef.current), slashSource],
         icons: false,
