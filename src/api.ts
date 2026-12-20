@@ -20,6 +20,8 @@ export const api = {
   /** The desktop app's update status; null outside the desktop app. */
   desktop: (): Promise<DesktopStatus | null> => fetch('/api/desktop').then((r) => (r.ok ? r.json() : null), () => null),
   restart: () => req('/api/desktop/restart', writeInit('POST', '')).then(() => undefined),
+  openWindow: (hash: string) => req(`/api/desktop/window?hash=${encodeURIComponent(hash)}`, writeInit('POST', '')).then(() => undefined),
+  setOnTop: (win: number, on: boolean) => req(`/api/desktop/on-top?win=${win}&on=${on ? 1 : 0}`, writeInit('POST', '')).then(() => undefined),
   index: (): Promise<VaultIndex> => req('/api/index').then((r) => r.json()),
   read: (path: string) => req(`/api/note${q(path)}`).then((r) => r.text()),
   save: (path: string, text: string) => req(`/api/note${q(path)}`, writeInit('PUT', text)).then(() => undefined),

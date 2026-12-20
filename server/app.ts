@@ -16,6 +16,10 @@ export interface DesktopHooks {
   status(): DesktopStatus;
   /** Start the app again, on the newest build. */
   restart(): void;
+  /** Open a page (#/...) in a floating window. */
+  openWindow(hash: string): void;
+  /** Keep a window (by its id) above other programs, or stop. False if there is no such window. */
+  setOnTop(win: number, on: boolean): boolean;
 }
 
 export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks } = {}): Express {
@@ -53,6 +57,19 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     if (!opts.desktop) return void res.status(404).send('Not the desktop app');
     res.status(204).end();
     setTimeout(() => opts.desktop!.restart(), 100);
+  });
+
+  app.post('/api/desktop/window', (req, res) => {
+    if (!opts.desktop) return void res.status(404).send('Not the desktop app');
+    const hash = typeof req.query.hash === 'string' ? req.query.hash : '';
+    if (!hash.startsWith('#/')) return void res.status(400).send('Expected a page address (#/...)');
+    opts.desktop.openWindow(hash);
+    res.status(204).end();
+  });
+  app.post('/api/desktop/on-top', (req, res) => {
+    if (!opts.desktop) return void res.status(404).send('Not the desktop app');
+    const ok = opts.desktop.setOnTop(Number(req.query.win), req.query.on === '1');
+    res.status(ok ? 204 : 404).end();
   });
 
   app.get('/api/index', async (_req, res) => {
