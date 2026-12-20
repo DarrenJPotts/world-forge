@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { renderArticlePage, renderHomePage, type Category, type PageContext } from '../../shared/layout';
-import { initInteractive } from '../../shared/interactive';
+import { initInteractive, revealSection } from '../../shared/interactive';
 import { addRegion, editFog, type MapPin, type MapRegion } from '../../shared/maps';
 import type { NoteMeta } from '../../shared/types';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
@@ -11,7 +11,9 @@ function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
   const a = (e.target as HTMLElement).closest('a[data-toc]');
   if (!a || !root) return false;
   e.preventDefault();
-  root.querySelector(`#${CSS.escape(a.getAttribute('data-toc')!)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const target = root.querySelector(`#${CSS.escape(a.getAttribute('data-toc')!)}`);
+  revealSection(target);
+  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return true;
 }
 

@@ -166,6 +166,12 @@ Right-click a note or folder in the sidebar and choose **Delete…** (or use **D
 
 The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
 
+### Collapsible sections
+
+Every heading in an article can fold away the section under it, its subsections included. Hover a heading to see the arrow in its margin and click it; folded headings keep their arrow showing. **Alt+click** an arrow to fold or unfold every heading at that level. Worldforge remembers which sections you folded on each page (in this browser or app), and a link in **Contents** opens a folded section. The published player site works the same way for players.
+
+In the editor, the arrows beside headings (and lists) fold the text too; **Ctrl+Shift+[** and **Ctrl+Shift+]** fold and unfold where the cursor is.
+
 ### Side by side
 
 Open a second pane to the right, with its own tabs, to read or edit two notes at once:
