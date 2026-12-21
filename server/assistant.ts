@@ -2,8 +2,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import express, { type Express } from 'express';
-import { applyEvent, contextBlock, type AssistantEvent, type AssistantMode, type AssistantRequest, type ChatItem, type ProviderInput } from '../shared/assistant';
-import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, providerError, recentMessages, runTurn, saveProvider, type NeutralMessage } from './assistant-providers';
+import { IMAGE_TYPES, MAX_IMAGES, applyEvent, contextBlock, type AssistantEvent, type AssistantMode, type AssistantRequest, type ChatItem, type ProviderInput } from '../shared/assistant';
+import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, providerError, recentMessages, runTurn, saveProvider, type MessageImage, type NeutralMessage } from './assistant-providers';
 import { TOOLS, ToolError, WRITE_TOOLS, prepareWrite, runReadTool, validateInput, type ToolSpec } from './assistant-tools';
 import { codexStatus, handleMcpMessage, runCodex } from './assistant-codex';
 import { readClaudian } from './assistant-claudian';
@@ -120,6 +120,35 @@ export function mountAssistant(app: Express, vault: Vault) {
       return null;
     }
   };
+  // Pasted pictures: files named after their chat, so deleting the chat can delete them.
+  const imageDir = path.join(chatDir, 'images');
+  const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+  const imageUrl = (file: string) => `/api/assistant/images/${file}`;
+  /** Each message's pictures, read in for sending; only the latest few, so a long chat doesn't resend them all every time. */
+  const withImages = async (messages: NeutralMessage[], keep = 10): Promise<NeutralMessage[]> => {
+    let left = keep;
+    const out: NeutralMessage[] = [];
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role !== 'user' || !m.images?.length) {
+        out.unshift(m);
+        continue;
+      }
+      const images: MessageImage[] = [];
+      let dropped = 0;
+      for (const img of m.images) {
+        const data = left > 0 ? await fsp.readFile(path.join(imageDir, img.file)).then((b) => b.toString('base64'), () => null) : null;
+        if (data) {
+          images.push({ ...img, data });
+          left--;
+        } else dropped++;
+      }
+      const note = dropped ? `(${dropped === 1 ? 'A picture was' : `${dropped} pictures were`} shared here earlier.)` : '';
+      out.unshift({ ...m, images, text: [m.text, note].filter(Boolean).join('\n\n') });
+    }
+    return out;
+  };
+
   const saveChat = async (chat: Chat) => {
     await fsp.mkdir(chatDir, { recursive: true });
     await fsp.writeFile(chatFile(chat.id), JSON.stringify(chat), 'utf8');
@@ -206,14 +235,34 @@ export function mountAssistant(app: Express, vault: Vault) {
     res.json({ ...scan, imported, already });
   });
 
+  app.get('/api/assistant/images/:file', (req, res) => {
+    const file = String(req.params.file);
+    if (!/^[\w-]+\.(png|jpg|gif|webp)$/.test(file)) throw new HttpError(400, 'Bad picture name');
+    res.sendFile(path.join(imageDir, file), { headers: { 'Cache-Control': 'private, max-age=31536000, immutable' } }, (err) => {
+      if (err && !res.headersSent) res.status(404).end();
+    });
+  });
+
   app.delete('/api/assistant/chats/:id', async (req, res) => {
     await fsp.rm(chatFile(req.params.id), { force: true });
+    const pics = await fsp.readdir(imageDir).catch(() => [] as string[]);
+    await Promise.all(pics.filter((f) => f.startsWith(`${req.params.id}-`)).map((f) => fsp.rm(path.join(imageDir, f), { force: true })));
     res.status(204).end();
   });
 
-  app.post('/api/assistant/chat', json, async (req, res) => {
+  // Pasted pictures make a message much bigger than text alone.
+  app.post('/api/assistant/chat', express.json({ limit: '50mb' }), async (req, res) => {
     const body = (req.body ?? {}) as AssistantRequest;
-    if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw new HttpError(400, 'Missing prompt');
+    if (typeof body.prompt !== 'string') throw new HttpError(400, 'Missing prompt');
+    const pictures = Array.isArray(body.images) ? body.images : [];
+    if (pictures.length > MAX_IMAGES) throw new HttpError(400, `At most ${MAX_IMAGES} pictures in one message`);
+    const decoded = pictures.map((img) => {
+      if (!img || typeof img.data !== 'string' || !IMAGE_TYPES.includes(img.mediaType)) throw new HttpError(400, 'Pictures must be PNG, JPEG, GIF or WebP');
+      const bytes = Buffer.from(img.data, 'base64');
+      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new HttpError(400, 'Each picture must be under 10 MB');
+      return { mediaType: img.mediaType, bytes };
+    });
+    if (!body.prompt.trim() && !decoded.length) throw new HttpError(400, 'Missing prompt');
     if (typeof body.model !== 'string' || !body.model.trim()) throw new HttpError(400, 'Pick a model first');
     const provider = typeof body.providerId === 'string' ? await getProvider(body.providerId) : undefined;
     if (!provider) throw new HttpError(400, 'Pick a provider first (the gear button in the assistant panel)');
@@ -225,7 +274,7 @@ export function mountAssistant(app: Express, vault: Vault) {
     const now = Date.now();
     const chat: Chat = (body.chatId ? await loadChat(body.chatId) : null) ?? {
       id: randomUUID(),
-      title: body.prompt.trim().replace(/\s+/g, ' ').slice(0, 100),
+      title: body.prompt.trim().replace(/\s+/g, ' ').slice(0, 100) || 'Picture',
       created: now,
       updated: now,
       providerId: provider.id,
@@ -238,8 +287,15 @@ export function mountAssistant(app: Express, vault: Vault) {
     const context = contextBlock({ notePath: str(body.notePath), selection: str(body.selection), mentions });
     const late = chat.lateNotes?.length ? `(Since your last reply: ${chat.lateNotes.join(' ')})` : '';
     chat.lateNotes = undefined;
-    chat.messages.push({ role: 'user', text: [body.prompt.trim(), context, late].filter(Boolean).join('\n\n') });
-    chat.items.push({ kind: 'user', text: body.prompt.trim() });
+    const images: MessageImage[] = [];
+    if (decoded.length) await fsp.mkdir(imageDir, { recursive: true });
+    for (const d of decoded) {
+      const file = `${chat.id}-${randomUUID().slice(0, 8)}.${IMAGE_EXT[d.mediaType]}`;
+      await fsp.writeFile(path.join(imageDir, file), d.bytes);
+      images.push({ file, mediaType: d.mediaType });
+    }
+    chat.messages.push({ role: 'user', text: [body.prompt.trim(), context, late].filter(Boolean).join('\n\n'), ...(images.length ? { images } : {}) });
+    chat.items.push({ kind: 'user', text: body.prompt.trim(), ...(images.length ? { images: images.map((i) => imageUrl(i.file)) } : {}) });
 
     const runId = randomUUID();
     const run: Run = { abort: new AbortController(), pending: new Map(), cards: new Map() };
@@ -317,7 +373,8 @@ export function mountAssistant(app: Express, vault: Vault) {
       mcpRuns.set(token, { tools, call: (name, args) => executeTool(randomUUID(), name, args) });
       const threads = (chat.codexThreads ??= {});
       const threadId = threads[provider.id];
-      const userText = (chat.messages[chat.messages.length - 1] as { text: string }).text;
+      const latest = chat.messages[chat.messages.length - 1] as Extract<NeutralMessage, { role: 'user' }>;
+      const userText = latest.text;
       let prompt = userText;
       if (!threadId) {
         // A new Codex thread: give it Worldforge's instructions, and any earlier part of
@@ -338,6 +395,7 @@ export function mountAssistant(app: Express, vault: Vault) {
           cwd: vault.root,
           prompt,
           threadId,
+          images: (latest.images ?? []).map((i) => path.join(imageDir, i.file)),
           mcpUrl: `http://127.0.0.1:${req.socket.localPort}/api/assistant/mcp/${token}`,
           signal: run.abort.signal,
           onEvent: (ev) => {
@@ -372,7 +430,7 @@ export function mountAssistant(app: Express, vault: Vault) {
       }
       let finished = false;
       for (let step = 0; step < MAX_STEPS && !finished; step++) {
-        const turn = await runTurn(provider, model, system, recentMessages(chat.messages), tools, (d) => send({ type: 'text_delta', text: d }), run.abort.signal);
+        const turn = await runTurn(provider, model, system, await withImages(recentMessages(chat.messages)), tools, (d) => send({ type: 'text_delta', text: d }), run.abort.signal);
         tokens += turn.tokens;
         if (turn.text.trim()) send({ type: 'text', text: turn.text });
         chat.messages.push({ role: 'assistant', text: turn.text, toolCalls: turn.toolCalls, ...(turn.raw ? { raw: { providerId: provider.id, model, content: turn.raw } } : {}) });

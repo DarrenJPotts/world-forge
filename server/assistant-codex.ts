@@ -137,6 +137,8 @@ export interface CodexRun {
   prompt: string;
   /** Continue this Codex thread, if the chat already has one. */
   threadId?: string;
+  /** Pictures pasted into the message: their files. */
+  images?: string[];
   /** Where Worldforge's MCP server for this message answers. */
   mcpUrl: string;
   signal: AbortSignal;
@@ -144,7 +146,7 @@ export interface CodexRun {
 }
 
 /** The command line for one message. Exported for the tests. */
-export function codexArgs(r: Pick<CodexRun, 'model' | 'cwd' | 'threadId' | 'mcpUrl'>): string[] {
+export function codexArgs(r: Pick<CodexRun, 'model' | 'cwd' | 'threadId' | 'mcpUrl' | 'images'>): string[] {
   const args = ['exec'];
   if (r.threadId) args.push('resume');
   args.push(
@@ -163,6 +165,8 @@ export function codexArgs(r: Pick<CodexRun, 'model' | 'cwd' | 'threadId' | 'mcpU
   );
   if (!r.threadId) args.push('-C', r.cwd);
   if (r.model && r.model !== 'default') args.push('-m', r.model);
+  // One --image=… per picture: the spaced form would take the next arguments as pictures too.
+  for (const file of r.images ?? []) args.push(`--image=${file}`);
   if (r.threadId) args.push(r.threadId);
   args.push('-'); // the prompt comes on stdin, so it can be any length
   return args;
