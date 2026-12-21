@@ -64,6 +64,27 @@ test('a conversation converts to Anthropic messages, keeping Claude’s own bloc
   );
 });
 
+test('pasted pictures go to each provider in its own form; ones not read in are left out', () => {
+  const pic: NeutralMessage[] = [
+    { role: 'user', text: 'What is this?', images: [{ file: 'c-1.png', mediaType: 'image/png', data: 'AAAA' }, { file: 'c-2.png', mediaType: 'image/png' }] },
+  ];
+  const oa = toOpenAIMessages('SYS', pic)[1] as { content: unknown };
+  assert.deepEqual(oa.content, [
+    { type: 'text', text: 'What is this?' },
+    { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+  ]);
+  const an = toAnthropicMessages(pic, 'a', 'claude-x')[0];
+  assert.deepEqual(an.content, [
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+    { type: 'text', text: 'What is this?' },
+  ]);
+  // A picture-only message has no empty text block.
+  const only = toAnthropicMessages([{ role: 'user', text: '', images: [{ file: 'x.png', mediaType: 'image/png', data: 'B' }] }], 'a', 'm')[0];
+  assert.deepEqual((only.content as { type: string }[]).map((b) => b.type), ['image']);
+  // Without pictures, still plain text.
+  assert.equal(toAnthropicMessages([{ role: 'user', text: 'hi', images: [] }], 'a', 'm')[0].content, 'hi');
+});
+
 function tempVault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-assist-'));
   fs.mkdirSync(path.join(dir, 'People'));

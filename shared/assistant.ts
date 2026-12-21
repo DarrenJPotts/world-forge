@@ -67,8 +67,22 @@ export interface ProviderInput {
   command?: string;
 }
 
+/** A picture pasted into the assistant's chat box. */
+export interface AssistantImage {
+  mediaType: string;
+  /** The picture, base64-encoded. */
+  data: string;
+}
+
+/** The picture types every provider accepts. */
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+/** At most this many pictures in one message. */
+export const MAX_IMAGES = 6;
+
 export interface AssistantRequest {
   prompt: string;
+  /** Pictures pasted into the message. */
+  images?: AssistantImage[];
   chatId?: string | null;
   providerId: string;
   model: string;
@@ -98,7 +112,7 @@ export type AssistantEvent =
 
 /** What the chat panel shows, built from the events above (and saved with the chat). */
 export type ChatItem =
-  | { kind: 'user'; text: string }
+  | { kind: 'user'; text: string; images?: string[] }
   | { kind: 'text'; text: string; streaming?: boolean }
   | { kind: 'tool'; id: string; name: string; input: Record<string, unknown>; result?: string; isError?: boolean }
   | { kind: 'permission'; id: string; tool: string; input: Record<string, unknown>; before?: string | null; status: 'pending' | 'allowed' | 'denied'; waiting?: boolean; outcome?: string }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { assistantApi, noteHref, type AssistantChat, type ClaudianScan } from '../api';
-import { ASSISTANT_MODES, applyEvent, describeTool, wordDiff, type AssistantEvent, type AssistantMode, type ChatItem, type ProviderInfo } from '../../shared/assistant';
+import { ASSISTANT_MODES, MAX_IMAGES, applyEvent, describeTool, wordDiff, type AssistantEvent, type AssistantMode, type ChatItem, type ProviderInfo } from '../../shared/assistant';
 import type { NoteMeta } from '../../shared/types';
 import { ProviderSettings } from './ProviderSettings';
+import { imageFiles, prepareImage, type PendingImage } from '../pastedImages';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false });
 
@@ -47,6 +48,9 @@ export function AssistantPanel(props: Props) {
   const [settings, setSettings] = useState(false);
   const [mention, setMention] = useState<{ query: string; start: number; active: number } | null>(null);
   const mentions = useRef(new Map<string, string>()); // "@Title" -> path
+  const [images, setImages] = useState<PendingImage[]>([]);
+  const [imageNote, setImageNote] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -101,18 +105,54 @@ export function AssistantPanel(props: Props) {
     [byTitle, byPath],
   );
 
+  /** Pictures pasted or dropped into the chat box. */
+  const addImages = async (files: File[]) => {
+    const room = MAX_IMAGES - images.length;
+    setImageNote(files.length > room ? `At most ${MAX_IMAGES} pictures in one message.` : null);
+    for (const f of files.slice(0, Math.max(0, room))) {
+      try {
+        const img = await prepareImage(f);
+        setImages((cur) => (cur.length < MAX_IMAGES ? [...cur, img] : cur));
+      } catch (e) {
+        setImageNote((e as Error).message);
+      }
+    }
+  };
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = imageFiles(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    addImages(files);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    setDropping(false);
+    const files = imageFiles(e.dataTransfer);
+    if (!files.length) return;
+    e.preventDefault();
+    addImages(files);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (![...e.dataTransfer.items].some((i) => i.kind === 'file' && i.type.startsWith('image/'))) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setDropping(true);
+  };
+
   const send = async (text: string) => {
     const prompt = text.trim();
-    if (!prompt || busy) return;
+    if ((!prompt && !images.length) || busy) return;
     if (!picked) {
       setSettings(true);
       return;
     }
+    const pics = images;
+    setImages([]);
+    setImageNote(null);
     setInput('');
     setMention(null);
     const used = [...mentions.current].filter(([tag]) => prompt.includes(tag)).map(([, p]) => p);
     mentions.current.clear();
-    setItems((it) => [...it, { kind: 'user', text: prompt }]);
+    setItems((it) => [...it, { kind: 'user', text: prompt, ...(pics.length ? { images: pics.map((p) => p.url) } : {}) }]);
     setBusy(true);
     const abort = new AbortController();
     abortRef.current = abort;
@@ -121,6 +161,7 @@ export function AssistantPanel(props: Props) {
       await assistantApi.chat(
         {
           prompt,
+          images: pics.map(({ mediaType, data }) => ({ mediaType, data })),
           chatId,
           providerId: picked.provider.id,
           model: picked.model,
@@ -396,7 +437,20 @@ export function AssistantPanel(props: Props) {
             </label>
           )}
         </div>
-        <div className="assistant-input">
+        {(images.length > 0 || imageNote) && (
+          <div className="assistant-images">
+            {images.map((img, i) => (
+              <span key={i} className="assistant-thumb">
+                <img src={img.url} alt={`Picture ${i + 1}`} />
+                <button type="button" title="Remove this picture" aria-label={`Remove picture ${i + 1}`} onClick={() => setImages((cur) => cur.filter((_, j) => j !== i))}>
+                  ×
+                </button>
+              </span>
+            ))}
+            {imageNote && <span className="muted small">{imageNote}</span>}
+          </div>
+        )}
+        <div className={`assistant-input ${dropping ? 'dropping' : ''}`} onDragOver={onDragOver} onDragLeave={() => setDropping(false)} onDrop={onDrop}>
           <textarea
             ref={inputRef}
             value={input}
@@ -404,6 +458,7 @@ export function AssistantPanel(props: Props) {
             placeholder={selectionWords && useNote ? 'What should the assistant do with the selection?' : 'Ask about your world, or say what to write…'}
             onChange={(e) => onInput(e.target.value, e.target.selectionStart)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
           />
           {mention && mentionOptions.length > 0 && (
             <ul className="assistant-mentions" role="listbox">
@@ -448,7 +503,7 @@ export function AssistantPanel(props: Props) {
               Stop
             </button>
           ) : (
-            <button type="button" className="primary" onClick={() => send(input)} disabled={!input.trim()}>
+            <button type="button" className="primary" onClick={() => send(input)} disabled={!input.trim() && !images.length}>
               Send
             </button>
           )}
@@ -462,7 +517,25 @@ export function AssistantPanel(props: Props) {
 function Item({ item, renderMd, onAnswer, live }: { item: ChatItem; renderMd: (t: string) => string; onAnswer: (id: string, allow: boolean, message?: string) => void; live: boolean }) {
   switch (item.kind) {
     case 'user':
-      return <div className="msg-user">{item.text}</div>;
+      return (
+        <div className="msg-user">
+          {item.images && item.images.length > 0 && (
+            <div className="msg-images">
+              {item.images.map((src, i) =>
+                // A picture just sent is still a data: address, which can't open in a window of its own.
+                src.startsWith("/") ? (
+                  <a key={i} href={src} target="_blank" rel="noreferrer" title="Open the picture">
+                    <img src={src} alt={`Picture ${i + 1}`} />
+                  </a>
+                ) : (
+                  <img key={i} src={src} alt={`Picture ${i + 1}`} />
+                ),
+              )}
+            </div>
+          )}
+          {item.text}
+        </div>
+      );
     case 'text':
       return <div className="msg-text" dangerouslySetInnerHTML={{ __html: renderMd(item.text) }} />;
     case 'tool':

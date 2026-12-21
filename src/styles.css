@@ -365,6 +365,15 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
 .chip input { margin: 0; accent-color: var(--accent); }
 .chip-sel { color: var(--accent-2); }
 .assistant-input { position: relative; }
+.assistant-input.dropping textarea { border-color: var(--accent); border-style: dashed; }
+.assistant-images { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.assistant-thumb { position: relative; display: inline-flex; }
+.assistant-thumb img { width: 64px; height: 64px; object-fit: cover; border-radius: 5px; border: 1px solid var(--line); background: var(--bg); }
+.assistant-thumb button { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%; line-height: 16px; font-size: 13px; background: var(--bg-3); color: var(--text); border: 1px solid var(--line); cursor: pointer; }
+.assistant-thumb button:hover { border-color: var(--accent); color: var(--accent); }
+.msg-images { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.msg-images:last-child { margin-bottom: 0; }
+.msg-images img { display: block; max-width: 180px; max-height: 140px; border-radius: 5px; border: 1px solid var(--line); }
 .assistant-input textarea { width: 100%; resize: vertical; min-height: 64px; max-height: 40vh; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
 .assistant-input textarea:focus { outline: none; border-color: var(--accent); }
 .assistant-mentions { position: absolute; z-index: 5; bottom: 100%; left: 0; right: 0; margin: 0 0 4px; padding: 4px; list-style: none; background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4); }

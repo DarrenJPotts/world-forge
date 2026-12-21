@@ -38,6 +38,11 @@ test('the Codex command line is read-only, ignores the user config and points at
   assert.deepEqual(next.slice(-4), ['-m', 'gpt-6-sol', 't-1', '-']);
 });
 
+test('pasted pictures go to Codex as one --image= each, before the thread id and the prompt', () => {
+  const args = codexArgs({ model: 'm', cwd: 'C:/vault', mcpUrl: 'http://x', threadId: 't-1', images: ['C:/a b/1.png', 'C:/2.jpg'] });
+  assert.deepEqual(args.slice(-4), ['--image=C:/a b/1.png', '--image=C:/2.jpg', 't-1', '-']);
+});
+
 test('the MCP server lists tools, runs calls and ignores notifications', async () => {
   const readOnly = TOOLS.filter((t) => !WRITE_TOOLS.has(t.name));
   const calls: [string, unknown][] = [];

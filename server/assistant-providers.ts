@@ -129,8 +129,15 @@ export interface ToolCall {
   invalid?: string;
 }
 
+/** A picture in a user message: kept as a file next to the chat; data is filled in just before sending. */
+export interface MessageImage {
+  file: string;
+  mediaType: string;
+  data?: string;
+}
+
 export type NeutralMessage =
-  | { role: 'user'; text: string }
+  | { role: 'user'; text: string; images?: MessageImage[] }
   | { role: 'assistant'; text: string; toolCalls: ToolCall[]; raw?: { providerId: string; model: string; content: unknown } }
   | { role: 'tool'; results: { id: string; content: string; isError: boolean }[] };
 
@@ -153,8 +160,18 @@ export function recentMessages(messages: NeutralMessage[], max = HISTORY_CHARS):
 export function toOpenAIMessages(system: string, messages: NeutralMessage[]): OpenAI.Chat.ChatCompletionMessageParam[] {
   const out: OpenAI.Chat.ChatCompletionMessageParam[] = [{ role: 'system', content: system }];
   for (const m of messages) {
-    if (m.role === 'user') out.push({ role: 'user', content: m.text });
-    else if (m.role === 'assistant') {
+    if (m.role === 'user') {
+      const pics = (m.images ?? []).filter((i) => i.data);
+      if (!pics.length) out.push({ role: 'user', content: m.text });
+      else
+        out.push({
+          role: 'user',
+          content: [
+            ...(m.text ? [{ type: 'text' as const, text: m.text }] : []),
+            ...pics.map((i) => ({ type: 'image_url' as const, image_url: { url: `data:${i.mediaType};base64,${i.data}` } })),
+          ],
+        });
+    } else if (m.role === 'assistant') {
       if (!m.text && !m.toolCalls.length) continue;
       out.push({
         role: 'assistant',
@@ -171,8 +188,18 @@ export function toOpenAIMessages(system: string, messages: NeutralMessage[]): Op
 export function toAnthropicMessages(messages: NeutralMessage[], providerId: string, model: string): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = [];
   for (const m of messages) {
-    if (m.role === 'user') out.push({ role: 'user', content: m.text });
-    else if (m.role === 'assistant') {
+    if (m.role === 'user') {
+      const pics = (m.images ?? []).filter((i) => i.data);
+      if (!pics.length) out.push({ role: 'user', content: m.text });
+      else
+        out.push({
+          role: 'user',
+          content: [
+            ...pics.map((i) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: i.mediaType as 'image/png', data: i.data! } })),
+            ...(m.text ? [{ type: 'text' as const, text: m.text }] : []),
+          ],
+        });
+    } else if (m.role === 'assistant') {
       // Send Claude's own blocks back unchanged (thinking included) when the same model continues.
       if (m.raw && m.raw.providerId === providerId && m.raw.model === model) {
         out.push({ role: 'assistant', content: m.raw.content as Anthropic.ContentBlockParam[] });
