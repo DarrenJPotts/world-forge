@@ -58,7 +58,7 @@ export interface TocEntry {
 
 export interface RenderedArticle {
   data: Frontmatter;
-  /** Body HTML, without a leading `# Heading` (that becomes the title). */
+  /** Body HTML, without a leading `# Heading` (that becomes the title, unless the note has several). */
   html: string;
   /** Text of the note's own leading `# Heading`, if it has one. */
   ownTitle: string | null;
@@ -74,7 +74,7 @@ export interface RenderedArticle {
 const stripTags = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
 
 /** Renders a note. `player: true` removes everything players must not see. */
-export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean }): RenderedArticle {
+export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean; name?: string }): RenderedArticle {
   const { data, body, error } = splitFrontmatter(raw);
   // For the editor preview: the note line of each line that is rendered.
   const kept: number[] | undefined = env.sourceLines ? [] : undefined;
@@ -85,14 +85,20 @@ export function renderArticle(raw: string, env: RenderEnv, opts: { player: boole
 
   let ownTitle: string | null = null;
   const h1 = /^\s*<h1[^>]*>([\s\S]*?)<\/h1>\s*/.exec(html);
-  if (h1) {
+  // Several `#` headings are the note's sections, not its title, unless the first repeats the note's name.
+  const sections = (html.match(/<h1\b/g) ?? []).length > 1;
+  const same = (s: string) => s.trim().localeCompare(opts.name?.trim() ?? '', undefined, { sensitivity: 'base' }) === 0;
+  if (h1 && (!sections || same(stripTags(h1[1])))) {
     ownTitle = stripTags(h1[1]);
     html = html.slice(h1[0].length);
   }
 
   const toc: TocEntry[] = [];
-  for (const m of html.matchAll(/<h([23])\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g)) {
-    toc.push({ level: Number(m[1]), id: m[2], text: stripTags(m[3]) });
+  // Two levels in Contents: ## and ###, or # and ## when the note's sections are # headings.
+  const shift = /<h1\b/.test(html) ? 1 : 0;
+  for (const m of html.matchAll(/<h([1-3])\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g)) {
+    const level = Number(m[1]) + shift;
+    if (level === 2 || level === 3) toc.push({ level, id: m[2], text: stripTags(m[3]) });
   }
 
   const quoteText = typeof data.quote === 'string' && data.quote.trim() ? data.quote.trim() : null;

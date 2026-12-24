@@ -169,7 +169,7 @@ export interface ArticlePageOptions {
 }
 
 export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
-  const a = renderArticle(raw, articleEnv(ctx, opts.player), { player: opts.player });
+  const a = renderArticle(raw, articleEnv(ctx, opts.player), { player: opts.player, name: meta.title });
   const isMap = meta.type === 'map';
   const fmTitle = typeof a.data.title === 'string' && a.data.title.trim() ? a.data.title.trim() : null;
   const title = fmTitle ?? a.ownTitle ?? meta.title;

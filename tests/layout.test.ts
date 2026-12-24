@@ -29,11 +29,14 @@ test('usualFolder picks the folder most of the notes are in', () => {
 
 test('the Session prep and Quest templates', async () => {
   const { BUILTIN_TEMPLATES } = await import('../shared/templates');
-  const { RECAP_HEADING_RE } = await import('../shared/sessions');
   const prep = BUILTIN_TEMPLATES.find((t) => t.id === 'session-prep')!;
-  // A prep note joins the Sessions category, and its first section feeds the Session log.
+  // A prep note joins the Sessions category, and its recap field feeds the Session log.
   assert.match(prep.content, /^type: session$/m);
-  assert.ok(RECAP_HEADING_RE.test(/^## (.+)$/m.exec(prep.content)![1]));
+  assert.match(prep.content, /^recap:$/m);
+  assert.deepEqual(
+    [...prep.content.matchAll(/^# (.+)$/gm)].map((m) => m[1]),
+    ['Session Info', 'GM Notes', '1. The Characters', '2. Strong Start', '3. Scenes', '4. Secrets & Clues', 'Session Notes'],
+  );
   const quest = BUILTIN_TEMPLATES.find((t) => t.id === 'quest')!;
   assert.match(quest.content, /^type: quest$/m);
   assert.match(quest.content, /^## GM Notes$/m);
