@@ -39,8 +39,8 @@ const SECRET_OPEN_RE = /^\s*:::\s*secret\b/i;
 const CONTAINER_CLOSE_RE = /^\s*:::\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 
-/** Headings like "GM Notes", "GM Guidance: …", "DM only" or "Secrets" start a GM-only section. */
-const SECRET_HEADING_RE = /^(gm|dm|game ?master)\b|^secrets?$|\b(gm|dm)[ -]only\b/i;
+/** Headings like "GM Notes", "GM Guidance: …", "DM only", "Secrets" or "Session Notes" start a GM-only section. */
+const SECRET_HEADING_RE = /^(gm|dm|game ?master)\b|^secrets?$|^session notes?(?::|$)|\b(gm|dm)[ -]only\b/i;
 
 /**
  * Players named on a secret block: `:::secret for=Ilsa`, `:::secret for="Ilsa, Bran" Title`.
