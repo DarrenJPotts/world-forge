@@ -126,7 +126,7 @@ export const BUILTIN_TEMPLATES: ArticleTemplate[] = [
     content: [
       '---',
       'type: session',
-      'publish: false',
+      'publish: true',
       'session:',
       'date: {{date}}',
       'location:',
