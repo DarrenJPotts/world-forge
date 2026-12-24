@@ -331,6 +331,23 @@ export function findCategoryNode(categories: Category[], slugPath: string, subfo
   return walk(categoryTree(top, subfolders));
 }
 
+/**
+ * Where a note sits in the category trees: the deepest (sub)category that lists it. A note
+ * can be under both its folder and its type; the folder wins when they are equally deep.
+ */
+export function nodeOfNote(trees: CategoryNode[], path: string): CategoryNode | null {
+  let best: CategoryNode | null = null;
+  const walk = (node: CategoryNode) => {
+    if (node.notes.some((n) => n.path === path)) {
+      const deeper = best ? node.trail.length - best.trail.length : 1;
+      if (deeper > 0 || (deeper === 0 && !best!.folder && node.folder)) best = node;
+    }
+    node.children.forEach(walk);
+  };
+  trees.forEach(walk);
+  return best;
+}
+
 /** Every node of every category tree, for generating one page per subfolder. */
 export function allCategoryNodes(categories: Category[], subfolders = true): CategoryNode[] {
   const out: CategoryNode[] = [];

@@ -964,6 +964,7 @@ export default function App() {
   return (
     <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
       {!EMBED && <Sidebar
+        visible={sidebarOpen}
         vaultName={info?.name ?? 'Vault'}
         notes={index?.notes ?? []}
         categories={categories}

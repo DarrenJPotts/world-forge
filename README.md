@@ -164,6 +164,8 @@ Right-click a note or folder in the sidebar and choose **Delete…** (or use **D
 
 ### Side panels
 
+The sidebar follows the page you have open. In the Files tab it opens the folders around the note and scrolls to it; in the World tab it does the same for the note's category. It moves when you open another page, so you can still scroll away or close a folder in between.
+
 The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
 
 ### Session prep that carries over
