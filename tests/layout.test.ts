@@ -33,6 +33,7 @@ test('the Session prep and Quest templates', async () => {
   // A prep note joins the Sessions category, and its recap field feeds the Session log.
   assert.match(prep.content, /^type: session$/m);
   assert.match(prep.content, /^recap:$/m);
+  assert.match(prep.content, /^publish: true$/m);
   assert.deepEqual(
     [...prep.content.matchAll(/^# (.+)$/gm)].map((m) => m[1]),
     ['Session Info', 'GM Notes', '1. The Characters', '2. Strong Start', '3. Scenes', '4. Secrets & Clues', 'Session Notes'],
