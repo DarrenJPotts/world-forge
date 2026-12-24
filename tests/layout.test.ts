@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categorize, categoryTree, usualFolder } from '../shared/layout';
+import { categorize, categoryTree, nodeOfNote, usualFolder } from '../shared/layout';
 import type { NoteMeta } from '../shared/types';
 
 const note = (path: string, type: string | null = null) => ({ path, type, title: path.split('/').pop()!.replace(/\.md$/, '') }) as NoteMeta;
@@ -56,4 +56,18 @@ test("a subfolder page lists notes of other types kept in that folder", () => {
   assert.equal(cats.find((c) => c.type === 'quest')!.notes.length, 1);
   // Atlas has no notes of its own in Places, so the settlements are not copied there.
   assert.deepEqual(cats.find((c) => c.folder === 'Atlas')!.notes.map((n) => n.title), ['Dolmir']);
+});
+
+test('the category that shows an open note in the sidebar', () => {
+  const trees = categorize([
+    note('02 - Sessions/Session 26/0. Prep.md'),
+    note('02 - Sessions/Session 26/The Hunt for Fum.md', 'quest'),
+    note('02 - Sessions/Log.md'),
+  ]).map((c) => categoryTree(c));
+  const at = (path: string) => nodeOfNote(trees, path)?.trail.map((t) => t.label);
+  assert.equal(at('02 - Sessions/Session 26/0. Prep.md')?.length, 2);
+  assert.equal(at('02 - Sessions/Log.md')?.length, 1);
+  // Also listed under Quests, but its folder is the more exact place.
+  assert.equal(nodeOfNote(trees, '02 - Sessions/Session 26/The Hunt for Fum.md')?.folder, '02 - Sessions/Session 26');
+  assert.equal(nodeOfNote(trees, 'Nowhere.md'), null);
 });
