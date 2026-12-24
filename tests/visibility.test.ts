@@ -197,3 +197,11 @@ test('secret blocks can be shared with named players', () => {
   const everyone = stripHidden(body, { secrets: true });
   assert.doesNotMatch(everyone, /For Ilsa|For Bran|GM\./);
 });
+
+test('Session Notes are GM only, like GM Notes', () => {
+  const raw = '# Scenes\n\nOpen\n\n## Session Notes\n\nHidden plan\n\n### More\n\nHidden too\n\n## Session recap\n\nShown';
+  const player = renderArticle(raw, env, { player: true }).html;
+  assert.ok(player.includes('Open') && player.includes('Shown'));
+  assert.ok(!/Session Notes|Hidden/.test(player));
+  assert.ok(renderArticle(raw, env, { player: false }).html.includes('Hidden plan'));
+});

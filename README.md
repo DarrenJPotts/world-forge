@@ -110,7 +110,7 @@ Inside published notes, these are removed:
 | Syntax | Example |
 | --- | --- |
 | Secret blocks | `:::secret` … `:::` |
-| GM heading sections | `## GM Notes`, `#### Secrets`, `## GM Guidance: …`, `## DM only` (down to the next heading of the same or higher level) |
+| GM heading sections | `## GM Notes`, `#### Secrets`, `## GM Guidance: …`, `## DM only`, `## Session Notes` (down to the next heading of the same or higher level) |
 | Obsidian comments | `%% only for me %%` |
 | HTML comments | `<!-- … -->` |
 | GM frontmatter fields | `gm_motive:`, `secret_goal:` |
@@ -170,7 +170,7 @@ The panel buttons at each end of the toolbar hide and show the sidebar and the l
 
 Make a new article (or folder) with the **Session prep** template and it starts from the last session's prep: the latest session before the one you name, or the latest of all if the name has no number. Everything is copied except *Where we left off*, the *Strong Start*, and scenes you ticked as complete. Untick **Carry over from …** in the dialog for an empty prep.
 
-Session preps start with `publish: true`, so they go on the player site the next time you build it. GM Notes and Secrets stay hidden; wrap anything else players shouldn't read in `:::secret` … `:::`, or set `publish: false`.
+Session preps start with `publish: true`, so they go on the player site the next time you build it. GM Notes, Secrets and Session Notes stay hidden; wrap anything else players shouldn't read in `:::secret` … `:::`, or set `publish: false`.
 
 Each scene has a **Scene complete** box under its heading, which you can tick in the Read view. A box under a smaller heading inside a scene (`- [x] Done` under Day 1, say) leaves out just that part. Scenes from older preps without a box get one when they are carried over.
 
