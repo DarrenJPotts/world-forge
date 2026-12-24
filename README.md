@@ -166,6 +166,12 @@ Right-click a note or folder in the sidebar and choose **Delete…** (or use **D
 
 The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
 
+### Session prep that carries over
+
+Make a new article (or folder) with the **Session prep** template and it starts from the last session's prep: the latest session before the one you name, or the latest of all if the name has no number. Everything is copied except *Where we left off*, the *Strong Start*, and scenes you ticked as complete. Untick **Carry over from …** in the dialog for an empty prep.
+
+Each scene has a **Scene complete** box under its heading, which you can tick in the Read view. A box under a smaller heading inside a scene (`- [x] Done` under Day 1, say) leaves out just that part. Scenes from older preps without a box get one when they are carried over.
+
 ### Collapsible sections
 
 Every heading in an article can fold away the section under it, its subsections included. Hover a heading to see the arrow in its margin and click it; folded headings keep their arrow showing. **Alt+click** an arrow to fold or unfold every heading at that level. Worldforge remembers which sections you folded on each page (in this browser or app), and a link in **Contents** opens a folded section. The published player site works the same way for players.

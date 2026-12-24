@@ -3,6 +3,7 @@ import { api } from '../api';
 import { BUILTIN_TEMPLATES, applyTemplate, safeFileName } from '../../shared/templates';
 import type { NoteMeta } from '../../shared/types';
 import { usualFolder } from '../../shared/layout';
+import { carryOver, isPrep, prepCandidates, sessionNumber } from '../../shared/prep';
 
 interface Choice {
   id: string;
@@ -13,6 +14,15 @@ interface Choice {
 
 /** "a\\b/ c /" → "a/b/c", each part made safe as a file name. */
 const cleanPath = (p: string) => p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/').map(safeFileName).filter(Boolean).join('/');
+
+/** The last session's prep: the first candidate laid out as one. Looks at a handful, not the whole vault. */
+async function findPrep(paths: string[]): Promise<{ path: string; raw: string } | null> {
+  for (const path of paths.slice(0, 12)) {
+    const raw = await api.read(path).catch(() => '');
+    if (isPrep(raw)) return { path, raw };
+  }
+  return null;
+}
 
 export function NewNoteDialog(props: {
   initialTitle: string;
@@ -68,6 +78,23 @@ export function NewNoteDialog(props: {
     [props.notes],
   );
 
+  // A session prep starts from the last session's.
+  const isSessionPrep = templateId === 'session-prep';
+  const before = sessionNumber([cleanPath(folder), kind === 'folder' ? folderName : '', title].filter(Boolean).join('/'));
+  const candidates = useMemo(() => {
+    const prefix = props.templatesFolder.toLowerCase() + '/';
+    return isSessionPrep ? prepCandidates(props.notes.filter((n) => !n.path.toLowerCase().startsWith(prefix)), before) : [];
+  }, [isSessionPrep, before, props.notes, props.templatesFolder]);
+  const [lastPrep, setLastPrep] = useState<string | null>(null);
+  const [carry, setCarry] = useState(true);
+  useEffect(() => {
+    let live = true;
+    findPrep(candidates).then((p) => live && setLastPrep(p?.path ?? null));
+    return () => {
+      live = false;
+    };
+  }, [candidates]);
+
   const pickTemplate = (id: string) => {
     setTemplateId(id);
     const c = choices.find((x) => x.id === id);
@@ -94,6 +121,10 @@ export function NewNoteDialog(props: {
     try {
       const choice = choices.find((c) => c.id === templateId) ?? choices[0];
       let content = applyTemplate(await choice.load(), name);
+      if (isSessionPrep && carry) {
+        const last = await findPrep(candidates);
+        if (last) content = carryOver(last.raw, content);
+      }
       // Keep it in the category it was made from.
       if (type && !typeTemplate && choice.id === 'blank') content = content.replace(/^---\n/, `---\ntype: ${type}\n`);
       await props.onCreate(path, content);
@@ -140,6 +171,15 @@ export function NewNoteDialog(props: {
             {folders.map((f) => <option key={f} value={f} />)}
           </datalist>
         </label>
+        {isSessionPrep && lastPrep && (
+          <label className="check-row" title="Copies everything except Where we left off, the Strong Start and scenes ticked as complete">
+            <input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} />
+            <span>
+              Carry over from “{lastPrep.split('/').pop()!.replace(/\.md$/i, '')}”
+              <span className="muted small"> without completed scenes, the strong start and where we left off</span>
+            </span>
+          </label>
+        )}
         {error && <p className="form-error">{error}</p>}
         <div className="dialog-actions">
           <button type="button" onClick={props.onCancel}>Cancel</button>
