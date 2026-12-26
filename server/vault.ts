@@ -6,6 +6,7 @@ import { extractWikilinks, secretFor, splitFrontmatter, stripHidden, toStringLis
 import { basename, createResolver } from '../shared/resolver';
 import type { NoteMeta, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
+import { handoutSettings, isHandout } from '../shared/handout';
 import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { recapSection } from '../shared/sessions';
@@ -340,7 +341,8 @@ export class Vault {
             aliases: toStringList(data.aliases),
             tags: toStringList(data.tags).map((t) => t.replace(/^#/, '')),
             summary: typeof data.summary === 'string' && data.summary.trim() ? data.summary.trim() : null,
-            excerpt: excerptOf(body),
+            // A handout in an unknown script must not be readable on its card or in search.
+            excerpt: isHandout(data.type) && handoutSettings(data).script ? null : excerptOf(body),
             // Cards fall back to the first image players can see in the article.
             image: imageTarget(data.image) ?? firstEmbeddedImage(stripHidden(body, { secrets: true })),
             banner: imageTarget(data.banner ?? data.cover),

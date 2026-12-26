@@ -92,3 +92,15 @@ test('the Files tree has every folder and note, in the shape of a category tree'
   assert.equal(nodeOfFolder(cats, '02 - Sessions/Session 10')?.trail.length, 2);
   assert.equal(nodeOfFolder(cats, 'Nowhere'), null);
 });
+
+test('sessions in the Sessions folder stay together, whether or not they say type: session', () => {
+  const cats = categorize([
+    note('02 - Sessions/Session 26 - The Ferry/0. Prep - Session 26.md'),
+    note('02 - Sessions/Session 27 - The Bridge/Session 27 - The Bridge.md', 'session'),
+    note('Journal/A long night.md', 'session'),
+  ]);
+  const sessions = categoryTree(cats.find((c) => c.folder === '02 - Sessions')!);
+  assert.deepEqual(sessions.children.map((c) => c.label), ['Session 26 - The Ferry', 'Session 27 - The Bridge']);
+  // Kept anywhere else, a session still goes by its type.
+  assert.deepEqual(cats.find((c) => c.type === 'session')!.notes.map((n) => n.title), ['A long night']);
+});

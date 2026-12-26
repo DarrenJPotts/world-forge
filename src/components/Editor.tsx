@@ -60,6 +60,8 @@ export function Editor(props: {
   suggestions: LinkSuggestion[];
   onSelection?: (text: string) => void;
   onAskClaude?: () => void;
+  /** Start a handout from the selected text. */
+  onMakeHandout?: (text: string) => void;
   /** The CodeMirror view once it exists (Split view scroll sync). */
   onView?: (view: EditorView) => void;
   /** Finds notes and images for live preview. */
@@ -186,6 +188,20 @@ export function Editor(props: {
             title="Open the AI assistant with this note (and the selection) as context"
           >
             {hasSelection ? "Ask AI about selection" : "Ask AI"}
+          </button>
+        )}
+        {props.onMakeHandout && hasSelection && (
+          <button
+            type="button"
+            onClick={() => {
+              const view = viewRef.current;
+              if (!view) return;
+              const { from, to } = view.state.selection.main;
+              props.onMakeHandout!(view.state.sliceDoc(from, to));
+            }}
+            title="Make a letter, poster or book page from the selected text"
+          >
+            Make handout
           </button>
         )}
         <button

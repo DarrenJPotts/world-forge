@@ -1,0 +1,143 @@
+/**
+ * Turns a handout sheet on the page into a picture, or prints it. The sheet is copied, drawn
+ * at its full size with only its own styles, fonts and pictures, and saved as a PNG with the
+ * torn edges left transparent (so it can be dropped straight onto a Foundry scene or journal).
+ */
+import handoutCss from '../shared/handout.css?raw';
+import { rangeCovers } from '../shared/handout';
+
+const dataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+const fetchData = async (url: string) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not read ${url}`);
+  return dataUrl(await res.blob());
+};
+
+/** A copy of the sheet off screen, at its full width whatever the window's size. */
+function copySheet(sheet: HTMLElement): { copy: HTMLElement; remove: () => void } {
+  const stage = document.createElement('div');
+  stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:1200px;';
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  stage.append(copy);
+  document.body.append(stage);
+  return { copy, remove: () => stage.remove() };
+}
+
+/** @font-face rules for the fonts this sheet uses, with the font files inside them. */
+async function fontRules(sheet: HTMLElement): Promise<string> {
+  const chars = new Set(sheet.textContent + (getComputedStyle(sheet).textTransform ? sheet.textContent!.toUpperCase() : ''));
+  const families = new Set<string>();
+  for (const el of sheet.querySelectorAll('*')) {
+    for (const pseudo of [undefined, '::first-letter']) for (const f of getComputedStyle(el, pseudo).fontFamily.split(',')) families.add(f.trim().replace(/^["']|["']$/g, ''));
+  }
+  const jobs: Promise<string>[] = [];
+  for (const css of document.styleSheets) {
+    let rules: CSSRuleList;
+    try {
+      rules = css.cssRules;
+    } catch {
+      continue; // another site's stylesheet
+    }
+    for (const rule of rules) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const get = (p: string) => rule.style.getPropertyValue(p);
+      const family = get('font-family').replace(/^["']|["']$/g, '');
+      const url = /url\(["']?([^"')]+\.woff2[^"')]*)["']?\)/.exec(get('src'))?.[1] ?? /url\(["']?(data:[^"')]+)["']?\)/.exec(get('src'))?.[1];
+      if (!url || !families.has(family) || !rangeCovers(get('unicode-range'), chars)) continue;
+      jobs.push(
+        fetchData(new URL(url, css.href ?? document.baseURI).href).then(
+          (data) => `@font-face{font-family:'${family}';font-weight:${get('font-weight') || 400};font-style:${get('font-style') || 'normal'};src:url(${data}) format('woff2');${get('unicode-range') ? `unicode-range:${get('unicode-range')};` : ''}}`,
+        ),
+      );
+    }
+  }
+  return (await Promise.all(jobs)).join('\n');
+}
+
+/** Draws the sheet as a PNG, at twice its size on screen so it stays sharp when zoomed. */
+export async function handoutPng(sheet: HTMLElement, scale = 2): Promise<Blob> {
+  const { copy, remove } = copySheet(sheet);
+  try {
+    await document.fonts.ready;
+    const fonts = await fontRules(copy);
+    await Promise.all(
+      [...copy.querySelectorAll('img')].map(async (img) => {
+        try {
+          img.src = await fetchData(img.src);
+          await img.decode();
+        } catch {
+          img.remove();
+        }
+      }),
+    );
+    const width = copy.offsetWidth;
+    const height = Math.ceil(copy.getBoundingClientRect().height);
+    copy.style.width = `${width}px`;
+    copy.style.margin = '0';
+    const style = document.createElement('style');
+    style.textContent = fonts + '\n' + handoutCss;
+    const root = document.createElement('div');
+    root.append(style, copy);
+    const xml = new XMLSerializer().serializeToString(root);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="100%" height="100%">${xml}</foreignObject></svg>`;
+    const img = new Image();
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    // Very long sheets: stay within what a canvas can hold.
+    const k = Math.min(scale, 16000 / height);
+    canvas.width = Math.round(width * k);
+    canvas.height = Math.round(height * k);
+    const g = canvas.getContext('2d')!;
+    // The fonts inside the picture can arrive a moment after it does; the first drawing asks for them.
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    await new Promise((r) => setTimeout(r, 250));
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('The picture could not be made.');
+    return blob;
+  } finally {
+    remove();
+  }
+}
+
+export async function saveHandoutPng(sheet: HTMLElement, name: string) {
+  const url = URL.createObjectURL(await handoutPng(sheet));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${name.replace(/[\\/:*?"<>|]/g, '').trim() || 'Handout'}.png`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export async function copyHandoutPng(sheet: HTMLElement) {
+  // The clipboard takes the promise, so the click still counts as asking for it.
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': handoutPng(sheet) })]);
+}
+
+/** Opens the print window with only the sheet in it ("Save as PDF" is one of the printers). */
+export function printHandout(sheet: HTMLElement, name: string) {
+  const box = document.createElement('div');
+  box.id = 'ho-print';
+  box.append(sheet.cloneNode(true));
+  document.body.append(box);
+  document.body.classList.add('ho-printing');
+  const title = document.title;
+  document.title = name; // the PDF's suggested file name
+  const done = () => {
+    window.removeEventListener('afterprint', done);
+    document.title = title;
+    document.body.classList.remove('ho-printing');
+    box.remove();
+  };
+  window.addEventListener('afterprint', done);
+  const pictures = [...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {}));
+  void Promise.all([document.fonts.ready, ...pictures]).then(() => window.print());
+}

@@ -74,12 +74,13 @@ export interface RenderedArticle {
 const stripTags = (s: string) => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').trim();
 
 /** Renders a note. `player: true` removes everything players must not see. */
-export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean; name?: string }): RenderedArticle {
+export function renderArticle(raw: string, env: RenderEnv, opts: { player: boolean; name?: string; /** Keep headings with nothing under them. */ keepEmpty?: boolean }): RenderedArticle {
   const { data, body, error } = splitFrontmatter(raw);
   // For the editor preview: the note line of each line that is rendered.
   const kept: number[] | undefined = env.sourceLines ? [] : undefined;
   // Sections with nothing written yet (a fresh template's headings) are left out of the article.
-  const visible = dropEmptySections(stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null }, kept), kept);
+  const open = stripHidden(body, { secrets: opts.player, player: opts.player ? env.viewer : null }, kept);
+  const visible = opts.keepEmpty ? open : dropEmptySections(open, kept);
   const fmLines = raw.slice(0, raw.length - body.length).split('\n').length - 1;
   let html = renderMarkdown(visible, kept ? { ...env, lineMap: kept.map((n) => n + fmLines) } : env);
 

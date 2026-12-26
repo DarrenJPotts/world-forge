@@ -94,6 +94,7 @@ export const TYPES: Record<string, { category: string; singular: string }> = {
   document: { category: 'Documents', singular: 'Document' },
   profession: { category: 'Professions', singular: 'Profession' },
   vehicle: { category: 'Vehicles', singular: 'Vehicle' },
+  handout: { category: 'Handouts', singular: 'Handout' },
   map: { category: 'Maps', singular: 'Map' },
   era: { category: 'Eras', singular: 'Era' },
   lore: { category: 'Lore', singular: 'Lore' },
@@ -135,12 +136,14 @@ export interface CategoryInfo {
  * (numbering like "04 - " is dropped), so folder-organised vaults work too.
  */
 export function categoryOf(n: { type: string | null; path: string }): CategoryInfo {
-  if (n.type) {
+  const top = n.path.includes('/') ? n.path.slice(0, n.path.indexOf('/')) : '';
+  const label = top.replace(/^\d+\s*[-.)]\s*/, '').trim();
+  // A session kept in the vault's own Sessions folder belongs with the others there, typed or not.
+  const withSessions = n.type?.trim().toLowerCase() === 'session' && /^sessions?\b/i.test(label);
+  if (n.type && !withSessions) {
     const label = typeLabel(n.type);
     return { slug: slugText(label), label, kind: typeSingular(n.type), sort: label, fromFolder: false };
   }
-  const top = n.path.includes('/') ? n.path.slice(0, n.path.indexOf('/')) : '';
-  const label = top.replace(/^\d+\s*[-.)]\s*/, '').trim();
   if (label) return { slug: slugText(label), label, kind: singularize(label), sort: top, fromFolder: true };
   return { slug: 'articles', label: 'Articles', kind: 'Article', sort: '￿', fromFolder: false };
 }

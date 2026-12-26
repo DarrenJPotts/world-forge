@@ -44,7 +44,7 @@ const RULES: [RegExp, string][] = [
   [/magic|spell|arcan|ritual|path|power|abilit/i, 'sparkles'],
   [/relig|deit|god|faith|church|pantheon|divine/i, 'sun'],
   [/species|creature|bestiar|monster|beast|race|nature|flora|fauna/i, 'claw'],
-  [/session|report|document|prose|letter|journal|note|resource|rule/i, 'scroll'],
+  [/session|report|document|prose|letter|handout|journal|note|resource|rule/i, 'scroll'],
   [/lore|myth|legend|world|culture|language|tradition/i, 'book'],
 ];
 

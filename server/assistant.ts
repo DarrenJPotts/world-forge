@@ -38,6 +38,14 @@ Writing notes:
   ":::secret for=Name Title" blocks (only that player sees them), %%comments%%, and keys
   starting with gm_ or secret_. Keep spoilers in those when you write player-facing notes.
 - Session notes can hold a "## Player recap" section; that section goes on the player site.
+- Handouts are notes drawn as the thing itself, for the players to hold: type: handout, with
+  style (letter, book, journal, wanted, newspaper, decree, telegram or note) and optional
+  heading, dateline, signature, seal (red, gold, green, blue, purple, black), seal_text,
+  stains: true, edges (clean, torn, burnt), font (print, flowing, hand, quill, scrawl, typed,
+  blackletter), script (runes or ogham, for a text the players must work out), image, and
+  reward (wanted posters). The body is only the words on the page, in its writer's voice;
+  look that person up first. Put what it means under a "## GM Notes" heading, and leave
+  publish: false unless asked.
 - New notes should follow a template from the vault's templates folder when one fits.
 
 Answer in plain prose, briefly. When you change notes, say which ones and what changed.

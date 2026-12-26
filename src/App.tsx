@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, newHref, folderHref, noteHref } from './api';
+import { api, newHref, folderHref, handoutHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
 import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
@@ -22,6 +22,7 @@ import { AssistantPanel } from './components/AssistantPanel';
 import { RenameDialog } from './components/RenameDialog';
 import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
+import { HandoutShow } from './components/Handout';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
 import type { LiveLookups } from './components/livePreview';
@@ -62,6 +63,7 @@ type Route =
   | { kind: 'new'; title: string }
   | { kind: 'category'; slug: string }
   | { kind: 'folder'; path: string }
+  | { kind: 'handout'; path: string }
   | { kind: 'timeline' }
   | { kind: 'world' }
   | { kind: 'health' }
@@ -74,6 +76,7 @@ function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/new/')) return { kind: 'new', title: decodeURIComponent(h.slice(6)) };
   if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
   if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
+  if (h.startsWith('#/handout/')) return { kind: 'handout', path: decodeURIComponent(h.slice(10)) };
   if (h === '#/timeline') return { kind: 'timeline' };
   if (h === '#/world') return { kind: 'world' };
   if (h === '#/health') return { kind: 'health' };
@@ -82,7 +85,7 @@ function parseHash(h = window.location.hash): Route {
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
+type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -121,7 +124,7 @@ export default function App() {
   // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
   const [viewAs, setViewAs] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
-  const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder'; type?: string } | null>(null);
+  const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder'; type?: string; handoutText?: string } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [deleting, setDeleting] = useState<{ path: string; isFolder: boolean } | null>(null);
   // The last delete, for its Undo button.
@@ -298,6 +301,7 @@ export default function App() {
       if (r?.kind === 'note') openPath(r.path);
       else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
       else if (r?.kind === 'folder') flush().then(() => setView({ kind: 'folder', path: r.path }));
+      else if (r?.kind === 'handout') flush().then(() => setView({ kind: 'handout', path: r.path }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
       else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health' }));
@@ -831,6 +835,7 @@ export default function App() {
         const cut = route.path.lastIndexOf('/');
         return { title: route.path.slice(cut + 1), detail: cut > 0 ? route.path.slice(0, cut) : 'Folder' };
       }
+      if (route?.kind === 'handout') return { title: route.path.split('/').pop()!.replace(/\.md$/i, ''), detail: 'Shown to players' };
       if (route) return { title: PAGE_TITLES[route.kind] ?? route.kind, detail: 'Page' };
       return { title: hash };
     },
@@ -862,7 +867,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'handout') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage(ctx);
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
@@ -991,6 +996,18 @@ export default function App() {
 
   const dirty = !!doc && doc.text !== doc.saved;
   const showingNote = view.kind === 'note';
+  // Only the handout, over everything else: nothing of the app may show on the players' screen.
+  if (view.kind === 'handout') {
+    return (
+      <HandoutShow
+        path={view.path}
+        meta={index?.notes.find((n) => n.path.toLowerCase() === view.path.toLowerCase()) ?? null}
+        ctx={ctx}
+        pin={FLOAT && desktop ? { on: pinned, toggle: togglePin } : undefined}
+        onClose={() => (FLOAT ? window.close() : (window.location.hash = noteHref(view.path)))}
+      />
+    );
+  }
 
   return (
     <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
@@ -1208,6 +1225,7 @@ export default function App() {
                 onSelection={setSelection}
                 onView={setEditorView}
                 lookups={liveLookups}
+                onMakeHandout={(text) => setNewNote({ title: '', handoutText: text })}
                 onAskClaude={() => {
                   setAssistant(true);
                   setAssistantFocus((k) => k + 1);
@@ -1227,6 +1245,7 @@ export default function App() {
                 noteTitles={noteTitles}
                 files={index?.files ?? []}
                 onSetField={(key, value) => setDoc((d) => (d ? { ...d, text: setFrontmatterField(d.text, key, value) } : d))}
+                onPresent={() => void flush().then(() => openFloat(handoutHref(meta.path)))}
                 onUploaded={refreshIndex}
                 onAddPin={onAddPin}
                 onMovePin={onMovePin}
@@ -1302,6 +1321,7 @@ export default function App() {
           initialFolder={newNote.folder}
           initialKind={newNote.kind}
           initialType={newNote.type}
+          handoutText={newNote.handoutText}
           templatesFolder={info.templatesFolder}
           notes={index?.notes ?? []}
           onCancel={() => setNewNote(null)}

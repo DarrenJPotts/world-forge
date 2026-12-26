@@ -4,7 +4,7 @@ import YAML from 'yaml';
 const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 /** Sets (or with `null`, removes) one frontmatter key, keeping the rest as written. */
-export function setFrontmatterField(raw: string, key: string, value: string | number | null): string {
+export function setFrontmatterField(raw: string, key: string, value: string | number | boolean | null): string {
   const fm = FM_RE.exec(raw);
   if (!fm && value === null) return raw;
   const doc = YAML.parseDocument(fm?.[1] ?? '') as unknown as YAML.Document;

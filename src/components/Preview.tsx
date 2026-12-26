@@ -5,6 +5,8 @@ import { addRegion, editFog, type MapPin, type MapRegion } from '../../shared/ma
 import type { NoteMeta } from '../../shared/types';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { toggleTask } from '../../shared/markdown';
+import { isHandout } from '../../shared/handout';
+import { HandoutBar } from './Handout';
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
@@ -44,7 +46,9 @@ export function Preview(props: {
   /** Vault files, for the image picker. */
   files: string[];
   /** Sets or removes one frontmatter field of this note. */
-  onSetField: (key: string, value: string | number | null) => void;
+  onSetField: (key: string, value: string | number | boolean | null) => void;
+  /** Shows this handout on its own, for the players. */
+  onPresent: () => void;
   onUploaded: () => Promise<void> | void;
 }) {
   const { text, meta, ctx, playerView, mentions, isHome, home } = props;
@@ -142,7 +146,10 @@ export function Preview(props: {
   }
 
   const isMap = meta.type === 'map';
-  const fields: PickerField[] = isMap
+  const handout = isHandout(meta.type);
+  const fields: PickerField[] = handout
+    ? [{ key: 'image', label: 'Picture on the handout' }]
+    : isMap
     ? [{ key: 'image', label: 'Map image' }, { key: 'banner', label: 'Banner' }]
     : isHome
       ? [{ key: 'banner', label: 'Banner' }, { key: 'emblem', label: 'Emblem' }, { key: 'image', label: 'Card image' }]
@@ -196,7 +203,17 @@ export function Preview(props: {
             </div>
           )}
           {page.error && <div className="notice warn">Frontmatter error: {page.error}</div>}
-          {!playerView && (
+          {!playerView && handout && (
+            <HandoutBar
+              meta={meta}
+              data={page.data}
+              sheet={() => ref.current?.querySelector<HTMLElement>('.ho') ?? null}
+              onSetField={props.onSetField}
+              onPresent={props.onPresent}
+              imageButton={<button type="button" onClick={() => setPicking(true)}>{fieldValue('image') ? 'Change image' : '+ Add image'}</button>}
+            />
+          )}
+          {!playerView && !handout && (
             <div className="gm-bar">
               <button onClick={(e) => (e.stopPropagation(), setPicking(true))} title="Choose or upload a picture for this article">
                 {fieldValue(fields[0].key) ? 'Change image' : '+ Add image'}

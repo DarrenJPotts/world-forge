@@ -1,3 +1,5 @@
+import { newHandout } from './handout';
+
 export interface ArticleTemplate {
   id: string;
   name: string;
@@ -112,6 +114,7 @@ export const BUILTIN_TEMPLATES: ArticleTemplate[] = [
     ['vehicle_type', 'owner', 'crew', 'home_port'],
     [['Description', 'Appearance and capabilities.'], ['History', 'Notable voyages.']],
     'Hidden cargo, mutinies brewing.'),
+  { id: 'handout', name: 'Handout (letter, poster, book page…)', folder: 'Handouts', content: newHandout('letter') },
   {
     id: 'map',
     name: 'Map',
