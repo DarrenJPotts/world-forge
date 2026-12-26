@@ -164,9 +164,11 @@ Right-click a note or folder in the sidebar and choose **Delete…** (or use **D
 
 ### Side panels
 
-The sidebar has two views of the same tree. **World** groups articles into categories; **Files** shows the vault's own folders, with the notes in them. Both work the same way: the arrow opens or closes an entry, its name opens its page, and hovering shows **+** to add something inside. In Files, hovering also shows the eye for players, and right-clicking a folder or note renames, moves or deletes it.
+At the top of the sidebar are your **pinned** notes (the pin beside a note's name, or right-click it), the pages for running the game and for the world, and the notes you opened last. Click a group's heading to fold it away.
 
-The sidebar follows the page you have open. In the Files tab it opens the folders around the note and scrolls to it; in the World tab it does the same for the note's category. It moves when you open another page, so you can still scroll away or close a folder in between.
+Below them are two views of the same tree. **Categories** groups articles by what they are; **Files** shows the vault's own folders, with the notes in them. Both work the same way: the arrow opens or closes an entry, its name opens its page, and hovering shows **+** to add something inside. In Files, hovering also shows the eye for players, and right-clicking a folder or note renames, moves or deletes it.
+
+The sidebar follows the page you have open. In the Files tab it opens the folders around the note and scrolls to it; in the Categories tab it does the same for the note's category. It moves when you open another page, so you can still scroll away or close a folder in between.
 
 The panel buttons at each end of the toolbar hide and show the sidebar and the links panel (**Ctrl+\\** and **Ctrl+Shift+\\**), so the note can have the whole window. Worldforge remembers which are open.
 
@@ -207,7 +209,7 @@ The editor shows the note formatted as you type, the way Obsidian's live preview
 
 ### New articles and folders
 
-**+ New** in the sidebar makes an article anywhere. To add one inside a folder, hover over the folder in the sidebar (World or Files tab) and click its **+**, or use **+ New article here** and **+ New folder** at the top of a category page. A new folder is made with its first article: leave that article's title empty and it becomes the folder's own note (`Folder/Folder.md`).
+**+ New** in the sidebar makes an article anywhere. To add one inside a folder, hover over the folder in the sidebar (Categories or Files tab) and click its **+**, or use **+ New article here** and **+ New folder** at the top of a category page. A new folder is made with its first article: leave that article's title empty and it becomes the folder's own note (`Folder/Folder.md`).
 
 ### Handouts
 
@@ -245,10 +247,13 @@ The text box beside the sheet edits the words without opening the note. **Crease
 
 The **Run the game** group in the sidebar has the pages for prep and for the table. Fights and boards are kept in the vault, in `.worldforge/table`, so they are there tomorrow and every open window shows the same thing. None of it goes on the player site.
 
+- **Run session**: one screen for the table, with your prep on one side and the party, the fight and quests on the other. Search looks through every note and opens it in place, **Back** returns to the spot you left, and quick notes go into the session's note. Dice and the world's date are there too.
 - **Campaign**: every session, newest first, with its recap and scenes, who was there (`attended:`) and who died (`deaths:`), beside the party, active quests and house rules (notes with `type: rule`).
 - **Planner**: a board with your prep, the party, quests, the fight, maps, jottings and any other note side by side. Drag a panel's title to move it and its corner to resize it. Links open inside the panel.
 - **Fights**: initiative cards, hit points and conditions. Everyone draws a card from 1 to 10 each round, and a creature with Ferocity 2 draws two. Click a card, then another, to swap them.
 - **Quests**: a board by status. Dragging a card changes `status:` in its note, and `- [ ] tick boxes` in the note show as progress. Quests can have `quest_giver`, `location` and `reward`.
+
+- **Whiteboards**: see below.
 
 Prepare a fight as a note with `type: encounter` and press **Start this fight** on it:
 
@@ -261,6 +266,35 @@ foes:
 ```
 
 The party is every character note with `player: Name` or `party: true`. If none has either, it is the notes in a Party folder, or in the Characters folder when NPCs have a folder of their own. `party: false`, or `status: Dead` or `Retired`, leaves someone out.
+
+### Whiteboards
+
+Lay notes, ideas and pictures out on a board and join them up: a mystery, a family feud, who knows what. Double-click for a card, drag notes in from the sidebar, drop or paste pictures, and drag from the edge of one card to another to join them. Double-click a line to write on it. **+ Frame** goes around the cards you chose, and moves with them.
+
+Drag the board to move around and scroll with **Ctrl** to zoom. **Shift+click** or **Shift+drag** chooses several cards, **Delete** removes them and **Ctrl+Z** undoes.
+
+Boards are Obsidian `.canvas` files, in `Whiteboards` unless you move them, so both apps open them. If a board changes in Obsidian while you are working on it here, you are asked which version to keep. Boards are never published, even when a published note links to one.
+
+### The calendar
+
+**Calendar**, under World, makes a calendar of your own: months, weekdays, leap years, moons and the day it is now. **Next day** and **Move on** take the world forward and tell you what came up on the way. Click a day to add a festival (every year), an event, a reminder only you see, or a note, which then gets that date.
+
+It is all kept in one note:
+
+```yaml
+type: calendar
+today: 12 Thaw 1884
+months: [{Midwinter: 30}, {Thaw: 30}, {Seedtime: 31}]
+weekdays: [Moonday, Fireday, Restday]
+moons:
+  - {name: The Moon, cycle: 28, new: 1 Midwinter 1884}
+holidays:
+  - {name: Fair of Lamps, date: 5 Thaw}
+events:
+  - {name: The rent is due, date: 20 Thaw 1884, gm: true}
+```
+
+A note with `date: 12 Thaw 1884` shows on that day and in the right order on the timeline. Sessions use `world_date:`, because their `date:` is the evening you played. Players see the calendar once its note is published, without your reminders.
 
 ### Dice, tables and stat blocks
 
@@ -366,7 +400,8 @@ Your messages and the notes the assistant reads are sent to the provider you pic
 ### Images
 
 - **Articles:** in the editor, click **+ Add image** above the preview. Choose an image from the vault, or upload one by choosing a file, dropping it or pasting it. It is saved as the portrait (`image:`) or the banner (`banner:`). Uploads go to Obsidian's attachment folder (Settings → Files and links), and existing files are never overwritten.
-- **Cards** use `image:`, or else the first image players can see in the article.
+- **Drop or paste** a picture anywhere on an article to make it the portrait, or on the top of the page for the banner.
+- **Cards** use `image:`, or else the first image players can see in the article. Articles without one get a crest.
 - **Categories and folders:** on a category or subfolder page, click **+ Cover image**. It appears on that section's tile and banner. Without one, a `cover.png` or `folder.png` in the folder is used, or else the image of the folder's own note (`Marrowgate/Marrowgate.md`). Chosen covers are saved in `.worldforge/images.json`.
 
 ## Config file
@@ -406,6 +441,8 @@ year: -212                 # sort order on the timeline (otherwise taken from th
 ---
 ```
 
+The editor shows these as a form above the note; **Edit as text** switches to the lines themselves.
+
 Notes without a `type` are grouped by their top-level folder, so `04 - NPCs/…` lands in the **NPCs** category.
 
 Headings with nothing written under them yet, like a template's sections, are left out of the article and its contents list until you write something there. The vault health page doesn't count headings or `%% prompts %%` as writing either, so a note that is only a template still shows as empty.
@@ -427,6 +464,8 @@ In the editor's Read view:
 - **Move pins**: drag pins to new places.
 - **+ Draw region**: click around an area, then click the first point (or press Enter). Regions can link to an article.
 - **+ Fog of war**: covers the map for players. Click to reveal an area, Alt-click to cover it again. Pins under the fog are left out of the player page. The map image itself is not hidden: players who open the image file see all of it.
+
+**Maps within maps.** A place can have a map of its own: click **+ Add its map** on the place's page and choose a picture. Its pin on any other map then has **Go into its map** (or double-click the pin), and the way back up is shown above the map. This works for Leaflet maps as well. To set it by hand, write `map_of: "[[Ashford]]"` in the map's note, or `map: "[[Streets of Ashford]]"` in the place's; a map called "Ashford Map" or "Map of Ashford" is matched without either.
 
 Add `layers: [{ name: Night, image: "[[map-night.png]]" }]` for switchable images. Leaflet blocks with several images get the same switcher.
 

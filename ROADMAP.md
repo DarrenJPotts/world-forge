@@ -1,13 +1,7 @@
 # Roadmap
 
-Starred ideas for later, roughly in the order they would help most at the table. They come from
-comparing Worldforge with Kanka, LegendKeeper and World Anvil.
-
-- ★ **Calendar**: your own months, weekdays and holy days, a current date that moves on, moon
-  phases and reminders, tied to the timeline.
-- ★ **Whiteboard**: drag notes onto a board and join them up, to plan mysteries and factions
-  (Obsidian's `.canvas` files, so both apps can open them).
-- ★ **Nested maps**: click a city's pin to go into the city's own map, with a way back up.
+Nothing is starred at the moment: everything that came out of comparing Worldforge with Kanka,
+LegendKeeper and World Anvil is done.
 
 Not planned: several people editing at once. It is a lot of machinery for a program that runs on
 one person's computer.
@@ -16,6 +10,10 @@ one person's computer.
 
 See the README for each of these.
 
+- **Calendar**: your own months, weekdays, moons and holy days, and a current date that moves on.
+- **Whiteboards**: notes, cards and pictures joined up on a board, as Obsidian canvas files.
+- **Maps within maps**: into a city's own map from its pin, and back up.
+- **Run session**: one screen for the table.
 - **Handouts**: letters, book pages, posters and more, with envelopes to open.
 - **Running the game**: campaign page, planner boards, fights with initiative cards, quest board.
 - **Random tables and dice**, and **Dragonbane stat blocks**.
