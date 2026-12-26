@@ -45,6 +45,12 @@ export interface NoteMeta {
   relations?: import('./relations').Relation[];
   /** For `type: quest`: where it stands (see shared/campaign.ts). */
   quest?: import('./campaign').QuestInfo;
+  /** For `type: item`: what it is, for its card in the item maker. */
+  item?: { kind: string; rarity: string; owner: string };
+  /** For a heroic path: its tiers and what each teaches (shared/makers.ts). */
+  heroicPath?: import('./makers').PathInfo;
+  /** For a character: the heroic paths they follow, and the tiers they have. */
+  walks?: { path: string; tiers: import('./makers').Tier[] }[];
   /** For factions: what they are after, how close they are and what they did. GM only (shared/factions.ts). */
   agenda?: import('./factions').Agenda;
   /** Numbers for a fight, from `stats:` or a stat table in the note. GM only. */
@@ -147,6 +153,7 @@ export const TYPES: Record<string, { category: string; singular: string }> = {
   era: { category: 'Eras', singular: 'Era' },
   lore: { category: 'Lore', singular: 'Lore' },
   quest: { category: 'Quests', singular: 'Quest' },
+  'heroic-path': { category: 'Heroic Paths', singular: 'Heroic path' },
   encounter: { category: 'Encounters', singular: 'Encounter' },
   rule: { category: 'House Rules', singular: 'House rule' },
   calendar: { category: 'Calendars', singular: 'Calendar' },

@@ -101,6 +101,7 @@ export const historyApi = {
   restoreFiles: (day: string, paths: string[]): Promise<{ restored: number }> => req(`/api/backups/${day}/restore`, send('POST', { paths })).then((r) => r.json()),
 };
 
+export const makeHref = (maker: import('../shared/makers').Maker, path?: string) => `#/make/${maker}${path ? `/${encodeURIComponent(path)}` : ''}`;
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
 export const folderHref = (path: string) => `#/folder/${encodeURIComponent(path)}`;
 /** Only the sheet, for the players' screen. */

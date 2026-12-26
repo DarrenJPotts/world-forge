@@ -1,4 +1,5 @@
 import { newHandout } from './handout';
+import { NEW_NOTE } from './makers';
 
 export interface ArticleTemplate {
   id: string;
@@ -120,6 +121,7 @@ export const BUILTIN_TEMPLATES: ArticleTemplate[] = [
     folder: 'Encounters',
     content: `---\ntype: encounter\npublish: false\nlocation:\nfoes:\n  - 3 Bandits (10 HP)\n---\n\n%% List who is in the fight under foes: above, one on each line: "[[Creature]] x3" takes its numbers from that note, "2 Guards (12 HP)" gives them here. Then press Start this fight. %%\n\n## The ground\n\n%% Where it happens, cover, light, things to climb, break or fall off. %%\n\n## What they want\n\n%% How they fight, and when they run. %%\n\n## Loot\n\n- \n`,
   },
+  { id: 'heroic-path', name: 'Heroic path', folder: 'Heroic Paths', content: NEW_NOTE.path },
   {
     id: 'rule',
     name: 'House rule',

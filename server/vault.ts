@@ -11,6 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { agendaOf } from '../shared/factions';
+import { pathInfo, readWalks } from '../shared/makers';
 import { replaceIn, type ReplaceOptions } from '../shared/replace';
 import { recapSection } from '../shared/sessions';
 import { linkTarget, mapInfo } from '../shared/maps';
@@ -379,6 +380,9 @@ export class Vault {
           else if (typeof data.map === 'string' && /\[\[/.test(data.map)) meta.mapLink = linkTarget(data.map);
           if (meta.type === 'calendar') meta.calendar = readCalendar(data) ?? undefined;
           if (meta.type === 'quest') meta.quest = questInfo(data, body);
+          if (meta.type === 'item') meta.item = { kind: linkText(str(data.item_type) ?? ''), rarity: linkText(str(data.rarity) ?? ''), owner: linkText(str(data.owner) ?? '') };
+          const learns = meta.drawing ? null : pathInfo(data.type, raw);
+          if (learns) meta.heroicPath = learns;
           const agenda = agendaOf(data);
           if (agenda) meta.agenda = agenda;
           const combat = combatStats(data.stats, body);
@@ -427,6 +431,11 @@ export class Vault {
         return p && p !== meta.path ? [{ kind: r.kind, path: p, gm: r.gm, ...(r.label ? { label: r.label } : {}) }] : [];
       });
       if (rels.length) meta.relations = rels;
+      const walks = readWalks(data).flatMap((w) => {
+        const p = resolver.note(w.target);
+        return p && p !== meta.path ? [{ path: p, tiers: w.tiers }] : [];
+      });
+      if (walks.length) meta.walks = walks;
       const links = new Set<string>();
       const unresolved = new Set<string>();
       for (const l of extractWikilinks(stripHidden(body, { secrets: false }))) {

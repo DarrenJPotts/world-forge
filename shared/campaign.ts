@@ -3,6 +3,7 @@
  * and what a fight needs to know about each creature.
  */
 import type { Frontmatter } from './markdown';
+import { SCENE_BOX_RE } from './prep';
 import { isArchived, type NoteMeta } from './types';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
@@ -47,6 +48,8 @@ const TASK_RE = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.+)$/gm;
 export function questInfo(data: Frontmatter, body: string): QuestInfo {
   const tasks = [...body.matchAll(TASK_RE)];
   const open = tasks.find((t) => t[1] === ' ');
+  // A scene's own box says only "Scene complete": what is next is the scene.
+  const scene = open && SCENE_BOX_RE.test(open[0].trimStart()) ? [...body.slice(0, open.index).matchAll(/^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/gm)].pop()?.[1].replace(/\s*:[*_]*$/, '') : null;
   const field = (...keys: string[]) => linkText(keys.map((k) => text(data[k])).find(Boolean) ?? '');
   return {
     state: questState(data.status),
@@ -55,7 +58,7 @@ export function questInfo(data: Frontmatter, body: string): QuestInfo {
     reward: field('reward'),
     done: tasks.filter((t) => t[1] !== ' ').length,
     total: tasks.length,
-    next: open ? linkText(open[2]).replace(/[*_`]/g, '').trim() : '',
+    next: open ? linkText(scene ?? open[2]).replace(/[*_`]/g, '').trim() : '',
   };
 }
 

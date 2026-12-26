@@ -25,7 +25,7 @@ export interface DetailsProps {
 }
 
 /** A text box that saves shortly after typing stops, on Enter and on leaving it. */
-function Typed(props: { value: string; onSave: (v: string) => void; long?: boolean; list?: string; placeholder?: string; label: string; numeric?: boolean }) {
+export function Typed(props: { value: string; onSave: (v: string) => void; long?: boolean; list?: string; placeholder?: string; label: string; numeric?: boolean }) {
   const [text, setText] = useState(props.value);
   const saved = useRef(props.value);
   const latest = useRef({ text, save: props.onSave });
@@ -88,7 +88,7 @@ function Chips(props: { values: string[]; onSave: (v: string[]) => void; make: (
 }
 
 /** A picture you can click to choose, drop on, or paste into; without one, the crest of its kind. */
-function Picture(props: { label: string; value: unknown; url: string | null; wide?: boolean; crest: string; onSet: (v: string | null) => void } & Pick<DetailsProps, 'notePath' | 'files' | 'onUploaded'>) {
+export function Picture(props: { label: string; value: unknown; url: string | null; wide?: boolean; crest: string; onSet: (v: string | null) => void } & Pick<DetailsProps, 'notePath' | 'files' | 'onUploaded'>) {
   const [picking, setPicking] = useState(false);
   const [state, setState] = useState<'over' | 'busy' | null>(null);
   const [error, setError] = useState('');
@@ -142,7 +142,7 @@ function Picture(props: { label: string; value: unknown; url: string | null; wid
 }
 
 /** Notes for a field's suggestions: the kinds it usually names first. */
-function NoteOptions({ id, notes, types }: { id: string; notes: NoteMeta[]; types: string[] }) {
+export function NoteOptions({ id, notes, types }: { id: string; notes: NoteMeta[]; types: string[] }) {
   const sorted = useMemo(() => {
     const rank = (n: NoteMeta) => (n.type && types.includes(n.type) ? 0 : 1);
     return notes.filter((n) => !n.drawing && n.type !== 'session' && n.type !== 'handout').sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));

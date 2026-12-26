@@ -184,3 +184,22 @@
 .ho-mail.opening .ho-env .ho-seal { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .ho-mail-sheet, .ho-env, .ho-env > span { transition: none !important; } }
 @media print { .ho-env { display: none; } }
+
+/* Item cards (card.ts) */
+.ho-item { display: flow-root; width: 420px; }
+.ho-card { position: relative; margin: 12px; padding: 20px 22px 18px; border: 1px solid rgba(47, 32, 19, 0.6); outline: 1px solid rgba(47, 32, 19, 0.3); outline-offset: 3px; font: 400 16px/1.4 'EB Garamond', Georgia, serif; }
+.ho .ho-item-picture { display: block; width: calc(100% + 22px); max-width: none; height: 210px; margin: -9px -11px 16px; object-fit: cover; object-position: 50% 25%; }
+.ho .ho-card h2 { margin: 0; color: #2f2013; font: 400 30px/1.05 'IM Fell English', 'EB Garamond', Georgia, serif; }
+.ho .ho-card :is(h3, h4, h5, h6) { margin: 16px 0 6px; padding-top: 9px; border-top: 1px solid rgba(47, 32, 19, 0.35); font: 400 20px/1.1 'IM Fell English', 'EB Garamond', Georgia, serif; color: #7a1f14; }
+.ho .ho-card p { margin: 0 0 0.55em; }
+.ho .ho-card :is(ul, ol) { margin: 0 0 0.55em; }
+.ho .ho-card .ho-kind { margin: 4px 0 10px; font-style: italic; color: #5b4028; }
+.ho .ho-card .ho-item-summary { font-size: 17px; }
+.ho-power { margin-bottom: 9px; }
+.ho-power-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.ho-power-head span { font-size: 14px; font-style: italic; color: #5b4028; }
+.ho-mark { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 10px; margin-bottom: 7px; break-inside: avoid; }
+.ho-mark > span { display: flex; flex-wrap: wrap; gap: 3px; padding-top: 5px; max-width: 54px; }
+.ho-box { width: 12px; height: 12px; border: 1.5px solid #2f2013; }
+.ho-box.done { background: #7a1f14; }
+.ho .ho-card .ho-holder { margin: 14px 0 0; padding-top: 9px; border-top: 1px solid rgba(47, 32, 19, 0.35); font-style: italic; }

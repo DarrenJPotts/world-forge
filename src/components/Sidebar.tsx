@@ -403,6 +403,11 @@ export function Sidebar(props: {
               ['#/factions', 'What’s going on'],
               ['#/boards', 'Whiteboards'],
             ])}
+            {gm && navGroup('make', 'Make', [
+              ['#/make/path', 'Heroic paths'],
+              ['#/make/item', 'Items'],
+              ['#/make/quest', 'Quest builder'],
+            ])}
             {navGroup('world', 'World', [
               ...(props.homePath ? [[noteHref(props.homePath), 'Home'] as [string, string]] : []),
               ['#/world', 'World overview'],

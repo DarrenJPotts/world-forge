@@ -3,10 +3,11 @@
 A local-first worldbuilding wiki for game masters. You write in plain Markdown, in the same format as an Obsidian vault, so you can open your existing vaults directly. Worldforge turns them into a World Anvil-style codex, and publishes a read-only site for your players that never shows your secrets.
 
 - **Editor**: Markdown editor with `[[wikilink]]` autocomplete, live preview, backlinks, "articles to write" (red links) and autosave.
-- **World Anvil-style articles**: banner hero, epigraph quote, infobox sidebar with portrait, table of contents, "Mentioned in" cards and 25 article templates.
+- **World Anvil-style articles**: banner hero, epigraph quote, infobox sidebar with portrait, table of contents, "Mentioned in" cards and 26 article templates.
 - **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins, travel distances and days.
 - **The web of the world**: every note and tie as a graph you can drill into, with factions, plus whole family trees.
 - **At the table**: a session screen, a separate screen for your players, and showing them notes, pictures and map pins as you play.
+- **Makers**: forms for heroic paths, items and quests, with the finished page beside you as you fill them in.
 - **Nothing lost**: earlier versions of every note, and a daily copy of the vault.
 - **Player view**: one toggle shows exactly what players will see.
 - **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
@@ -297,6 +298,16 @@ Clicking a picture in the prep puts it on their screen. On a map, click a pin or
 ### What's going on
 
 A faction's note can have a goal, a track of how far along it is, and a list of what it has done. **What's going on** shows all of them, to move forward between sessions. A new session prep gets a GM-only section with what changed. They are kept in the note as `gm_goal`, `gm_progress: 3/8` and `gm_moves`, which players never see.
+
+### Making paths, items and quests
+
+**Heroic paths**, **Items** and **Quest builder** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.
+
+- **Heroic paths**: the Dedicated Passive, Novice, Journeyman and Master tiers, each with its abilities, willpower costs, ranges and limits. It points out what is missing, such as an ability with no cost. **Compare** puts every path side by side. Tick which tiers each character has under **Who follows it**: that is written in the character's own note (`heroic_paths:`), where only one path at a time can be the dedicated one. A note is a path if it says `type: heroic-path`, or has headings for Novice and Journeyman or Master.
+- **Items**: powers with their costs, consequences or trials to mark off, who holds it and what it is. Tick **Hidden from players** on a power to keep it in a `:::secret` block until it is found out. **Card** shows the item as a card to print, save or copy as a picture. Hidden powers and GM sections are never on it.
+- **Quest builder**: a quest as scenes, each with what the party finds, checks, loot and what it leads to. A map of the scenes draws itself from that. **Add to a session prep** copies the scenes not yet done into a prep, under the quest's name, leaving out any already there. If players can see the quest, they can read its scenes too.
+
+In any of the text boxes, type `[[` to link another note.
 
 ### Whiteboards
 

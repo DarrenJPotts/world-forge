@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { noteHref } from '../api';
+import { makeHref, noteHref } from '../api';
 import { QUEST_STATES, questsByState, type QuestState } from '../../shared/campaign';
 import { setFrontmatterField } from '../../shared/frontmatter';
 import type { NoteMeta } from '../../shared/types';
@@ -62,6 +62,7 @@ export function QuestsPage(props: TableProps & { compact?: boolean }) {
       <header className="tb-head">
         <h1>Quests</h1>
         <button type="button" className="primary" onClick={() => props.onNew({ type: 'quest' })}>+ New quest</button>
+        <a className="button" href={makeHref('quest')}>Quest builder</a>
       </header>
       {!total && <p className="muted">No quests yet. A quest is a note with <code>type: quest</code>. Tick boxes in it (<code>- [ ] Find the key</code>) show here as progress.</p>}
       <div className="tb-columns">

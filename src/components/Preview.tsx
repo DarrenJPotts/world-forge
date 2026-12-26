@@ -3,7 +3,8 @@ import { renderArticlePage, renderHomePage, type Category, type PageContext } fr
 import { initInteractive, revealSection } from '../../shared/interactive';
 import { addRegion, editFog, ownMap as mapOfPlace, type MapPin, type MapRegion } from '../../shared/maps';
 import { categoryOf, type NoteMeta } from '../../shared/types';
-import { api, noteHref } from '../api';
+import { api, makeHref, noteHref } from '../api';
+import type { Maker } from '../../shared/makers';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { calendarNote, daysIn, formatDay, type Calendar, type Day } from '../../shared/calendar';
 import { toggleTask } from '../../shared/markdown';
@@ -14,6 +15,9 @@ import { StartFight } from './FightPage';
 
 /** Notes about somewhere, which could have a map. */
 const isPlace = (n: NoteMeta) => /^(location|settlement|building|place|region|city|town|village|dungeon|country)$/.test(n.type ?? '') || (!n.type && /location|place|settlement/i.test(categoryOf(n).label));
+
+const MAKER_OPEN: Record<Maker, string> = { path: 'Open in the path maker', item: 'Open in the item maker', quest: 'Open in the quest builder' };
+const makerFor = (n: NoteMeta): Maker | null => (n.heroicPath ? 'path' : n.type === 'item' || n.type === 'quest' ? n.type : null);
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
@@ -311,6 +315,7 @@ export function Preview(props: {
           {!playerView && !handout && (
             <div className="gm-bar">
               {meta.type === 'encounter' && <StartFight note={meta} />}
+              {makerFor(meta) && <a className="button" href={makeHref(makerFor(meta)!, meta.path)} onClick={(e) => e.stopPropagation()}>{MAKER_OPEN[makerFor(meta)!]}</a>}
               <button onClick={(e) => (e.stopPropagation(), setPicking(true))} title="Choose or upload a picture for this article">
                 {fieldValue(fields[0].key) ? 'Change image' : '+ Add image'}
               </button>

@@ -8,7 +8,7 @@ import type { NoteMeta } from './types';
 /** The box under each scene's heading; ticked scenes stay behind. */
 export const SCENE_BOX = '- [ ] Scene complete';
 
-const SCENE_BOX_RE = /^\s*[-*+]\s+\[([ xX])\]\s+(?:scene\s+)?(?:completed?|done)\b/i;
+export const SCENE_BOX_RE = /^\s*[-*+]\s+\[([ xX])\]\s+(?:scene\s+)?(?:completed?|done)\b/i;
 const FRONTMATTER_RE = /^\uFEFF?---\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 
 const named = (re: RegExp) => (title: string) => re.test(title.replace(/[*_`~]/g, '').replace(/^\s*\d+\s*[.):-]\s*/, '').trim());
@@ -108,6 +108,47 @@ export function carryOver(previous: string, fresh: string): string {
   }
   if (!info) out.unshift(...blank(isInfo));
   return `${next.fm.trimEnd()}\n\n${join(out).trim()}\n`;
+}
+
+/** A scene to put in a prep: its name, its text, and whether it is over. */
+export interface PrepScene {
+  title: string;
+  lines: string[];
+}
+
+/** Adds a quest's scenes to a prep's Scenes, under a place named after the quest. Scenes already there are left alone. */
+export function addScenes(raw: string, place: string, scenes: PrepScene[]): { raw: string; added: number } {
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const { fm, list } = parse(raw);
+  const clean = (t: string) => t.replace(/[*_`~]/g, '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, a: string, b?: string) => b ?? a).replace(/\s*:\s*$/, '').trim().toLowerCase();
+  let at = list.findIndex((s) => s.level > 0 && isScenes(s.title));
+  if (at < 0) {
+    if (list.some((s) => s.level || s.text.join('').trim())) list[list.length - 1].text = [...list[list.length - 1].text.join('\n').trimEnd().split('\n'), ''];
+    at = list.push({ level: 1, title: 'Scenes', heading: '# Scenes', text: [''] }) - 1;
+  }
+  const end = endOf(list, at);
+  const under = list.slice(at + 1, end);
+  const level = Math.min(5, ...(under.length ? under.map((s) => s.level) : [list[at].level + 1]));
+  // The quest may have its heading already, at any size: "### The Bell" under "## City".
+  const own = under.findIndex((s) => clean(s.title) === clean(place));
+  const spot = own < 0 ? end : endOf(list, at + 1 + own);
+  const there = new Set(own < 0 ? [] : list.slice(at + 2 + own, spot).map((s) => clean(s.title)));
+  const add = scenes.filter((s) => !there.has(clean(s.title)));
+  if (!add.length) return { raw, added: 0 };
+  const inner = Math.min(6, Math.max((own < 0 ? level : under[own].level) + 1, 4));
+  const made: Section[] = add.map((s) => {
+    // Smaller headings inside a scene stay smaller than it.
+    const heads = s.lines.flatMap((l) => /^(#{1,6})\s/.exec(l)?.[1].length ?? []);
+    const by = heads.length ? inner + 1 - Math.min(...heads) : 0;
+    const lines = s.lines.join('\n').trimEnd().split('\n').filter((l, i, all) => l || all.length > 1).map((l) => l.replace(/^#{1,6}(?=\s)/, (h) => '#'.repeat(Math.max(1, Math.min(6, h.length + by)))));
+    return { level: inner, title: s.title, heading: `${'#'.repeat(inner)} ${s.title}`, text: [SCENE_BOX, '', ...(lines.length ? [...lines, ''] : [])] };
+  });
+  const before = list[spot - 1];
+  const kept = before.text.join('\n').trimEnd();
+  before.text = kept ? [...kept.split('\n'), ''] : [''];
+  list.splice(spot, 0, ...(own >= 0 ? [] : [{ level, title: place, heading: `${'#'.repeat(level)} ${place}`, text: [''] }]), ...made);
+  const tail = raw ? /\s*$/.exec(raw)![0].replace(/\r/g, '') : '\n';
+  return { raw: (fm + join(list).trimEnd() + tail).replace(/\n/g, eol), added: add.length };
 }
 
 const isNotes = named(/^session notes?\b/i);

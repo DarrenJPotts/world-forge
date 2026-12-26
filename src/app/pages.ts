@@ -28,6 +28,9 @@ export const PAGES: PageEntry[] = [
   { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
   { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
   { label: 'What’s going on', detail: 'Page', href: '#/factions', keys: 'factions goals progress clocks fronts agenda' },
+  { label: 'Heroic paths', detail: 'Maker', href: '#/make/path', keys: 'heroic path maker builder abilities novice journeyman master compare' },
+  { label: 'Items', detail: 'Maker', href: '#/make/item', keys: 'item maker artifact arcana magic weapon card print' },
+  { label: 'Quest builder', detail: 'Maker', href: '#/make/quest', keys: 'quest maker scenes adventure plan' },
   { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
 ];
 
