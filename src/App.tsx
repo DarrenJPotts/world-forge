@@ -14,6 +14,7 @@ import { ImagePicker } from './components/ImagePicker';
 import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
+import { DetailsForm } from './components/DetailsForm';
 import { Preview, PagePane } from './components/Preview';
 import { LinksPanel } from './components/LinksPanel';
 import { NewNoteDialog } from './components/NewNoteDialog';
@@ -1305,6 +1306,7 @@ export default function App() {
                 onSelection={setSelection}
                 onView={setEditorView}
                 lookups={liveLookups}
+                details={(d) => <DetailsForm key={doc.path} {...d} notePath={doc.path} notes={index?.notes ?? []} files={index?.files ?? []} onUploaded={refreshIndex} />}
                 onMakeHandout={(text) => setNewNote({ title: '', handoutText: text })}
                 onAskClaude={() => {
                   setAssistant(true);

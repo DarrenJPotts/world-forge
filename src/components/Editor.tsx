@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { keymap } from "@codemirror/view";
 import { gmHighlight, slashSource, wrapInSecret } from "./editorExtensions";
 import { SHORTCUTS, formattingKeymap } from "./formatting";
@@ -6,8 +7,9 @@ import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { foldGutter } from "@codemirror/language";
-import { Compartment, Prec } from "@codemirror/state";
-import { livePreview, type LiveLookups } from "./livePreview";
+import { Compartment, Prec, type Extension } from "@codemirror/state";
+import { frontmatterEnd, livePreview, type LiveLookups } from "./livePreview";
+import { detailsBlock, showRaw } from "./detailsBlock";
 import {
   acceptCompletion,
   autocompletion,
@@ -66,7 +68,17 @@ export function Editor(props: {
   onView?: (view: EditorView) => void;
   /** Finds notes and images for live preview. */
   lookups: LiveLookups;
+  /** The form for the note's details, drawn in place of its --- block in live preview. */
+  details?: (o: { raw: string; onEdit: (edit: (raw: string) => string) => void; onRaw: () => void }) => ReactNode;
 }) {
+  // React draws the form in this element, and CodeMirror places the element in the text.
+  const detailsHost = useMemo(() => {
+    const el = document.createElement("div");
+    el.className = "details-host";
+    return el;
+  }, []);
+  const [rawDetails, setRawDetails] = useState(false);
+  const showLive = useCallback((): Extension => [livePreview(() => lookupsRef.current), detailsBlock(detailsHost)], [detailsHost]);
   const lookupsRef = useRef(props.lookups);
   lookupsRef.current = props.lookups;
   // Live preview (formatted as you type) or plain markdown, remembered.
@@ -113,7 +125,7 @@ export function Editor(props: {
       gmHighlight,
       keymap.of([{ key: "Mod-Shift-g", run: wrapInSecret }]),
       formattingKeymap,
-      liveCompartment.of(liveRef.current ? livePreview(() => lookupsRef.current) : []),
+      liveCompartment.of(liveRef.current ? showLive() : []),
       // Tell the assistant panel what is selected (after the selection settles).
       (() => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -145,6 +157,24 @@ export function Editor(props: {
     [crlf],
   );
   const viewRef = useRef<EditorView | null>(null);
+
+  /** Changes only what differs, so the cursor, the scroll position and undo stay right. */
+  const editText = useCallback((edit: (raw: string) => string) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const old = view.state.doc.toString();
+    const next = edit(old);
+    let a = 0;
+    while (a < old.length && a < next.length && old[a] === next[a]) a++;
+    let b = 0;
+    while (b < old.length - a && b < next.length - a && old[old.length - 1 - b] === next[next.length - 1 - b]) b++;
+    if (old !== next) view.dispatch({ changes: { from: a, to: old.length - b, insert: next.slice(a, next.length - b) } });
+  }, []);
+  const rawView = (on: boolean) => {
+    setRawDetails(on);
+    viewRef.current?.dispatch({ effects: showRaw.of(on), ...(on ? { selection: { anchor: 0 }, scrollIntoView: true } : {}) });
+    if (on) viewRef.current?.focus();
+  };
 
   const insertSlash = () => {
     const view = viewRef.current;
@@ -212,8 +242,9 @@ export function Editor(props: {
             const next = !live;
             setLive(next);
             liveRef.current = next;
+            setRawDetails(false);
             localStorage.setItem("wf.live", next ? "1" : "0");
-            viewRef.current?.dispatch({ effects: liveCompartment.reconfigure(next ? livePreview(() => lookupsRef.current) : []) });
+            viewRef.current?.dispatch({ effects: liveCompartment.reconfigure(next ? showLive() : []) });
           }}
           title={live ? "Live preview: formatted as you type, symbols shown where the cursor is. Click for plain markdown." : "Plain markdown. Click to see it formatted as you type."}
         >
@@ -283,6 +314,9 @@ export function Editor(props: {
       <CodeMirror
         onCreateEditor={(view) => {
           viewRef.current = view;
+          // Start in the text, not in the details.
+          const start = liveRef.current ? frontmatterEnd(view.state.doc.toString()) : 0;
+          if (start) view.dispatch({ selection: { anchor: start } });
           onViewRef.current?.(view);
         }}
         value={value}
@@ -294,6 +328,17 @@ export function Editor(props: {
         autoFocus
         basicSetup={BASIC_SETUP}
       />
+      {live && props.details &&
+        createPortal(
+          rawDetails ? (
+            <div className="details-form df-raw-bar">
+              <button type="button" onClick={() => rawView(false)}>Back to the form</button>
+            </div>
+          ) : (
+            props.details({ raw: value, onEdit: editText, onRaw: () => rawView(true) })
+          ),
+          detailsHost,
+        )}
     </div>
   );
 }

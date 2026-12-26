@@ -4,13 +4,19 @@ import YAML from 'yaml';
 const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 /** Sets (or with `null`, removes) one frontmatter key, keeping the rest as written. */
-export function setFrontmatterField(raw: string, key: string, value: string | number | boolean | null): string {
+export function setFrontmatterField(raw: string, key: string, value: string | number | boolean | string[] | null): string {
   const fm = FM_RE.exec(raw);
   if (!fm && value === null) return raw;
   const doc = YAML.parseDocument(fm?.[1] ?? '') as unknown as YAML.Document;
   if (!YAML.isMap(doc.contents)) doc.contents = doc.createNode({});
   if (value === null) doc.delete(key);
-  else doc.set(key, value);
+  else if (Array.isArray(value)) {
+    // A list written on one line stays on one line.
+    const old = doc.get(key, true);
+    const list = doc.createNode(value) as YAML.YAMLSeq;
+    list.flow = value.length === 0 || (YAML.isSeq(old) && !!old.flow);
+    doc.set(key, list);
+  } else doc.set(key, value);
   // Keep the note's own line endings (Windows-made vaults often use CRLF).
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);
