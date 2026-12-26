@@ -7,7 +7,7 @@ import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render
 import { renderLeaflet, renderMap } from './maps';
 import { hasStats, renderStatBlock, renderStatFence } from './statblock';
 import { basename } from './resolver';
-import { EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
+import { crest, EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
 import { renderGraph } from './graph';
 import type { Session } from './sessions';
@@ -245,7 +245,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const rows = a.rows + relRows;
   const infobox =
     portrait || rows
-      ? `<section class="wa-panel wa-infobox">${portrait}<div class="wa-panel-title">${escapeHtml(title)}</div>${rows ? `<dl>${rows}</dl>` : ''}</section>`
+      ? `<section class="wa-panel wa-infobox">${portrait || (isMap ? '' : crest(meta.type ?? cat.label))}<div class="wa-panel-title">${escapeHtml(title)}</div>${rows ? `<dl>${rows}</dl>` : ''}</section>`
       : '';
   const family = ctx.relations ? renderFamilyTree(meta, ctx) : '';
   const toc =

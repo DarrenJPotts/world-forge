@@ -5,6 +5,7 @@ import { addRegion, editFog, type MapPin, type MapRegion } from '../../shared/ma
 import type { NoteMeta } from '../../shared/types';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { toggleTask } from '../../shared/markdown';
+import { dragsFile, pictureIn, uploadPicture } from '../uploadPicture';
 import { isHandout } from '../../shared/handout';
 import { HandoutBar } from './Handout';
 import { StartFight } from './FightPage';
@@ -60,12 +61,23 @@ export function Preview(props: {
   const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
   const [picking, setPicking] = useState(false);
   const [dating, setDating] = useState(false);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  /** The picture just put in place by a drop or paste, and what was there before. */
+  const [placed, setPlaced] = useState<{ key: string; old: string | null; path: string } | null>(null);
+  const [uploadError, setUploadError] = useState('');
+  const pasteRef = useRef<(e: ClipboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => pasteRef.current(e);
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
   const [moving, setMoving] = useState(false);
   const [regionPts, setRegionPts] = useState<[number, number][] | null>(null);
   const [regionDone, setRegionDone] = useState<[number, number][] | null>(null);
   const [fogMode, setFogMode] = useState(false);
   const [fogR, setFogR] = useState(8);
   const drawing = regionPts !== null;
+  const editingMap = () => pinMode || drawing || fogMode || moving;
   const ownMap = () => ref.current?.querySelector<HTMLElement>('.wa-map[data-own]') ?? null;
   const aspect = () => Number(ownMap()?.dataset.aspect) || undefined;
   const stopModes = () => {
@@ -141,6 +153,7 @@ export function Preview(props: {
   }, [pinMode, draft]);
 
   if (!page) {
+    pasteRef.current = () => undefined;
     return (
       <div className="pane preview-pane">
         <div className="notice warn standalone">This is an Excalidraw drawing. Open it in Obsidian to view or edit it. It is never published.</div>
@@ -156,10 +169,35 @@ export function Preview(props: {
     ? [{ key: 'image', label: 'Map image' }, { key: 'banner', label: 'Banner' }]
     : isHome
       ? [{ key: 'banner', label: 'Banner' }, { key: 'emblem', label: 'Emblem' }, { key: 'image', label: 'Card image' }]
-      : [{ key: 'image', label: 'Portrait / picture' }, { key: 'banner', label: 'Banner' }];
+      : [{ key: 'image', label: 'Picture' }, { key: 'banner', label: 'Banner' }];
   const fieldValue = (k: string) => {
     const v = page.data[k];
     return typeof v === 'string' && v.trim() ? v.trim() : null;
+  };
+
+  const takesPictures = !playerView && !editingMap();
+  const place = async (file: File, key: string) => {
+    setUploadError('');
+    const old = fieldValue(key);
+    try {
+      const link = await uploadPicture(file, meta.path, props.files);
+      await props.onUploaded();
+      props.onSetField(key, link);
+      setPlaced({ key, old, path: meta.path });
+    } catch (e) {
+      setUploadError(`Could not add the picture: ${(e as Error).message}`);
+    }
+  };
+  // The banner when dropped on the top of the page, the picture anywhere else.
+  const dropField = (el: EventTarget | null) => ((el as HTMLElement | null)?.closest?.('.wa-hero') && fields.some((f) => f.key === 'banner') ? 'banner' : fields[0].key);
+  // A pasted picture goes to the page under the pointer.
+  pasteRef.current = (e) => {
+    const el = e.target as HTMLElement | null;
+    if (!takesPictures || picking || dating || e.defaultPrevented || el?.closest?.('input, textarea, [contenteditable=true], dialog') || !ref.current?.matches(':hover')) return;
+    const file = pictureIn(e.clipboardData);
+    if (!file) return;
+    e.preventDefault();
+    void place(file, dropField(document.querySelector('.preview-pane .wa-hero:hover')));
   };
 
   const editing = pinMode || drawing || fogMode;
@@ -173,6 +211,7 @@ export function Preview(props: {
       props.onEdit((raw) => toggleTask(raw, n));
       return;
     }
+    if (takesPictures && (e.target as HTMLElement).closest('.wa-portrait, .wa-crest')) return setPicking(true);
     if (!editing) return;
     const fig = (e.target as HTMLElement).closest<HTMLElement>('.wa-map[data-own]');
     const canvas = fig?.querySelector('.wa-map-canvas');
@@ -197,12 +236,39 @@ export function Preview(props: {
   };
 
   return (
-    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''} ${drawing ? 'region-mode' : ''} ${fogMode ? 'fog-mode' : ''} ${handout && !playerView ? 'handout-pane' : ''}`} ref={ref} onClickCapture={editing ? onClick : undefined} onClick={editing ? undefined : onClick}>
+    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''} ${drawing ? 'region-mode' : ''} ${fogMode ? 'fog-mode' : ''} ${handout && !playerView ? 'handout-pane' : ''} ${dropOn ? `drop-${dropOn === 'banner' ? 'banner' : 'image'}` : ''}`}
+      ref={ref}
+      onClickCapture={editing ? onClick : undefined}
+      onClick={editing ? undefined : onClick}
+      onDragOver={(e) => {
+        if (!takesPictures || picking || !dragsFile(e.dataTransfer)) return;
+        e.preventDefault();
+        setDropOn(dropField(e.target));
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDropOn(null)}
+      onDrop={(e) => {
+        if (!dropOn) return;
+        e.preventDefault();
+        setDropOn(null);
+        const file = pictureIn(e.dataTransfer);
+        if (file) void place(file, dropField(e.target));
+        else setUploadError('That isn’t a picture.');
+      }}
+    >
+      {dropOn && <div className="picture-drop"><span>Drop to set the {fields.find((f) => f.key === dropOn)?.label.toLowerCase()}</span></div>}
       {(playerView && !props.visible) || page.error || !playerView ? (
         <div className="preview-notices">
           {playerView && !props.visible && (
             <div className="notice">
               Players can’t see this article. {meta.gm ? 'It is marked gm: true.' : 'Add publish: true to its frontmatter, or put it in a publish folder.'}
+            </div>
+          )}
+          {uploadError && <div className="notice warn">{uploadError} <button type="button" className="link-button" onClick={() => setUploadError('')}>Dismiss</button></div>}
+          {!playerView && placed?.path === meta.path && (
+            <div className="notice">
+              {placed.old ? 'Changed' : 'Added'} the {fields.find((f) => f.key === placed.key)?.label.toLowerCase()}.{' '}
+              <button type="button" className="link-button" onClick={() => (props.onSetField(placed.key, placed.old), setPlaced(null))}>Undo</button>{' '}
+              <button type="button" className="link-button" onClick={() => setPlaced(null)}>Dismiss</button>
             </div>
           )}
           {page.error && <div className="notice warn">Frontmatter error: {page.error}</div>}

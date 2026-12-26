@@ -140,7 +140,7 @@ export function PlannerPage(props: TableProps) {
                 <>
                   <PanelHead name={name} pid={p.id} onDrag={setDrag} onClose={() => edit((b) => ({ ...b, panels: b.panels.filter((x) => x.id !== p.id) }))} />
                   <div className="tb-panel-body">
-                    {p.kind === 'party' && <PartyList notes={props.notes} ctx={props.ctx} />}
+                    {p.kind === 'party' && <PartyList {...props} />}
                     {p.kind === 'fight' && <FightPage {...props} compact />}
                     {p.kind === 'quests' && <QuestsPage {...props} compact />}
                     {p.kind === 'jot' && <textarea className="tb-jot" value={p.text ?? ''} placeholder="Names you made up, things to remember…" aria-label="Jottings" onChange={(e) => editPanel(p.id, { text: e.target.value })} />}

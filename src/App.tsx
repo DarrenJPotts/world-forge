@@ -1048,6 +1048,8 @@ export default function App() {
     notes: i.notes.filter((n) => !n.path.toLowerCase().startsWith(templatesPrefix)),
     onNew: (o: { title?: string; type?: string; folder?: string }) => setNewNote({ title: '', ...o }),
     onError: setError,
+    files: i.files,
+    onUploaded: refreshIndex,
   });
   const campaignTitle = ctx?.worldTitle ?? 'Campaign';
   // What is typed is saved first, so the export has it.

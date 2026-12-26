@@ -233,6 +233,12 @@ button:disabled { opacity: 0.6; cursor: default; }
 .image-picker .search { margin: 0; color: var(--text); }
 .page-with-tools { display: flex; flex-direction: column; } .page-with-tools > .pane { flex: 1; min-height: 0; }
 
+/* Dropping a picture on an article */
+.preview-pane .wa-portrait, .preview-pane:not(.player) .wa-crest { cursor: copy; }
+.picture-drop { position: sticky; top: 12px; z-index: 8; height: 0; display: flex; justify-content: center; pointer-events: none; }
+.picture-drop span { height: fit-content; padding: 9px 18px; border: 1px solid var(--accent); border-radius: 6px; background: #17130c; color: var(--accent-2); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55); }
+.preview-pane.drop-image .wa-infobox, .preview-pane.drop-banner .wa-hero { outline: 3px dashed var(--accent); outline-offset: 4px; }
+
 /* The details form at the top of a note's text (DetailsForm.tsx) */
 .details-host { position: relative; z-index: 4; padding: 0 0 18px; font: 13px/1.45 var(--sans); white-space: normal; cursor: default; }
 .details-form { padding: 10px 14px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-2); container-type: inline-size; }
@@ -642,6 +648,12 @@ button.tb-link:hover { text-decoration: underline; }
 .tb-party li { display: flex; gap: 10px; align-items: flex-start; }
 .tb-party li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .tb-party small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.tb-face.tb-crest { position: relative; width: 38px; height: 44px; margin: 0 2px; border: 0; border-radius: 0; background: none; }
+.tb-crest > * { grid-area: 1 / 1; }
+.tb-crest svg { width: 100%; height: 100%; fill: var(--crest); stroke: #8a6c37; stroke-width: 1.5; }
+.tb-crest b { margin-top: -5px; font: inherit; z-index: 1; }
+.tb-drop { flex: none; border-radius: 8px; }
+.tb-drop.over { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .tb-face { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; border: 1px solid #6d5428; object-fit: cover; object-position: 50% 18%; background: var(--bg-3); color: var(--accent-2); font: 600 17px/1 'Cinzel', Georgia, serif; }
 .tb-bar { position: relative; display: block; min-width: 72px; height: 18px; overflow: hidden; border-radius: 3px; background: #0a0a0c; border: 1px solid var(--line); }
 .tb-bar > span { position: absolute; inset: 0 auto 0 0; background: #7c2f2f; transition: width 0.25s; }

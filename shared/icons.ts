@@ -43,8 +43,8 @@ const RULES: [RegExp, string][] = [
   [/histor|event|conflict|war|era|timeline|chronic/i, 'hourglass'],
   [/magic|spell|arcan|ritual|path|power|abilit/i, 'sparkles'],
   [/relig|deit|god|faith|church|pantheon|divine/i, 'sun'],
-  [/species|creature|bestiar|monster|beast|race|nature|flora|fauna/i, 'claw'],
-  [/session|report|document|prose|letter|handout|journal|note|resource|rule/i, 'scroll'],
+  [/species|creature|bestiar|monster|beast|race|nature|flora|fauna|encounter/i, 'claw'],
+  [/session|report|document|prose|letter|handout|journal|note|resource|rule|quest|plot/i, 'scroll'],
   [/lore|myth|legend|world|culture|language|tradition/i, 'book'],
 ];
 
@@ -53,6 +53,10 @@ export function iconFor(label: string): string {
   for (const [re, key] of RULES) if (re.test(label)) return ICONS[key];
   return ICONS.book;
 }
+
+/** Stands in for a picture an article doesn't have: the icon of its kind on a shield. */
+export const crest = (label: string) =>
+  `<div class="wa-crest" aria-hidden="true"><svg class="wa-crest-shield" viewBox="0 0 96 112"><path d="M48 3l42 13v38c0 27-18 44-42 55C24 98 6 81 6 54V16z"/><path d="M48 10l35 11v33c0 23-15 38-35 48-20-10-35-25-35-48V21z"/></svg>${iconFor(label)}</div>`;
 
 export const FOLDER_ICON = ICONS.folder;
 

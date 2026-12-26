@@ -70,7 +70,7 @@ export function CampaignPage(props: TableProps & { title: string; onExport: (ite
         <aside>
           <section>
             <h2>Party</h2>
-            <PartyList notes={notes} ctx={ctx} />
+            <PartyList notes={notes} ctx={ctx} files={props.files} onUploaded={props.onUploaded} onError={props.onError} />
           </section>
           <section>
             <h2><a href="#/quests">Active quests</a></h2>
