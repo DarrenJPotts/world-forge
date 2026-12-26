@@ -64,6 +64,7 @@ This builds the editor and the server (a few seconds) and puts them in `~/.world
 
 - **Help** in the menu shows which build is running, and whether it is a quick update.
 - A new Electron version (or a new dependency with native code) still needs `npm run desktop:dist` and the installer. A quick update built for another Electron is ignored, and so is one older than the installed app.
+- A quick update changes the icon on the app's windows. The icon on the `.exe` and its shortcuts only changes with the installer. Both are drawn by `desktop/make-icon.ts`.
 - If a quick update fails to load, the app opens with the copy that came with the installer. Deleting `~/.worldforge/app` also goes back to that copy.
 - Only the newest two quick updates are kept.
 

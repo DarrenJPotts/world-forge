@@ -22,4 +22,6 @@ const common = {
 
 await build({ ...common, entryPoints: ['desktop/main.ts'], outfile: 'desktop/build/main.cjs', sourcemap: 'linked' });
 await build({ ...common, entryPoints: ['desktop/loader.ts'], outfile: 'desktop/build/loader.cjs' });
+// Beside the editor, so a quick update carries the window icon too.
+fs.copyFileSync('desktop/resources/icon.ico', 'dist/worldforge.ico');
 fs.writeFileSync('desktop/build/build.json', JSON.stringify(info) + '\n');

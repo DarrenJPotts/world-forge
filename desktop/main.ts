@@ -76,7 +76,7 @@ function openFloat(state: FloatState) {
     minHeight: 220,
     title: 'Worldforge',
     backgroundColor: '#0c0e0f',
-    icon: fs.existsSync(DEV_ICON) ? DEV_ICON : undefined,
+    icon: WINDOW_ICON,
     autoHideMenuBar: true,
     webPreferences: WEB_PREFS,
   });
@@ -182,7 +182,12 @@ interface DesktopSettings {
  */
 const DESKTOP_PORT = 4319;
 const SETTINGS_FILE = path.join(DATA_DIR, 'desktop.json');
-const DEV_ICON = path.join(app.getAppPath(), 'desktop', 'resources', 'icon.png');
+/**
+ * The windows' icon. A quick update brings its own, since only a full install can change the
+ * one inside the .exe. Windows can't read an icon packed in the .asar, where the .exe's matches anyway.
+ */
+const ICON_FILE = path.join(running.dir, 'dist', 'worldforge.ico');
+const WINDOW_ICON = !ICON_FILE.includes('.asar') && fs.existsSync(ICON_FILE) ? ICON_FILE : undefined;
 
 function readSettings(): DesktopSettings {
   try {
@@ -404,8 +409,7 @@ async function start() {
     minHeight: 500,
     title: `Worldforge — ${path.basename(config.vault)}`,
     backgroundColor: '#0c0e0f',
-    // The installed app takes its icon from the .exe; this is for `npm run desktop`.
-    icon: fs.existsSync(DEV_ICON) ? DEV_ICON : undefined,
+    icon: WINDOW_ICON,
     autoHideMenuBar: false,
     webPreferences: WEB_PREFS,
   });
