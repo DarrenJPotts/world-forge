@@ -7,7 +7,7 @@ import type { DecorationSet } from '@codemirror/view';
 import { buildDecorations, frontmatterEnd, tableDecorations, type LiveLookups } from '../src/components/livePreview';
 
 const lookups: LiveLookups = {
-  note: (t) => (t.toLowerCase().endsWith('ilsa') ? { href: '#/note/NPCs%2FAnima.md', title: 'Ilsa' } : null),
+  note: (t) => (t.toLowerCase().endsWith('ilsa') ? { href: '#/note/NPCs%2FIlsa.md', title: 'Ilsa' } : null),
   missing: (t) => `#/new/${encodeURIComponent(t)}`,
   file: (t) => (/\.(png|canvas)$/.test(t) ? `/api/file?path=${encodeURIComponent(t)}` : null),
 };

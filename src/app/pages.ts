@@ -1,0 +1,28 @@
+/** Worldforge's own pages, as the quick switcher lists them. */
+import { boardHref } from '../api';
+import { boardName } from '../../shared/canvas';
+
+export interface PageEntry {
+  label: string;
+  detail: string;
+  href: string;
+  /** Other words that find it. */
+  keys: string;
+}
+
+export const PAGES: PageEntry[] = [
+  { label: 'Home', detail: 'Page', href: '#/world', keys: 'world overview' },
+  { label: 'Timeline', detail: 'Page', href: '#/timeline', keys: 'history' },
+  { label: 'Calendar', detail: 'Page', href: '#/calendar', keys: 'date today months moon festivals holy days reminders' },
+  { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
+  { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
+  { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
+  { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
+  { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
+  { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
+  { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
+  { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
+  { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
+];
+
+export const boardPages = (files: string[]): PageEntry[] => files.filter((f) => /\.canvas$/i.test(f)).map((f) => ({ label: boardName(f), detail: 'Whiteboard', href: boardHref(f), keys: f }));

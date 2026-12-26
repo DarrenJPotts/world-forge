@@ -318,7 +318,7 @@ export interface CategoryNode {
 
 /**
  * Where these notes live: the deepest folder that holds more than half of them ("" for the
- * vault root, or when there are none). Characters spread over NPCs/Harbour, NPCs/Marrowgate… give
+ * vault root, or when there are none). Characters spread over NPCs/Harrow, NPCs/Marrowgate… give
  * the NPCs folder, not whichever subfolder happens to be biggest.
  */
 export function usualFolder(notes: { path: string }[]): string {

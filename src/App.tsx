@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, boardHref, newHref, folderHref, handoutHref, noteHref } from './api';
-import { createResolver } from '../shared/resolver';
-import type { RenderEnv } from '../shared/markdown';
-import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
-import { relationIndex } from '../shared/relations';
-import { calendarNote } from '../shared/calendar';
+import { findCategoryCover, findCategoryNode, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
 import { sessionList } from '../shared/sessions';
-import { samePlayer } from '../shared/markdown';
-import { addPin, movePin, plain, type MapPin } from '../shared/maps';
-import { initPreviews, setPreviewSource } from '../shared/interactive';
-import { categoryOf } from '../shared/types';
+import { addPin, movePin, type MapPin } from '../shared/maps';
 import { setFrontmatterField } from '../shared/frontmatter';
 import { ImagePicker } from './components/ImagePicker';
 import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
@@ -40,86 +33,23 @@ import { QuestsPage } from './components/QuestsPage';
 import { pins as pinStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
-import type { LiveLookups } from './components/livePreview';
 import type { EditorView } from '@codemirror/view';
 import { TabBar } from './components/TabBar';
-import { NO_TABS, closeOthers, closeTab, cycle, loadTabs, moveTab, navigate, openInNewTab, pruneMissing, restore, samePage, saveTabs, type Tab, type Tabs } from './components/tabs';
+import { closeOthers, moveTab, navigate, NO_TABS, type Tabs } from './components/tabs';
+
+import { boardPages, PAGES } from './app/pages';
+import { EMBED, findHome, FLOAT, FOREIGN_TAB, parseHash, SIDE, TAB_DRAG, TOOLS, type View } from './app/route';
+import { usePanes } from './app/usePanes';
+import { useWorld } from './app/useWorld';
 
 type Mode = 'edit' | 'split' | 'read';
 
-/**
- * Side by side: the side pane is this same app in a frame (/?pane=side#...), with its own tabs
- * and editor, and no sidebar or right-hand panel. The panes talk with postMessage.
- */
-const PAGE_PARAMS = new URLSearchParams(window.location.search);
-const SIDE = PAGE_PARAMS.get('pane') === 'side';
-/**
- * A floating window (desktop app: Window → Open Page in Floating Window, or a tab's menu): one
- * page with its own tabs, no sidebar or panels, which can stay on top of other programs.
- * WIN is its window's id, for the pin button.
- */
-const FLOAT = PAGE_PARAMS.get('pane') === 'float';
-const WIN = Number(PAGE_PARAMS.get('win')) || 0;
-/** Either: the app without its sidebar and right-hand panel. */
-const EMBED = SIDE || FLOAT;
-const PANE_MSG = 'wf-pane';
-type PaneMessage = { type: typeof PANE_MSG; open?: string; close?: boolean; closeHash?: string };
-/** Tabs dragged between panes carry their page's address under their pane's own type. */
-const TAB_DRAG = FLOAT ? 'application/x-worldforge-tab-float' : SIDE ? 'application/x-worldforge-tab-side' : 'application/x-worldforge-tab-main';
-const FOREIGN_TAB = FLOAT ? 'application/x-worldforge-tab-none' : SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
 interface Doc {
   path: string;
   text: string;
   saved: string;
 }
 
-/** The game master's pages for running the campaign. Players never see them. */
-const noteHrefOf = (n: NoteMeta | null) => (n ? noteHref(n.path) : null);
-const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', calendar: 'Calendar', boards: 'Whiteboards' } as const;
-type Tool = keyof typeof TOOLS;
-
-type Route =
-  | { kind: 'tool'; tool: Tool }
-  | { kind: 'note'; path: string }
-  | { kind: 'new'; title: string }
-  | { kind: 'category'; slug: string }
-  | { kind: 'folder'; path: string }
-  | { kind: 'handout'; path: string }
-  | { kind: 'board'; path: string }
-  | { kind: 'timeline' }
-  | { kind: 'world' }
-  | { kind: 'health'; tab?: string }
-  | { kind: 'graph' }
-  | { kind: 'sessions' }
-  | null;
-
-function parseHash(h = window.location.hash): Route {
-  if (h.startsWith('#/note/')) return { kind: 'note', path: decodeURIComponent(h.slice(7)) };
-  if (h.startsWith('#/new/')) return { kind: 'new', title: decodeURIComponent(h.slice(6)) };
-  if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
-  if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
-  if (h.startsWith('#/handout/')) return { kind: 'handout', path: decodeURIComponent(h.slice(10)) };
-  if (h.startsWith('#/board/')) return { kind: 'board', path: decodeURIComponent(h.slice(8)) };
-  const tool = h.slice(2);
-  if (h.startsWith('#/') && Object.hasOwn(TOOLS, tool)) return { kind: 'tool', tool: tool as Tool };
-  if (h === '#/timeline') return { kind: 'timeline' };
-  if (h === '#/world') return { kind: 'world' };
-  if (h === '#/health' || h.startsWith('#/health/')) return { kind: 'health', tab: h.slice(9) || undefined };
-  if (h === '#/graph') return { kind: 'graph' };
-  if (h === '#/sessions') return { kind: 'sessions' };
-  return null;
-}
-
-type View = { kind: 'note' } | { kind: 'tool'; tool: Tool } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'board'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health'; tab?: string } | { kind: 'graph' } | { kind: 'sessions' };
-
-function findHome(notes: NoteMeta[]): NoteMeta | undefined {
-  const rootNotes = notes.filter((n) => !n.path.includes('/'));
-  return (
-    notes.find((n) => n.home) ??
-    rootNotes.find((n) => /\bhome\b/i.test(n.title)) ??
-    rootNotes.find((n) => /\b(index|readme)\b/i.test(n.title))
-  );
-}
 
 /** A window with one side panel filled in, for the panel toggles. */
 function PanelIcon({ side }: { side: 'left' | 'right' }) {
@@ -169,11 +99,11 @@ export default function App() {
   const [selection, setSelection] = useState('');
   // Open tabs: each remembers a page by its address; the address bar shows the active one.
   const [tabs, setTabs] = useState<Tabs>(NO_TABS);
-  const tabsRef = useRef(tabs);
-  tabsRef.current = tabs;
-  const tabsLoaded = useRef(false);
-  const closedTabs = useRef<string[]>([]);
   const [switcherNewTab, setSwitcherNewTab] = useState(false);
+  const onNewTab = useCallback(() => {
+    setSwitcherNewTab(true);
+    setSwitcher(true);
+  }, []);
   const docRef = useRef<Doc | null>(null);
   docRef.current = doc;
 
@@ -331,16 +261,7 @@ export default function App() {
       lastHash = window.location.hash;
       if (r) setTabs((t) => navigate(t, window.location.hash));
       if (r?.kind === 'note') openPath(r.path);
-      else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
-      else if (r?.kind === 'folder') flush().then(() => setView({ kind: 'folder', path: r.path }));
-      else if (r?.kind === 'handout') flush().then(() => setView({ kind: 'handout', path: r.path }));
-      else if (r?.kind === 'board') flush().then(() => setView({ kind: 'board', path: r.path }));
-      else if (r?.kind === 'tool') flush().then(() => setView({ kind: 'tool', tool: r.tool }));
-      else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
-      else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
-      else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health', tab: r.tab }));
-      else if (r?.kind === 'graph') flush().then(() => setView({ kind: 'graph' }));
-      else if (r?.kind === 'sessions') flush().then(() => setView({ kind: 'sessions' }));
+      else if (r) flush().then(() => setView(r));
     };
     onHash();
     window.addEventListener('hashchange', onHash);
@@ -452,435 +373,11 @@ export default function App() {
     }
   }, [flush]);
 
-  const resolver = useMemo(() => (index ? createResolver(index.notes, index.files) : null), [index]);
-  const meta = index?.notes.find((n) => n.path === doc?.path) ?? null;
-  const templatesPrefix = (info?.templatesFolder ?? '_templates').toLowerCase() + '/';
-
-  // In player view, everything behaves as on the published site.
-  const isVisible = useCallback(
-    (n: NoteMeta | undefined) =>
-      !!n &&
-      (!playerView ||
-        ((n.publish || (!!viewAs && !!n.revealTo?.some((p) => samePlayer(p, viewAs)))) && !n.gm && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix))),
-    [playerView, viewAs, templatesPrefix],
-  );
-  const players = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const p of [...(info?.players ?? []), ...(index?.notes ?? []).flatMap((n) => n.forPlayers ?? [])]) {
-      if (!names.has(p.toLowerCase())) names.set(p.toLowerCase(), p);
-    }
-    return [...names.values()].sort((a, b) => a.localeCompare(b));
-  }, [info, index]);
-
-  const ctx = useMemo<PageContext | null>(() => {
-    if (!resolver || !index) return null;
-    const byPath = new Map(index.notes.map((n) => [n.path, n]));
-    const env: RenderEnv = {
-      resolveNote: (target) => {
-        const p = resolver.note(target);
-        if (p) return isVisible(byPath.get(p)) ? { href: noteHref(p), title: byPath.get(p)?.title ?? p } : null;
-        const board = playerView || !/\.canvas$/i.test(target) ? null : resolver.file(target);
-        if (board) return { href: boardHref(board), title: boardName(board) };
-        // A link to a folder opens its page. The player site has no folder pages.
-        const folder = playerView || resolver.file(target) ? null : resolver.folder(target);
-        return folder ? { href: folderHref(folder), title: folder.slice(folder.lastIndexOf('/') + 1) } : null;
-      },
-      resolveFile: (target) => {
-        const p = resolver.file(target);
-        return p && !(playerView && /\.canvas$/i.test(p)) ? api.fileUrl(p) : null;
-      },
-      missingHref: playerView ? undefined : (target) => newHref(target),
-      toggleTasks: !playerView,
-      sourceLines: true,
-    };
-    const home = findHome(index.notes);
-    return {
-      env,
-      worldTitle: info?.name ?? 'World',
-      homeHref: home ? noteHref(home.path) : '#/world',
-      timelineHref: '#/timeline',
-      notes: index.notes.filter(isVisible),
-      calendarHref: playerView ? noteHrefOf(calendarNote(index.notes.filter(isVisible))) : '#/calendar',
-      graphHref: '#/graph',
-      sessionsHref: '#/sessions',
-      viewer: playerView ? viewAs : null,
-      relations: relationIndex(index.notes, { player: playerView, visible: (p) => isVisible(byPath.get(p)) }),
-      categoryHref: (slug) => `#/category/${slug}`,
-      noteHref: (p) => (isVisible(byPath.get(p)) ? noteHref(p) : null),
-      fileUrl: (target) => (target ? env.resolveFile(target) : null),
-      lookup: (target) => {
-        const p = resolver.note(target);
-        const n = p ? byPath.get(p) : undefined;
-        return n && isVisible(n) ? n : null;
-      },
-      // Player view matches the published site, which hides subfolder names.
-      subfolders: !playerView,
-      categoryImage: (slugPath, folder) => {
-        const p = findCategoryCover(slugPath, folder, { chosen: index.categoryImages, files: index.files, notes: index.notes, visible: (n) => isVisible(n) });
-        return p ? api.fileUrl(p) : null;
-      },
-    };
-  }, [resolver, index, isVisible, playerView, viewAs, info]);
-  // Live preview in the editor finds links and images the same way the preview does.
-  const liveLookups = useMemo<LiveLookups>(
-    () => ({
-      note: (target) => ctx?.env.resolveNote(target) ?? null,
-      missing: (target) => newHref(target),
-      file: (target) => ctx?.env.resolveFile(target) ?? null,
-    }),
-    [ctx],
-  );
-
-  // Hover previews for links in the Read view (same cards as the published site).
-  useEffect(() => {
-    if (!index || !ctx) return;
-    const byPath = new Map(index.notes.map((n) => [n.path, n]));
-    setPreviewSource((href) => {
-      if (!href.startsWith('#/note/')) return null;
-      const n = byPath.get(decodeURIComponent(href.slice(7)));
-      if (!n || !isVisible(n)) return null;
-      const s = n.summary ? plain(n.summary) : n.excerpt;
-      const i = ctx.fileUrl(n.image ?? n.banner);
-      return { t: n.title, k: categoryOf(n).kind, ...(s ? { s } : {}), ...(i ? { i } : {}) };
-    });
-    initPreviews();
-  }, [index, ctx, isVisible]);
-
-  const visibleNotes = useMemo(
-    () => (index?.notes ?? []).filter((n) => isVisible(n) && !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix)),
-    [index, isVisible, templatesPrefix],
-  );
-  const homeMeta = index ? findHome(index.notes) : undefined;
-  const categories = useMemo(() => categorize(visibleNotes.filter((n) => n !== homeMeta)), [visibleNotes, homeMeta]);
-
-  const mentions = useMemo(() => {
-    if (!meta) return [];
-    return visibleNotes.filter((n) => n !== homeMeta && (playerView ? n.publicLinks : n.links).includes(meta.path));
-  }, [meta, visibleNotes, playerView, homeMeta]);
-
-  const recent = useMemo(() => [...visibleNotes].filter((n) => n !== homeMeta).sort((a, b) => b.mtime - a.mtime).slice(0, 8), [visibleNotes, homeMeta]);
-  const homeData = useMemo(() => ({ categories, recent }), [categories, recent]);
-
-  // The Files tab's tree, and each folder's own page.
-  const folders = useMemo(() => folderTree(playerView ? visibleNotes : index?.notes ?? []), [index, playerView, visibleNotes]);
-  const categoryNodes = useMemo(() => allCategoryNodes(categories), [categories]);
-  // The category or folder in view.
-  const categoryNode = useMemo(() => {
-    if (view.kind === 'folder') return nodeOfFolder([folders], view.path);
-    return view.kind === 'category' && ctx ? findCategoryNode(categories, view.slug, ctx.subfolders) : null;
-  }, [view, categories, ctx, folders]);
-  // Folder pages share their cover with the category page for the same folder.
-  const coverSlug = useCallback((node: { slugPath: string; folder: string | null }) => {
-    if (node.slugPath !== node.folder) return node.slugPath;
-    return categoryNodes.find((c) => c.folder === node.folder)?.slugPath ?? null;
-  }, [categoryNodes]);
-  // ---- Tabs ----
-  // Bring back last time's tabs for this vault once it's known, keeping the page now in view.
-  useEffect(() => {
-    if (!info || tabsLoaded.current) return;
-    tabsLoaded.current = true;
-    // Read now: the save below runs in this same pass, before the restored tabs are set.
-    const saved = FLOAT ? NO_TABS : loadTabs(info.root + (SIDE ? '#side' : ''));
-    setTabs((cur) => restore(saved, cur));
-  }, [info]);
-  useEffect(() => {
-    if (info && tabsLoaded.current && !FLOAT) saveTabs(info.root + (SIDE ? '#side' : ''), tabs);
-  }, [info, tabs]);
-  // Tabs for notes that were deleted or renamed away go.
-  useEffect(() => {
-    if (!index) return;
-    const paths = new Set(index.notes.map((n) => n.path.toLowerCase()));
-    const dirs = new Set([...paths].flatMap((p) => p.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'))));
-    setTabs((t) => pruneMissing(t, (p, isFolder) => (isFolder ? dirs : paths).has(p.toLowerCase())));
-  }, [index]);
-
-  const showHash = (hash: string) => {
-    if (!samePage(window.location.hash, hash)) window.location.hash = hash;
-  };
-  const homeHash = useCallback(() => (homeMeta ? noteHref(homeMeta.path) : '#/world'), [homeMeta]);
-  // ---- Side by side ----
-  const sideFrame = useRef<HTMLIFrameElement>(null);
-  const panesRef = useRef<HTMLDivElement>(null);
-  // The side pane's first page (its frame's address), or null when there is no side pane.
-  const [side, setSide] = useState<string | null>(null);
-  const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem('wf.sideWidth')) || 0);
-  // Open the side pane again if it was open last time, on the page it showed.
-  const sideRestored = useRef(false);
-  useEffect(() => {
-    if (EMBED || !info || sideRestored.current) return;
-    sideRestored.current = true;
-    if (localStorage.getItem(`wf.side:${info.root}`) !== '1') return;
-    const saved = loadTabs(info.root + '#side');
-    const shown = saved.tabs.find((t) => t.id === saved.active) ?? saved.tabs[0];
-    if (shown) setSide(shown.hash);
-  }, [info]);
-  useEffect(() => {
-    if (!EMBED && info && sideRestored.current) localStorage.setItem(`wf.side:${info.root}`, side ? '1' : '0');
-  }, [info, side]);
-  useEffect(() => {
-    if (sideWidth) localStorage.setItem('wf.sideWidth', String(sideWidth));
-  }, [sideWidth]);
-  // The main pane saves the side pane's typing before a restart for an update.
-  useEffect(() => {
-    if (EMBED) (window as { __wfFlush?: () => Promise<void> }).__wfFlush = flush;
-  }, [flush]);
-
-  /** Show a page in the other pane: the side pane (opening it), or from the side pane the main one. */
-  const toOtherPane = useCallback((href: string) => {
-    // A floating window has no side pane: a new tab instead.
-    if (FLOAT) return void window.dispatchEvent(new CustomEvent('wf:open-tab', { detail: { href } }));
-    const msg: PaneMessage = { type: PANE_MSG, open: href };
-    if (SIDE) return window.parent.postMessage(msg, window.location.origin);
-    const frame = sideFrame.current?.contentWindow;
-    if (frame) frame.postMessage(msg, window.location.origin);
-    else setSide(href);
-  }, []);
-  /** Send the other pane a message (to the side pane only if it is open). */
-  const tellOther = useCallback((msg: Omit<PaneMessage, 'type'>) => {
-    const to = SIDE ? window.parent : sideFrame.current?.contentWindow;
-    to?.postMessage({ type: PANE_MSG, ...msg } satisfies PaneMessage, window.location.origin);
-  }, []);
-  // Dragging a tab: over the far half of this pane's page (to split, or move to the other
-  // pane), or anywhere on this page when it comes from the other pane (to move it here).
-  const [dropZone, setDropZone] = useState<'half' | 'all' | null>(null);
-  useEffect(() => {
-    const clear = () => setDropZone(null);
-    window.addEventListener('dragend', clear);
-    window.addEventListener('drop', clear);
-    return () => {
-      window.removeEventListener('dragend', clear);
-      window.removeEventListener('drop', clear);
-    };
-  }, []);
-
-  /** Close the side pane. From inside it: save, then ask the main pane to remove it. */
-  const closeSide = useCallback(async () => {
-    if (!SIDE) return setSide(null);
-    await flush();
-    window.parent.postMessage({ type: PANE_MSG, close: true } satisfies PaneMessage, window.location.origin);
-  }, [flush]);
-  const startResize = (e: React.PointerEvent) => {
-    const panes = panesRef.current;
-    if (!panes) return;
-    e.preventDefault();
-    const box = panes.getBoundingClientRect();
-    panes.classList.add('resizing');
-    const move = (ev: PointerEvent) => setSideWidth(Math.round(Math.max(320, Math.min(box.right - ev.clientX, box.width - 320))));
-    const up = () => {
-      panes.classList.remove('resizing');
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-
-  const selectTab = useCallback((tab: Tab | null | undefined) => {
-    if (!tab) return;
-    setTabs((t) => ({ ...t, active: tab.id }));
-    showHash(tab.hash);
-  }, []);
-  const closeTabId = useCallback(
-    (id: string) => {
-      const before = tabsRef.current;
-      const closing = before.tabs.find((t) => t.id === id);
-      if (!closing) return;
-      closedTabs.current = [...closedTabs.current.slice(-19), closing.hash];
-      const after = closeTab(before, id);
-      if (!after.tabs.length && FLOAT) {
-        void flush().then(() => window.close());
-        return;
-      }
-      if (!after.tabs.length && SIDE) {
-        void closeSide();
-        return;
-      }
-      if (!after.tabs.length) {
-        // Closing the last tab goes home, as a fresh tab.
-        const home = homeHash();
-        setTabs(navigate(NO_TABS, home));
-        showHash(home);
-        return;
-      }
-      setTabs(after);
-      const next = after.tabs.find((t) => t.id === after.active);
-      if (before.active === id && next) showHash(next.hash);
-    },
-    [homeHash, closeSide, flush],
-  );
-  const openTab = useCallback((href: string, background = false) => {
-    if (!href.startsWith('#/') || href.startsWith('#/new/')) {
-      window.location.hash = href;
-      return;
-    }
-    setTabs((t) => openInNewTab(t, href, undefined, !background));
-    if (!background) showHash(href);
-  }, []);
-
-  /** Open a page in a floating window (in the browser version, a popup window without the pin). */
-  const openFloat = useCallback(
-    (href: string) => {
-      if (desktop) void api.openWindow(href).catch((e) => setError(`Could not open a window: ${(e as Error).message}`));
-      else window.open(`${window.location.pathname}?pane=float${href}`, '_blank', 'popup,width=560,height=760');
-    },
-    [desktop],
-  );
-  // A floating window's Always on top: keep it above other programs (desktop app only).
-  const [pinned, setPinned] = useState(() => PAGE_PARAMS.get('top') === '1');
-  useEffect(() => {
-    if (!FLOAT) return;
-    const onTop = (e: Event) => setPinned(!!(e as CustomEvent<boolean>).detail);
-    window.addEventListener('wf-ontop', onTop);
-    return () => window.removeEventListener('wf-ontop', onTop);
-  }, []);
-  const togglePin = () => {
-    const on = !pinned;
-    void api.setOnTop(WIN, on).then(() => setPinned(on), (e) => setError(`Could not change Always on top: ${(e as Error).message}`));
-  };
-
-  // Messages between the panes: open a page here, or (in the main pane) close the side pane.
-  useEffect(() => {
-    const onMessage = (e: MessageEvent<PaneMessage>) => {
-      if (e.origin !== window.location.origin || e.data?.type !== PANE_MSG) return;
-      const from = SIDE ? window.parent : sideFrame.current?.contentWindow;
-      if (!from || e.source !== from) return;
-      if (typeof e.data.open === 'string' && e.data.open.startsWith('#/')) openTab(e.data.open);
-      // A tab dragged from here to the other pane: close it here.
-      if (typeof e.data.closeHash === 'string') {
-        const tab = tabsRef.current.tabs.find((t) => samePage(t.hash, e.data.closeHash!));
-        if (tab) closeTabId(tab.id);
-      }
-      if (e.data.close && !SIDE) {
-        setSide(null);
-        // A closed side pane starts afresh next time.
-        if (info) saveTabs(info.root + '#side', NO_TABS);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [openTab, info, closeTabId]);
-
-  /** Move a tab of this pane to the other one (dragged onto the far half of the page). */
-  const moveToOther = useCallback(
-    (hash: string) => {
-      toOtherPane(hash);
-      const tab = tabsRef.current.tabs.find((t) => samePage(t.hash, hash));
-      if (tab) closeTabId(tab.id);
-    },
-    [toOtherPane, closeTabId],
-  );
-  /** A tab from the other pane dropped here: open it here (at a place in the tab row) and close it there. */
-  const takeFromOther = useCallback(
-    (hash: string, at?: number) => {
-      if (!hash.startsWith('#/')) return;
-      openTab(hash);
-      if (at !== undefined) setTabs((t) => {
-        const tab = t.tabs.find((x) => samePage(x.hash, hash));
-        return tab ? moveTab(t, tab.id, at) : t;
-      });
-      tellOther({ closeHash: hash });
-    },
-    [openTab, tellOther],
-  );
-  const onPaneDragOver = (e: React.DragEvent<HTMLElement>) => {
-    if (FLOAT) return;
-    const types = e.dataTransfer.types;
-    if ((e.target as Element).closest?.('.tab-bar') || !(types.includes(FOREIGN_TAB) || types.includes(TAB_DRAG))) {
-      if (dropZone) setDropZone(null);
-      return;
-    }
-    let zone: 'half' | 'all' | null = 'all';
-    if (!types.includes(FOREIGN_TAB)) {
-      const r = e.currentTarget.getBoundingClientRect();
-      zone = (SIDE ? e.clientX < r.left + r.width / 2 : e.clientX > r.left + r.width / 2) ? 'half' : null;
-    }
-    if (zone) {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-    }
-    if (zone !== dropZone) setDropZone(zone);
-  };
-  const onPaneDrop = (e: React.DragEvent<HTMLElement>) => {
-    const zone = dropZone;
-    setDropZone(null);
-    if (!zone) return;
-    e.preventDefault();
-    const foreign = e.dataTransfer.getData(FOREIGN_TAB);
-    if (foreign) return takeFromOther(foreign);
-    const own = e.dataTransfer.getData(TAB_DRAG);
-    if (own && zone === 'half') moveToOther(own);
-  };
-
-  // Ctrl+click or middle-click a link: open it in a new tab; Alt+click: in the other pane. Tab shortcuts.
-  useEffect(() => {
-    const linkOf = (e: MouseEvent) => {
-      const a = (e.target as HTMLElement | null)?.closest?.('a[href^="#/"]') as HTMLAnchorElement | null;
-      return a?.getAttribute('href') ?? null;
-    };
-    const onClick = (e: MouseEvent) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.button === 0) {
-        const href = linkOf(e);
-        if (!href || href.startsWith('#/new/')) return;
-        e.preventDefault();
-        e.stopPropagation();
-        toOtherPane(href);
-        return;
-      }
-      if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return;
-      const href = linkOf(e);
-      if (!href) return;
-      e.preventDefault();
-      e.stopPropagation();
-      openTab(href);
-    };
-    const onAux = (e: MouseEvent) => {
-      if (e.button !== 1) return;
-      const href = linkOf(e);
-      if (!href) return;
-      e.preventDefault();
-      e.stopPropagation();
-      openTab(href, true);
-    };
-    const onMiddleDown = (e: MouseEvent) => {
-      if (e.button === 1 && linkOf(e)) e.preventDefault(); // no autoscroll
-    };
-    const onOpenTab = (e: Event) => {
-      const { href, background } = (e as CustomEvent<{ href: string; background?: boolean }>).detail;
-      openTab(href, background);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const t = tabsRef.current;
-      const key = e.key.toLowerCase();
-      let handled = true;
-      if (key === 'w' && !e.shiftKey) {
-        if (t.active) closeTabId(t.active);
-      } else if (key === 't' && !e.shiftKey) {
-        setSwitcherNewTab(true);
-        setSwitcher(true);
-      } else if (key === 't' && e.shiftKey) {
-        const hash = closedTabs.current.pop();
-        if (hash) openTab(hash);
-      } else if (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') {
-        selectTab(cycle(t, e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1));
-      } else if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
-        selectTab(e.key === '9' ? t.tabs[t.tabs.length - 1] : t.tabs[Number(e.key) - 1]);
-      } else handled = false;
-      if (handled) e.preventDefault();
-    };
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('auxclick', onAux, true);
-    document.addEventListener('mousedown', onMiddleDown, true);
-    window.addEventListener('wf:open-tab', onOpenTab);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('click', onClick, true);
-      document.removeEventListener('auxclick', onAux, true);
-      document.removeEventListener('mousedown', onMiddleDown, true);
-      window.removeEventListener('wf:open-tab', onOpenTab);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [openTab, closeTabId, selectTab, toOtherPane]);
+  const { meta, templatesPrefix, isVisible, players, ctx, liveLookups, visibleNotes, homeMeta, categories, mentions, recent, homeData, folders, categoryNode, coverSlug } = useWorld({ info, index, notePath: doc?.path ?? null, view, playerView, viewAs });
+  const {
+    homeHash, sideFrame, panesRef, side, sideWidth, setSideWidth, toOtherPane, dropZone, setDropZone, closeSide, startResize,
+    selectTab, closeTabId, openTab, openFloat, pinned, togglePin, takeFromOther, onPaneDragOver, onPaneDrop,
+  } = usePanes({ info, index, homeMeta, desktop, flush, tabs, setTabs, setError, onNewTab });
 
   const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', graph: 'Relationships', sessions: 'Session log' };
   const tabTitle = useCallback(
@@ -1143,10 +640,7 @@ export default function App() {
               selectTab(tabs.tabs.find((t) => t.id === id));
             }}
             onMove={(id, to) => setTabs((t) => moveTab(t, id, to))}
-            onNew={() => {
-              setSwitcherNewTab(true);
-              setSwitcher(true);
-            }}
+            onNew={onNewTab}
             onFloat={(id) => {
               const tab = tabs.tabs.find((t) => t.id === id);
               if (tab) openFloat(tab.hash);
@@ -1408,21 +902,7 @@ export default function App() {
       {switcher && index && (
         <QuickSwitcher
           notes={index.notes}
-          pages={[
-            { label: 'Home', detail: 'Page', href: '#/world', keys: 'world overview' },
-            { label: 'Timeline', detail: 'Page', href: '#/timeline', keys: 'history' },
-            { label: 'Calendar', detail: 'Page', href: '#/calendar', keys: 'date today months moon festivals holy days reminders' },
-            { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
-            { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
-            { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
-            { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
-            { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
-            { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
-            { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
-            { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
-            { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
-            ...index.files.filter((f) => /\.canvas$/i.test(f)).map((f) => ({ label: boardName(f), detail: 'Whiteboard', href: boardHref(f), keys: f })),
-          ]}
+          pages={[...PAGES, ...boardPages(index.files)]}
           onClose={() => {
             setSwitcher(false);
             setSwitcherNewTab(false);
