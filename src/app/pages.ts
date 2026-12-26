@@ -17,6 +17,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
   { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
   { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
+  { label: 'Backups', detail: 'Page', href: '#/backups', keys: 'history restore daily copy versions undo' },
   { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
   { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
   { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },

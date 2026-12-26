@@ -32,6 +32,9 @@ export function watchedChange(rel: string): boolean {
 const isTrue = (v: unknown) => v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
 const isFalse = (v: unknown) => v === false || (typeof v === 'string' && v.trim().toLowerCase() === 'false');
 
+/** Who is changing a note, for its history. */
+export type Writer = 'you' | 'assistant' | 'rename' | 'replace' | 'restore' | 'outside';
+
 export interface PublishRules {
   /** Notes in these folders count as published unless they say `publish: false`. */
   publishFolders?: string[];
@@ -101,6 +104,8 @@ export class Vault {
   private pending = new Set<string>();
   private flush: ReturnType<typeof setTimeout> | null = null;
   private watcher: fs.FSWatcher | null = null;
+  /** Keeps what a note says before it is written over (see server/history.ts). */
+  keep: ((rel: string, next: string, by: Writer) => Promise<void>) | null = null;
   private publishFolders: string[];
   private excludeFolders: string[];
   private home: string | null;
@@ -490,8 +495,14 @@ export class Vault {
     return (await fsp.stat(abs)).mtimeMs;
   }
 
-  async write(rel: string, content: string): Promise<void> {
+  /** Files were changed other than through this class. */
+  changed(): void {
+    this.cache = null;
+  }
+
+  async write(rel: string, content: string, by: Writer = 'you'): Promise<void> {
     const abs = this.resolveNote(rel);
+    await this.keep?.(path.relative(this.root, abs).split(path.sep).join('/'), content, by);
     await fsp.mkdir(path.dirname(abs), { recursive: true });
     await fsp.writeFile(abs, content, 'utf8');
     this.cache = null;
@@ -543,6 +554,7 @@ export class Vault {
       const raw = await fsp.readFile(abs, 'utf8');
       const { text, changed } = rewriteLinks(raw, resolver, renames, count);
       if (changed) {
+        await this.keep?.(n.path, text, 'rename');
         await fsp.writeFile(abs, text, 'utf8');
         updated.push(renames.get(n.path) ?? n.path);
       }

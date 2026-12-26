@@ -110,7 +110,7 @@ export async function prepareWrite(vault: Vault, name: string, input: Record<str
     return {
       before: text,
       run: async () => {
-        await vault.write(path, crlf ? next.replace(/\n/g, '\r\n') : next);
+        await vault.write(path, crlf ? next.replace(/\n/g, '\r\n') : next, 'assistant');
         return { text: `Edited ${path}.`, changed: [path] };
       },
     };
@@ -121,7 +121,7 @@ export async function prepareWrite(vault: Vault, name: string, input: Record<str
     return {
       before,
       run: async () => {
-        await vault.write(path, input.content);
+        await vault.write(path, input.content, 'assistant');
         return { text: before == null ? `Created ${path}.` : `Replaced ${path}.`, changed: [path] };
       },
     };

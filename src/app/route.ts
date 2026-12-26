@@ -37,7 +37,9 @@ export type Route =
   | { kind: 'timeline' }
   | { kind: 'world' }
   | { kind: 'health'; tab?: string }
-  | { kind: 'graph' }
+  /** The web of the world, opened on one note when there is a path. */
+  | { kind: 'graph'; path?: string }
+  | { kind: 'backups' }
   | { kind: 'sessions' }
   | null;
 
@@ -54,6 +56,8 @@ export function parseHash(h = window.location.hash): Route {
   if (h === '#/world') return { kind: 'world' };
   if (h === '#/health' || h.startsWith('#/health/')) return { kind: 'health', tab: h.slice(9) || undefined };
   if (h === '#/graph') return { kind: 'graph' };
+  if (h.startsWith('#/graph/')) return { kind: 'graph', path: decodeURIComponent(h.slice(8)) };
+  if (h === '#/backups') return { kind: 'backups' };
   if (h === '#/sessions') return { kind: 'sessions' };
   return null;
 }

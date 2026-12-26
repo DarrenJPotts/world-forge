@@ -75,6 +75,32 @@ export interface VaultIndex {
   categoryImages: Record<string, string>;
 }
 
+/** An earlier version of a note. */
+export interface NoteVersion {
+  hash: string;
+  /** When it was written. */
+  at: number;
+  /** Who wrote over it. */
+  before: 'you' | 'assistant' | 'rename' | 'replace' | 'restore' | 'outside';
+  size: number;
+}
+
+/** A daily copy of the vault. */
+export interface BackupInfo {
+  /** "2024-05-31" */
+  day: string;
+  at: number;
+  files: number;
+  bytes: number;
+  skipped: number;
+}
+
+/** A file that differs from a daily copy, or has gone since. */
+export interface BackupChange {
+  path: string;
+  state: 'changed' | 'gone';
+}
+
 export interface VaultInfo {
   name: string;
   root: string;

@@ -7,6 +7,9 @@ import { HttpError, Vault } from './vault';
 import type { DesktopStatus, VaultInfo } from '../shared/types';
 import { mountAssistant } from './assistant';
 import { mountTable } from './table';
+import { mountHistory } from './history';
+import { DATA_DIR } from './assistant-providers';
+import { createHash } from 'node:crypto';
 
 /**
  * The Worldforge API for one vault. With staticDir (the built editor, from `vite build`)
@@ -23,7 +26,7 @@ export interface DesktopHooks {
   setOnTop(win: number, on: boolean): boolean;
 }
 
-export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks } = {}): Express {
+export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks; history?: boolean } = {}): Express {
   const vault = new Vault(config.vault, { publish: config.site, watch: opts.watch });
   const app = express();
 
@@ -192,6 +195,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
 
   mountAssistant(app, vault);
   mountTable(app, vault);
+  if (opts.history !== false) mountHistory(app, vault, path.join(DATA_DIR, 'history', createHash('sha1').update(vault.root.toLowerCase()).digest('hex').slice(0, 12)));
 
   app.get('/api/file', (req, res, next) => {
     const abs = vault.resolve(pathParam(req));

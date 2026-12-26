@@ -22,6 +22,8 @@ import { AssistantPanel } from './components/AssistantPanel';
 import { RenameDialog } from './components/RenameDialog';
 import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
+import { BackupsPage } from './components/BackupsPage';
+import { HistoryDialog } from './components/HistoryDialog';
 import { HandoutShow } from './components/Handout';
 import { ExportDialog } from './components/ExportDialog';
 import { itemOf, type ExportItem } from './journalExport';
@@ -85,6 +87,8 @@ export default function App() {
   const [deleting, setDeleting] = useState<{ path: string; isFolder: boolean } | null>(null);
   // The last delete, for its Undo button.
   const [trashed, setTrashed] = useState<{ path: string; trashed: string; isFolder: boolean } | null>(null);
+  // The note whose earlier versions are shown.
+  const [historyOf, setHistoryOf] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // The desktop app's quick updates: a newer build waiting for a restart.
   const [desktop, setDesktop] = useState<DesktopStatus | null>(null);
@@ -379,7 +383,7 @@ export default function App() {
     selectTab, closeTabId, openTab, openFloat, pinned, togglePin, takeFromOther, onPaneDragOver, onPaneDrop,
   } = usePanes({ info, index, homeMeta, desktop, flush, tabs, setTabs, setError, onNewTab });
 
-  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', graph: 'Relationships', sessions: 'Session log' };
+  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', sessions: 'Session log' };
   const tabTitle = useCallback(
     (hash: string): { title: string; detail?: string } => {
       const route = parseHash(hash);
@@ -430,7 +434,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage(ctx);
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
@@ -679,10 +683,15 @@ export default function App() {
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6l-.8 6.2 3.3 3.3v1.5h-11V13l3.3-3.3zM12 14.5v6" /></svg>
                   </button>
                 )}
+                {!playerView && (
+                  <button type="button" className="crumb-pin" onClick={() => void flush().then(() => setHistoryOf(doc.path))} title="Earlier versions of this note" aria-label="History">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4v4h4M12 8v4.4l3 1.8" /></svg>
+                  </button>
+                )}
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -783,6 +792,10 @@ export default function App() {
         ) : view.kind === 'health' ? (
           <div className="workspace mode-read health-scroll">
             <HealthPage tab={view.tab} refreshKey={healthKey} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} onBeforeChange={flush} />
+          </div>
+        ) : view.kind === 'backups' ? (
+          <div className="workspace mode-read health-scroll">
+            <BackupsPage onChanged={refreshIndex} onBeforeChange={flush} onNotice={setNotice} />
           </div>
         ) : !showingNote && pageHtml ? (
           <div className="workspace mode-read page-with-tools">
@@ -915,6 +928,7 @@ export default function App() {
       {renaming && (
         <RenameDialog path={renaming.path} isFolder={renaming.isFolder} folders={folderList} onCancel={() => setRenaming(null)} onRename={doRename} onDelete={() => startDelete(renaming.path, renaming.isFolder)} />
       )}
+      {historyOf && <HistoryDialog path={historyOf} title={index?.notes.find((n) => n.path === historyOf)?.title ?? historyOf} onClose={() => setHistoryOf(null)} onRestored={() => openPath(historyOf).then(refreshIndex)} />}
       {deleting && (
         <DeleteDialog path={deleting.path} isFolder={deleting.isFolder} index={index} onCancel={() => setDeleting(null)} onDelete={doDelete} />
       )}

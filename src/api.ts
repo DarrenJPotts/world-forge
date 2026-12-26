@@ -1,4 +1,4 @@
-import type { DesktopStatus, VaultIndex, VaultInfo } from '../shared/types';
+import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo } from '../shared/types';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
 import type { SearchHit } from '../shared/search';
@@ -86,6 +86,20 @@ export const api = {
     }).then(() => undefined),
 };
 
+const send = (method: string, body?: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+/** Earlier versions of notes, and the daily copies of the vault. */
+export const historyApi = {
+  versions: (path: string): Promise<NoteVersion[]> => req(`/api/history${q(path)}`).then((r) => r.json()),
+  text: (path: string, hash: string) => req(`/api/history/version${q(path)}&hash=${hash}`).then((r) => r.text()),
+  restore: (path: string, hash: string) => req('/api/history/restore', send('POST', { path, hash })).then(() => undefined),
+  backups: (): Promise<BackupInfo[]> => req('/api/backups').then((r) => r.json()),
+  backUpNow: (): Promise<BackupInfo> => req('/api/backups', send('POST')).then((r) => r.json()),
+  changes: (day: string): Promise<BackupChange[]> => req(`/api/backups/${day}`).then((r) => r.json()),
+  backupText: (day: string, path: string) => req(`/api/backups/${day}/file${q(path)}`).then((r) => r.text()),
+  restoreFiles: (day: string, paths: string[]): Promise<{ restored: number }> => req(`/api/backups/${day}/restore`, send('POST', { paths })).then((r) => r.json()),
+};
+
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
 export const folderHref = (path: string) => `#/folder/${encodeURIComponent(path)}`;
 /** Only the sheet, for the players' screen. */
@@ -110,16 +124,10 @@ export interface ClaudianScan {
   already?: number;
 }
 
-const jsonInit = (method: string, body?: unknown): RequestInit => ({
-  method,
-  headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
-  body: body === undefined ? undefined : JSON.stringify(body),
-});
-
 export const assistantApi = {
   /** Sends a message and calls onEvent for each line of the reply stream. */
   async chat(body: AssistantRequest, onEvent: (ev: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
-    const res = await req('/api/assistant/chat', { ...jsonInit('POST', body), signal });
+    const res = await req('/api/assistant/chat', { ...send('POST', body), signal });
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     let buf = '';
@@ -137,16 +145,16 @@ export const assistantApi = {
   },
   /** Answers a permission card. For a card left waiting after its reply ended, says what happened. */
   answer: (runId: string | null, id: string, allow: boolean, message?: string, chatId?: string | null): Promise<{ status: 'allowed' | 'denied'; outcome: string; changed: string[] } | undefined> =>
-    req('/api/assistant/permission', jsonInit('POST', { runId, id, allow, message, chatId })).then((r) => (r.status === 204 ? undefined : r.json())),
-  stop: (runId: string) => req('/api/assistant/stop', jsonInit('POST', { runId })).then(() => undefined),
+    req('/api/assistant/permission', send('POST', { runId, id, allow, message, chatId })).then((r) => (r.status === 204 ? undefined : r.json())),
+  stop: (runId: string) => req('/api/assistant/stop', send('POST', { runId })).then(() => undefined),
   chats: (): Promise<AssistantChat[]> => req('/api/assistant/chats').then((r) => r.json()),
   loadChat: (id: string): Promise<{ id: string; items: ChatItem[]; providerId: string; model: string }> => req(`/api/assistant/chats/${encodeURIComponent(id)}`).then((r) => r.json()),
   claudian: (): Promise<ClaudianScan> => req('/api/assistant/import/claudian').then((r) => r.json()),
-  importClaudian: (): Promise<ClaudianScan> => req('/api/assistant/import/claudian', jsonInit('POST')).then((r) => r.json()),
-  deleteChat: (id: string) => req(`/api/assistant/chats/${encodeURIComponent(id)}`, jsonInit('DELETE')).then(() => undefined),
+  importClaudian: (): Promise<ClaudianScan> => req('/api/assistant/import/claudian', send('POST')).then((r) => r.json()),
+  deleteChat: (id: string) => req(`/api/assistant/chats/${encodeURIComponent(id)}`, send('DELETE')).then(() => undefined),
   providers: (): Promise<ProviderInfo[]> => req('/api/assistant/providers').then((r) => r.json()),
-  saveProvider: (p: ProviderInput): Promise<ProviderInfo> => req('/api/assistant/providers', jsonInit('PUT', p)).then((r) => r.json()),
-  deleteProvider: (id: string) => req(`/api/assistant/providers/${encodeURIComponent(id)}`, jsonInit('DELETE')).then(() => undefined),
+  saveProvider: (p: ProviderInput): Promise<ProviderInfo> => req('/api/assistant/providers', send('PUT', p)).then((r) => r.json()),
+  deleteProvider: (id: string) => req(`/api/assistant/providers/${encodeURIComponent(id)}`, send('DELETE')).then(() => undefined),
   providerStatus: (id: string): Promise<{ ok: boolean; text: string }> => req(`/api/assistant/providers/${encodeURIComponent(id)}/status`).then((r) => r.json()),
   models: (id: string): Promise<string[]> => req(`/api/assistant/providers/${encodeURIComponent(id)}/models`).then((r) => r.json()),
 };

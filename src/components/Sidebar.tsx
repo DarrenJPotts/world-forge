@@ -409,7 +409,7 @@ export function Sidebar(props: {
               ['#/timeline', 'Timeline'],
               ['#/sessions', 'Session log'],
               ['#/graph', 'Relationships'],
-              ...(gm ? [['#/health', 'Vault health'] as [string, string]] : []),
+              ...(gm ? [['#/health', 'Vault health'], ['#/backups', 'Backups']] as [string, string][] : []),
             ])}
             {recentNotes.length > 0 && (
               <Group id="recent" title="Recent">

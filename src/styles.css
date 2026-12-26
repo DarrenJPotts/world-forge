@@ -923,3 +923,34 @@ button.tb-link:hover { text-decoration: underline; }
 
 .gm-file { position: relative; }
 .gm-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+
+/* Earlier versions and backups. */
+.dialog.history { width: min(1080px, 94vw); max-height: 88vh; }
+.dialog.history[open] { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.history > header { display: flex; justify-content: space-between; align-items: start; }
+.dialog-x { background: none; border: 0; font-size: 22px; line-height: 1; padding: 2px 8px; color: var(--muted); }
+.history-cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; min-height: 0; flex: 1; }
+.history-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.history-list button { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 2px solid var(--line); border-radius: 0; padding: 7px 10px; }
+.history-list button:hover { background: var(--bg-3); }
+.history-list button.on { border-left-color: var(--accent); background: var(--bg-3); color: var(--accent-2); }
+.history-list small { display: block; color: var(--muted); }
+.history-diff { overflow: auto; min-height: 200px; max-height: 60vh; }
+.history-diff > p { margin: 0 0 8px; }
+.diff { font: 13px/1.55 Consolas, 'Cascadia Mono', ui-monospace, monospace; border: 1px solid var(--line); background: var(--bg); }
+.diff-line { display: grid; grid-template-columns: 22px minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.55em; }
+.diff-mark { text-align: center; color: var(--muted); user-select: none; }
+.diff-line.added { background: rgba(134, 167, 142, 0.12); }
+.diff-line.removed { background: rgba(229, 112, 92, 0.12); }
+.diff mark { color: inherit; border-radius: 2px; }
+.diff-line.added mark { background: rgba(134, 167, 142, 0.38); }
+.diff-line.removed mark { background: rgba(229, 112, 92, 0.36); }
+.diff-gap { padding: 2px 22px; color: var(--muted); background: var(--bg-2); font-size: 12px; }
+.backup-changes { margin: 6px 0 10px 32px; }
+.backup-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.backup-changes .health-sub { margin-left: 0; max-height: 60vh; overflow-y: auto; }
+.backup-changes .health-sub li { flex-wrap: wrap; align-items: center; }
+.backup-changes .health-context { color: var(--text); }
+.backup-diff { flex-basis: 100%; max-height: 44vh; overflow: auto; }
+.backups .link-button.health-name { background: none; border: 0; padding: 3px 0; }
+@media (max-width: 720px) { .history-cols { grid-template-columns: 1fr; } .history-list { max-height: 150px; } }
