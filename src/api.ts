@@ -1,4 +1,5 @@
-import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo } from '../shared/types';
+import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo, ReplaceHit } from '../shared/types';
+import type { ReplaceOptions } from '../shared/replace';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
 import type { SearchHit } from '../shared/search';
@@ -157,4 +158,11 @@ export const assistantApi = {
   deleteProvider: (id: string) => req(`/api/assistant/providers/${encodeURIComponent(id)}`, send('DELETE')).then(() => undefined),
   providerStatus: (id: string): Promise<{ ok: boolean; text: string }> => req(`/api/assistant/providers/${encodeURIComponent(id)}/status`).then((r) => r.json()),
   models: (id: string): Promise<string[]> => req(`/api/assistant/providers/${encodeURIComponent(id)}/models`).then((r) => r.json()),
+};
+
+/** Find and replace across the vault. */
+export const replaceApi = {
+  preview: (o: ReplaceOptions): Promise<ReplaceHit[]> => req('/api/replace/preview', send('POST', o)).then((r) => r.json()),
+  run: (o: ReplaceOptions, notes: { path: string; mtime: number }[]): Promise<{ changed: string[]; skipped: string[] }> => req('/api/replace', send('POST', { ...o, notes })).then((r) => r.json()),
+  undo: (): Promise<{ changed: string[]; skipped: string[] }> => req('/api/replace/undo', send('POST')).then((r) => r.json()),
 };

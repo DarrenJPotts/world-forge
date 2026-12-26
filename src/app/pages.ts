@@ -18,6 +18,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph web factions connections brain' },
   { label: 'Family trees', detail: 'Page', href: '#/families', keys: 'family tree lineage house genealogy' },
   { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
+  { label: 'Find and replace', detail: 'Page', href: '#/replace', keys: 'change words everywhere vault rename text' },
   { label: 'Backups', detail: 'Page', href: '#/backups', keys: 'history restore daily copy versions undo' },
   { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
   { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },

@@ -173,6 +173,24 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.status(204).end();
   });
 
+  // Find and replace: what it would change, doing it to the chosen notes, and taking it back.
+  const replaceOptions = (body: unknown) => {
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (typeof b.find !== 'string' || typeof b.replace !== 'string' || !b.find.trim() || b.find.length > 500 || b.replace.length > 5000) throw new HttpError(400, 'Expected { find, replace }');
+    return { find: b.find, replace: b.replace, matchCase: b.matchCase === true, wholeWord: b.wholeWord === true, links: b.links === true };
+  };
+  app.post('/api/replace/preview', express.json({ limit: '20kb' }), async (req, res) => {
+    res.json(await vault.findReplace(replaceOptions(req.body)));
+  });
+  app.post('/api/replace', express.json({ limit: '5mb' }), async (req, res) => {
+    const notes = (req.body as { notes?: unknown } | undefined)?.notes;
+    if (!Array.isArray(notes) || !notes.every((n) => typeof n?.path === 'string' && typeof n?.mtime === 'number')) throw new HttpError(400, 'Expected { notes: [{ path, mtime }] }');
+    res.json(await vault.replaceAll(replaceOptions(req.body), notes));
+  });
+  app.post('/api/replace/undo', async (_req, res) => {
+    res.json(await vault.undoReplace());
+  });
+
   // Rename or move a note, attachment or folder, updating links: { from, to }.
   app.post('/api/rename', express.json({ limit: '10kb' }), async (req, res) => {
     const { from, to } = (req.body ?? {}) as { from?: unknown; to?: unknown };

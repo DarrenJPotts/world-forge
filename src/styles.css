@@ -985,3 +985,13 @@ button.tb-link:hover { text-decoration: underline; }
 .fc-idle li { display: grid; grid-template-columns: minmax(130px, 220px) 1fr; align-items: center; gap: 12px; }
 .fc-idle form { display: flex; gap: 6px; }
 .fc-idle input { flex: 1; min-width: 0; }
+
+/* ---------- Find and replace ---------- */
+.replace-form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 10px 12px; margin-bottom: 16px; }
+.replace-form > label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.replace-form > label input { padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text); font-size: 14px; }
+.replace-form > div { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+.replace-form > div label { display: flex; align-items: center; gap: 6px; }
+.replace-sample { margin: 2px 0 4px 52px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.replace-tip, .replace-done { padding: 9px 13px; background: var(--bg-2); border-left: 3px solid var(--accent); }
+@media (max-width: 760px) { .replace-form { grid-template-columns: 1fr; } }

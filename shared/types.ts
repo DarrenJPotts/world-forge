@@ -207,3 +207,14 @@ export const isArchived = (path: string) => path.split('/').slice(0, -1).some((f
 
 /** Values of `type` that make a note a faction. */
 export const FACTION_TYPE = /^(faction|organi[sz]ation|guild|house|noble house|clan|order|company|cult|gang|tribe)$/i;
+
+/** A note find and replace would change. */
+export interface ReplaceHit {
+  path: string;
+  title: string;
+  count: number;
+  /** Matches left alone inside links and property names. */
+  kept: number;
+  sample: string;
+  mtime: number;
+}

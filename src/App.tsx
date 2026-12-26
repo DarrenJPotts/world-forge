@@ -25,6 +25,7 @@ import { RenameDialog } from './components/RenameDialog';
 import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
 import { BackupsPage } from './components/BackupsPage';
+import { ReplacePage } from './components/ReplacePage';
 import { HistoryDialog } from './components/HistoryDialog';
 import { HandoutShow } from './components/Handout';
 import { ExportDialog } from './components/ExportDialog';
@@ -386,7 +387,7 @@ export default function App() {
     selectTab, closeTabId, openTab, openFloat, pinned, togglePin, takeFromOther, onPaneDragOver, onPaneDrop,
   } = usePanes({ info, index, homeMeta, desktop, flush, tabs, setTabs, setError, onNewTab });
 
-  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', families: 'Family trees', sessions: 'Session log' };
+  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', families: 'Family trees', replace: 'Find and replace', sessions: 'Session log' };
   const tabTitle = useCallback(
     (hash: string): { title: string; detail?: string } => {
       const route = parseHash(hash);
@@ -437,7 +438,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'replace' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage({ ...ctx, notes: visibleNotes }, { player: playerView, focus: view.path, edit: !playerView });
     if (view.kind === 'families') return renderFamiliesPage(ctx, { focus: view.path });
@@ -709,7 +710,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'graph' ? 'Relationships' : view.kind === 'families' ? 'Family trees' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'replace' ? 'Find and replace' : view.kind === 'graph' ? 'Relationships' : view.kind === 'families' ? 'Family trees' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -811,6 +812,10 @@ export default function App() {
         ) : view.kind === 'health' ? (
           <div className="workspace mode-read health-scroll">
             <HealthPage tab={view.tab} refreshKey={healthKey} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} onBeforeChange={flush} />
+          </div>
+        ) : view.kind === 'replace' ? (
+          <div className="workspace mode-read health-scroll">
+            <ReplacePage notes={index?.notes ?? []} onBeforeChange={flush} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} />
           </div>
         ) : view.kind === 'backups' ? (
           <div className="workspace mode-read health-scroll">

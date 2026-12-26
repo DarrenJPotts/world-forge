@@ -4,13 +4,14 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { extractWikilinks, secretFor, splitFrontmatter, stripHidden, toStringList } from '../shared/markdown';
 import { basename, createResolver } from '../shared/resolver';
-import type { NoteMeta, VaultIndex } from '../shared/types';
+import type { NoteMeta, ReplaceHit, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
 import { handoutSettings, isHandout } from '../shared/handout';
 import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { agendaOf } from '../shared/factions';
+import { replaceIn, type ReplaceOptions } from '../shared/replace';
 import { recapSection } from '../shared/sessions';
 import { linkTarget, mapInfo } from '../shared/maps';
 import { parseCanvas, renameInCanvas } from '../shared/canvas';
@@ -610,6 +611,65 @@ export class Vault {
         }),
       );
     return searchNotes(live.map((n) => ({ path: n.path, title: n.title, aliases: n.aliases, body: this.texts.get(n.path)?.body ?? '' })), query);
+  }
+
+  // ---- Find and replace ---------------------------------------------------------
+
+  /** Every note the words are in. Nothing is changed. */
+  async findReplace(o: ReplaceOptions): Promise<ReplaceHit[]> {
+    const { notes } = await this.index();
+    const out: ReplaceHit[] = [];
+    const live = notes.filter((n) => !n.drawing);
+    for (let i = 0; i < live.length; i += 64)
+      await Promise.all(
+        live.slice(i, i + 64).map(async (n) => {
+          const abs = path.join(this.root, n.path);
+          const mtime = (await fsp.stat(abs)).mtimeMs;
+          const r = replaceIn(await fsp.readFile(abs, 'utf8'), o);
+          if (r.count || r.kept) out.push({ path: n.path, title: n.title, count: r.count, kept: r.kept, sample: r.sample, mtime });
+        }),
+      );
+    return out.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  }
+
+  private lastReplace: { path: string; before: string; after: string }[] = [];
+
+  /** Changes the chosen notes, leaving any that were edited since they were looked at. */
+  async replaceAll(o: ReplaceOptions, chosen: { path: string; mtime: number }[]): Promise<{ changed: string[]; skipped: string[] }> {
+    const known = new Set((await this.index()).notes.filter((n) => !n.drawing).map((n) => n.path));
+    const changed: string[] = [];
+    const skipped: string[] = [];
+    const done: typeof this.lastReplace = [];
+    this.lastReplace = done;
+    for (const c of chosen) {
+      if (!known.has(c.path) || (await fsp.stat(path.join(this.root, c.path))).mtimeMs !== c.mtime) {
+        skipped.push(c.path);
+        continue;
+      }
+      const before = await fsp.readFile(path.join(this.root, c.path), 'utf8');
+      const { text, count } = replaceIn(before, o);
+      if (!count) continue;
+      await this.write(c.path, text, 'replace');
+      done.push({ path: c.path, before, after: text });
+      changed.push(c.path);
+    }
+    return { changed, skipped };
+  }
+
+  /** Puts back what the last find and replace changed, except notes edited since. */
+  async undoReplace(): Promise<{ changed: string[]; skipped: string[] }> {
+    const changed: string[] = [];
+    const skipped: string[] = [];
+    for (const { path: rel, before, after } of this.lastReplace) {
+      const now = await fsp.readFile(path.join(this.root, rel), 'utf8').catch(() => null);
+      if (now !== after) skipped.push(rel);
+      else {
+        await this.write(rel, before, 'restore');
+        changed.push(rel);
+      }
+    }
+    this.lastReplace = [];
+    return { changed, skipped };
   }
 
   // ---- Vault health -----------------------------------------------------------
