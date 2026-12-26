@@ -511,6 +511,7 @@ export class Vault {
     if (JSON.stringify(nextCovers) !== JSON.stringify(covers)) await this.writeJson(this.imagesPath, { categories: nextCovers });
 
     this.cache = null;
+    this.events.emit('renamed', { renames, from, to });
     return { moved: renames.size, updated };
   }
 

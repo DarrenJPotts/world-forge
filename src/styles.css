@@ -73,13 +73,20 @@ button:disabled { opacity: 0.6; cursor: default; }
 .tabs { display: flex; margin: 0 12px 6px; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px; font: 600 11px/1 'Cinzel', Georgia, serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .tabs button.active { color: var(--accent-2); border-bottom-color: var(--accent); }
-.tree { flex: 1; overflow: auto; padding: 4px 6px 12px; }
-.world-link { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; color: var(--text); }
+/* Pages, pins and recent notes stay put; only the tree below scrolls to the open note. */
+.world-nav { flex: 0 1 auto; max-height: 55%; overflow: auto; padding: 0 6px 8px; }
+.tree { flex: 1; min-height: 120px; overflow: auto; padding: 4px 6px 12px; }
+.world-link { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: 4px; color: var(--text); }
 .world-link:hover { background: var(--bg-3); }
 .world-link.current { background: var(--bg-3); color: var(--accent-2); box-shadow: inset 2px 0 0 var(--accent); }
 .world-link { justify-content: space-between; }
-.world-link .count { font-size: 11px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 0 7px; }
-.nav-heading { margin: 14px 8px 4px; font: 600 10px/1 'Cinzel', Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+.nav-group + .nav-group { margin-top: 4px; }
+.nav-heading { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 26px; padding: 0 8px; border: 0; background: none; font: 600 11px/1 'Cinzel', Georgia, serif; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.nav-heading svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; transition: transform 0.15s; }
+.nav-heading.open svg { transform: rotate(90deg); }
+.nav-heading:hover { color: var(--accent-2); }
+.nav-heading:hover svg { opacity: 1; }
+.pin-folder { width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 1.8; }
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .dot.public { background: var(--public); }
 .dot.private { background: var(--private); opacity: 0.6; }
@@ -241,6 +248,11 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 /* Rename */
 .crumb-rename { background: none; border: 0; padding: 2px 6px; margin-left: -6px; border-radius: 4px; color: inherit; font: inherit; cursor: pointer; }
+.crumb-pin { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--muted); }
+.crumb-pin svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.crumb-pin:hover { color: var(--text); }
+.crumb-pin.on { color: var(--accent-2); }
+.crumb-pin.on svg { fill: currentColor; }
 .crumb-rename:hover { background: var(--bg-3); color: var(--accent-2); }
 .notice-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; background: #1f2a1d; color: #cfe3c4; border-bottom: 1px solid #36502f; font-size: 13px; }
 .notice-bar button { background: none; border: 0; color: inherit; font-size: 18px; cursor: pointer; }

@@ -30,6 +30,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FightPage } from './components/FightPage';
 import { PlannerPage } from './components/PlannerPage';
 import { QuestsPage } from './components/QuestsPage';
+import { pins as pinStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
 import type { LiveLookups } from './components/livePreview';
@@ -332,6 +333,29 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [openPath, flush]);
+
+  // The notes opened last, for the sidebar. One already in the short list keeps its place, so the list holds still while you click in it.
+  const recentKey = info ? `wf.recent:${info.root}` : null;
+  const [recentPaths, setRecentPaths] = useState<string[]>([]);
+  useEffect(() => {
+    if (!recentKey) return;
+    try {
+      setRecentPaths(JSON.parse(localStorage.getItem(recentKey) ?? '[]') as string[]);
+    } catch {
+      // start afresh
+    }
+  }, [recentKey]);
+  useEffect(() => {
+    if (!recentKey || !doc?.path) return;
+    const path = doc.path;
+    setRecentPaths((list) => {
+      if (list.slice(0, 5).includes(path)) return list;
+      const next = [path, ...list.filter((p) => p !== path)].slice(0, 12);
+      localStorage.setItem(recentKey, JSON.stringify(next));
+      return next;
+    });
+  }, [recentKey, doc?.path]);
+  const pinnedNotes = useShared(pinStore).paths;
 
   // With nothing in the URL, open the vault's home note (or the world overview).
   useEffect(() => {
@@ -1061,6 +1085,7 @@ export default function App() {
         homePath={homeMeta?.path ?? null}
         currentPath={showingNote ? doc?.path ?? null : null}
         currentHash={showingNote ? null : window.location.hash}
+        recent={recentPaths}
         onNew={() => setNewNote({ title: '' })}
         onRename={startRename}
         onDelete={playerView ? undefined : startDelete}
@@ -1132,6 +1157,11 @@ export default function App() {
                 <button type="button" className="crumb-path crumb-rename" title="Rename or move this note (links update automatically)" onClick={() => startRename(doc.path, false)}>
                   {doc.path.replace(/\.md$/i, '')}
                 </button>
+                {!EMBED && !playerView && (
+                  <button type="button" className={`crumb-pin${pinnedNotes.includes(doc.path) ? ' on' : ''}`} onClick={() => togglePinned(doc.path)} aria-pressed={pinnedNotes.includes(doc.path)} title={pinnedNotes.includes(doc.path) ? 'Unpin this note from the sidebar' : 'Pin this note to the top of the sidebar'} aria-label="Pin to the sidebar">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6l-.8 6.2 3.3 3.3v1.5h-11V13l3.3-3.3zM12 14.5v6" /></svg>
+                  </button>
+                )}
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (

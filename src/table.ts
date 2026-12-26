@@ -1,5 +1,5 @@
 /**
- * State shared by every window: fights and planner boards. Changes show
+ * State shared by every window: fights, planner boards and pinned notes. Changes show
  * here at once, are saved shortly after, and reach the other windows through the app's event
  * stream (App.tsx passes them on as `wf-table` events).
  */
@@ -97,6 +97,14 @@ export interface Planner {
   boards: Board[];
   open: string | null;
 }
+
+/** Notes and folders kept at the top of the sidebar, by path. */
+export interface Pins {
+  paths: string[];
+}
+
+export const pins = new Shared<Pins>('pins', { paths: [] });
+export const togglePin = (path: string) => pins.set((p) => ({ paths: p.paths.includes(path) ? p.paths.filter((x) => x !== path) : [...p.paths, path] }));
 
 export const fights = new Shared<Fights>('fight', { list: [], open: null });
 export const planner = new Shared<Planner>('planner', { boards: [], open: null });

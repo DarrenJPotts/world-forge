@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { folderHref, noteHref } from '../api';
 import { categoryTree, nodeOfFolder, nodeOfNote, type Category, type CategoryNode } from '../../shared/layout';
 import type { NoteMeta } from '../../shared/types';
+import { pins as pinStore, togglePin, useShared } from '../table';
 import { folderState, rulesFrom, type Override, type VisibilityInfo, type VisibilityRules } from '../../shared/visibility';
 
 /**
@@ -149,7 +150,7 @@ function TreeRow({ node, depth, tree }: { node: CategoryNode; depth: number; tre
             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.label}`}
             onClick={() => tree.toggle(node.slugPath)}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+            {CHEVRON}
           </button>
         ) : (
           <span className="cat-toggle-spacer" />
@@ -206,6 +207,27 @@ function NoteRow({ note, current, depth }: { note: NoteMeta; current: boolean; d
   );
 }
 
+const CHEVRON = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>;
+
+/** Part of the sidebar under a heading that folds it away; `folded` is what still shows then. */
+function Group(props: { id: string; title: string; folded?: ReactNode; startFolded?: boolean; children: ReactNode }) {
+  const key = `wf.nav.${props.id}`;
+  const [open, setOpen] = useState(() => (localStorage.getItem(key) ?? (props.startFolded ? '0' : '1')) !== '0');
+  const toggle = () => {
+    localStorage.setItem(key, open ? '0' : '1');
+    setOpen(!open);
+  };
+  return (
+    <section className="nav-group">
+      <button type="button" className={`nav-heading${open ? ' open' : ''}`} aria-expanded={open} onClick={toggle}>
+        {props.title}
+        {CHEVRON}
+      </button>
+      {open ? props.children : props.folded}
+    </section>
+  );
+}
+
 export function Sidebar(props: {
   /** False while the sidebar is hidden; it moves to the open page when it is shown again. */
   visible: boolean;
@@ -227,6 +249,8 @@ export function Sidebar(props: {
   onNewIn?: (folder?: string, type?: string) => void;
   /** Off in Player view. */
   onDelete?: (path: string, isFolder: boolean) => void;
+  /** The notes opened last. */
+  recent: string[];
   /** Open a note in the side pane. */
   onOpenSide?: (path: string) => void;
   /** Open a note in a floating window. */
@@ -239,7 +263,7 @@ export function Sidebar(props: {
         ? (e, path, isFolder) => {
             e.preventDefault();
             e.stopPropagation();
-            setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - 150), path, isFolder });
+            setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - 190), path, isFolder });
           }
         : null,
     [props.onDelete],
@@ -325,12 +349,36 @@ export function Sidebar(props: {
   });
 
   const isHere = (href: string) => props.currentHash === href || !!props.currentHash?.startsWith(`${href}/`) || (!!props.currentPath && href === noteHref(props.currentPath));
-  const navLink = (href: string, label: string, count?: number) => (
-    <a key={href} href={href} className={`world-link ${isHere(href) ? 'current' : ''}`}>
-      <span>{label}</span>
-      {count !== undefined && <span className="count">{count}</span>}
-    </a>
+  const navLinks = (links: [href: string, label: string][]) =>
+    links.map(([href, label]) => (
+      <a key={href} href={href} className={`world-link ${isHere(href) ? 'current' : ''}`} aria-current={isHere(href) ? 'page' : undefined}>
+        {label}
+      </a>
+    ));
+  /** Folded, a group still shows the page you are on. */
+  const navGroup = (id: string, title: string, links: [href: string, label: string][]) => (
+    <Group id={id} title={title} startFolded={id === 'world'} folded={navLinks(links.filter(([href]) => isHere(href)))}>{navLinks(links)}</Group>
   );
+
+  const byPath = useMemo(() => new Map(props.notes.map((n) => [n.path, n])), [props.notes]);
+  const { paths: pinned } = useShared(pinStore);
+  const gm = props.subfolders;
+  const pinRows = gm
+    ? pinned.flatMap((p) => {
+        const note = byPath.get(p);
+        if (note) return [<NoteRow key={p} note={note} depth={0} current={p === currentPath} />];
+        if (!nodeOfFolder([folders], p)) return [];
+        return [
+          <div key={p} className={`cat-row${here.files === p ? ' current' : ''}`} style={indent(0)} onContextMenu={openMenu ? (e) => openMenu(e, p, true) : undefined}>
+            <a href={folderHref(p)} className="cat-link cat-note" title={p}>
+              <span className="cat-dot"><svg className="pin-folder" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h5l2 2.5h8A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" /></svg></span>
+              <span className="cat-name">{p.slice(p.lastIndexOf('/') + 1)}</span>
+            </a>
+          </div>,
+        ];
+      })
+    : [];
+  const recentNotes = gm ? props.recent.map((p) => byPath.get(p)).filter((n): n is NoteMeta => !!n && !pinned.includes(n.path)).slice(0, 4) : [];
 
   return (
     <nav className="sidebar" aria-label="Articles">
@@ -341,37 +389,43 @@ export function Sidebar(props: {
         <button className="primary" onClick={props.onNew}>+ New</button>
       </div>
       <input className="search" type="search" placeholder="Search articles…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      {!results && (
-        <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'world'} className={tab === 'world' ? 'active' : ''} onClick={() => switchTab('world')}>World</button>
-          <button role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'active' : ''} onClick={() => switchTab('files')}>Files</button>
-        </div>
-      )}
       <RowMenu.Provider value={openMenu}>
       <Visibility.Provider value={visCtx}>
+      {!results && (
+          <div className="world-nav">
+            {pinRows.length > 0 && <Group id="pinned" title="Pinned">{pinRows}</Group>}
+            {gm && navGroup('run', 'Run the game', [
+              ['#/campaign', 'Campaign'],
+              ['#/planner', 'Planner'],
+              ['#/fight', 'Fights'],
+              ['#/quests', 'Quests'],
+            ])}
+            {navGroup('world', 'World', [
+              ...(props.homePath ? [[noteHref(props.homePath), 'Home'] as [string, string]] : []),
+              ['#/world', 'World overview'],
+              ['#/timeline', 'Timeline'],
+              ['#/sessions', 'Session log'],
+              ['#/graph', 'Relationships'],
+              ...(gm ? [['#/health', 'Vault health'] as [string, string]] : []),
+            ])}
+            {recentNotes.length > 0 && (
+              <Group id="recent" title="Recent">
+                {recentNotes.map((n) => <NoteRow key={n.path} note={n} depth={0} current={n.path === currentPath} />)}
+              </Group>
+            )}
+          </div>
+      )}
+      {!results && (
+        <div className="tabs" role="tablist" aria-label="Browse by">
+          <button role="tab" aria-selected={tab === 'world'} className={tab === 'world' ? 'active' : ''} onClick={() => switchTab('world')} title="Articles by category">Categories</button>
+          <button role="tab" aria-selected={tab === 'files'} className={tab === 'files' ? 'active' : ''} onClick={() => switchTab('files')} title="Every folder and note in the vault">Files</button>
+        </div>
+      )}
       <div className="tree" ref={treeRef}>
         {results ? (
           results.length ? results.map((n) => <NoteRow key={n.path} note={n} depth={0} current={n.path === currentPath} />) : <div className="muted pad">No matches</div>
         ) : (
-          <div className="world-nav">
-            {props.homePath ? navLink(noteHref(props.homePath), 'Home') : null}
-            {navLink('#/world', 'World overview')}
-            {navLink('#/timeline', 'Timeline')}
-            {navLink('#/sessions', 'Session log')}
-            {navLink('#/graph', 'Relationships')}
-            {props.subfolders && navLink('#/health', 'Vault health')}
-            {props.subfolders && (
-              <>
-                <div className="nav-heading">Run the game</div>
-                {navLink('#/campaign', 'Campaign')}
-                {navLink('#/planner', 'Planner')}
-                {navLink('#/fight', 'Fights')}
-                {navLink('#/quests', 'Quests')}
-              </>
-            )}
-            <div className="nav-heading">{isFiles ? 'Folders' : 'Categories'}</div>
-            <TreeRows key={tab} nodes={isFiles ? folders.children : trees} notes={isFiles ? folders.notes : []} depth={0} tree={tree} />
-          </div>
+          <TreeRows key={tab} nodes={isFiles ? folders.children : trees} notes={isFiles ? folders.notes : []} depth={0} tree={tree} />
         )}
       </div>
       </Visibility.Provider>
@@ -388,6 +442,9 @@ export function Sidebar(props: {
               Open in a floating window
             </button>
           )}
+          <button type="button" role="menuitem" onClick={() => (setMenu(null), togglePin(menu.path))}>
+            {pinned.includes(menu.path) ? 'Unpin' : 'Pin to the top'}
+          </button>
           <button type="button" role="menuitem" onClick={() => (setMenu(null), props.onRename(menu.path, menu.isFolder))}>
             Rename or move…
           </button>
