@@ -603,3 +603,6 @@ a.wa-cal-item { color: var(--link); }
 .wa-track { display: inline-flex; gap: 3px; margin: 0 4px 0 8px; vertical-align: baseline; }
 .wa-track i { width: 12px; height: 12px; border: 1px solid var(--gold); transform: skewX(-12deg); }
 .wa-track i.on { background: var(--blood); border-color: var(--blood); }
+
+.wa-popup-show { display: block; margin-top: 8px; padding: 4px 10px; border: 1px solid var(--gm-ink); border-radius: 3px; background: none; font: 600 13px/1.3 var(--wa-heading); color: var(--gm-ink); cursor: pointer; }
+.wa-popup-show:hover { background: rgba(214, 164, 82, 0.14); }

@@ -9,7 +9,7 @@ import { newEncounter, type Encounter } from '../shared/campaign';
 const ME = Math.random().toString(36).slice(2);
 const headers = { 'Content-Type': 'application/json', 'X-Worldforge': '1' };
 
-class Shared<T extends object> {
+export class Shared<T extends object> {
   private value: T;
   private loaded = false;
   private started = false;

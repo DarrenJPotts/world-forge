@@ -23,7 +23,7 @@ function blockWith(root: HTMLElement, words: string): Element | null {
 }
 
 /** A note to read beside other things. Links to other notes open in the same place, with a way back to where you were. */
-export function NotePanel(props: TableProps & { path: string; goTo?: GoTo | null; head: (o: { note: NoteMeta | null; path: string; back?: () => void }) => ReactNode }) {
+export function NotePanel(props: TableProps & { path: string; goTo?: GoTo | null; onPicture?: (file: string, title: string) => void; head: (o: { note: NoteMeta | null; path: string; back?: () => void }) => ReactNode }) {
   const [trail, setTrail] = useState<string[]>([]);
   const path = trail[trail.length - 1] ?? props.path;
   const meta = props.notes.find((n) => n.path === path) ?? null;
@@ -77,6 +77,11 @@ export function NotePanel(props: TableProps & { path: string; goTo?: GoTo | null
       void editNote(path, (raw) => toggleTask(raw, n)).catch((err) => props.onError(`Could not save: ${(err as Error).message}`));
       return;
     }
+    // A picture goes on the players' screen.
+    if (props.onPicture && el instanceof HTMLImageElement && !el.closest('.wa-map, a[href]')) {
+      const file = new URL(el.src, window.location.href).searchParams.get('path');
+      if (file) return props.onPicture(file, meta?.title && el.classList.contains('wa-portrait') ? meta.title : file.split('/').pop()!.replace(/\.\w+$/, ''));
+    }
     const a = el.closest<HTMLAnchorElement>('a[href]');
     const href = a?.getAttribute('href') ?? '';
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -96,7 +101,7 @@ export function NotePanel(props: TableProps & { path: string; goTo?: GoTo | null
     <>
       {props.head({ note: meta, path, back: trail.length ? () => setTrail((t) => t.slice(0, -1)) : undefined })}
       {meta ? (
-        <div className="tb-panel-body tb-note mode-split" ref={body} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
+        <div className={`tb-panel-body tb-note mode-split${props.onPicture ? ' to-screen' : ''}`} ref={body} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
         <div className="tb-panel-body"><p className="muted">This note was moved or deleted.</p></div>
       )}

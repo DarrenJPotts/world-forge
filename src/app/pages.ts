@@ -21,6 +21,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Find and replace', detail: 'Page', href: '#/replace', keys: 'change words everywhere vault rename text' },
   { label: 'Backups', detail: 'Page', href: '#/backups', keys: 'history restore daily copy versions undo' },
   { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
+  { label: 'Players’ screen', detail: 'Page', href: '#/screen', keys: 'tv second monitor show handout map picture share' },
   { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
   { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
   { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },

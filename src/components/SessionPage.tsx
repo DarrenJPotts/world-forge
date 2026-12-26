@@ -10,12 +10,14 @@ import { WorldDate } from './CalendarPage';
 import { FightPage } from './FightPage';
 import { NotePanel, type GoTo } from './NotePanel';
 import { QuestsPage } from './QuestsPage';
+import { PlayersPanel, ShowButtons } from './PlayersPanel';
+import { putOnScreen, setPlaying } from '../players';
 import { editNote, PartyList, type TableProps } from './tableParts';
 
-const SIDE = { party: 'Party', fight: 'Fight', quests: 'Quests' } as const;
+const SIDE = { party: 'Party', fight: 'Fight', quests: 'Quests', players: 'Players' } as const;
 
 /** Everything for the table on one screen: the prep, whoever is there, the fight, dice, notes and a search. */
-export function SessionPage(props: TableProps) {
+export function SessionPage(props: TableProps & { onOpenScreen: () => void }) {
   const state = useShared(sessionStore);
   const fight = useShared(fights);
   const sessions = useMemo(() => sessionList(props.notes.filter((n) => !isArchived(n.path))), [props.notes]);
@@ -26,6 +28,14 @@ export function SessionPage(props: TableProps) {
   const [side, setSide] = useState<keyof typeof SIDE | null>(null);
   const [saved, setSaved] = useState('');
   const path = parts.find((n) => n.path === part)?.path ?? parts[0]?.path ?? null;
+  useEffect(() => {
+    setPlaying(s?.key ?? null);
+    return () => setPlaying(null);
+  }, [s?.key]);
+  const sessionName = (key: string | null) => {
+    const x = sessions.find((y) => y.key === key);
+    return x ? `Session ${x.number}: ${x.title}` : 'Between sessions';
+  };
   const shown = side ?? (fight.list.length ? 'fight' : 'party');
   const jot = (s && state.jots[s.key]?.text) ?? '';
   const setJot = (text: string) => s && sessionStore.set((v) => ({ ...v, jots: { ...v.jots, [s.key]: { text } } }));
@@ -67,6 +77,7 @@ export function SessionPage(props: TableProps) {
           {...props}
           path={path}
           goTo={goTo}
+          onPicture={(file, title) => (putOnScreen({ kind: 'picture', file }, title), setSide('players'))}
           head={({ note, path: at, back }) => (
             <header className="tb-session-bar">
               {back ? (
@@ -79,6 +90,7 @@ export function SessionPage(props: TableProps) {
                   {parts.map((n) => <button key={n.path} type="button" className={n.path === path ? 'current' : ''} aria-current={n.path === path || undefined} onClick={() => setPart(n.path)}>{n.title}</button>)}
                 </nav>
               )}
+              {back && note && <ShowButtons note={note} onError={props.onError} onChanged={props.onUploaded} />}
               <a href={noteHref(at)} title="Open its page, to edit it" aria-label={`Open the page of ${note?.title ?? 'this note'}`}>↗</a>
             </header>
           )}
@@ -104,6 +116,7 @@ export function SessionPage(props: TableProps) {
           {shown === 'party' && <PartyList {...props} />}
           {shown === 'fight' && <FightPage {...props} compact />}
           {shown === 'quests' && <QuestsPage {...props} compact />}
+          {shown === 'players' && <PlayersPanel {...props} parts={parts} sessionName={sessionName} />}
         </div>
       </section>
       <section className="tb-panel tb-session-jot" aria-label="Quick notes">

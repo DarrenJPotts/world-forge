@@ -458,6 +458,14 @@ function initMap(fig: HTMLElement) {
     popup.style.top = above ? `${p.top - f.top - 10}px` : `${p.bottom - f.top + 10}px`;
   }
 
+  /** For the GM, in the editor: whether players see this pin or region, and a button to change it. */
+  function showButton(pin: HTMLElement): string {
+    const d = pin.dataset;
+    if (!fig.dataset.path || d.src === undefined) return '';
+    const hidden = d.gm || d.private || d.fogged;
+    return `<button type="button" class="wa-popup-show" data-show="${hidden ? 1 : 0}">${hidden ? (d.private ? 'Show players this and its article' : 'Show players') : 'Hide from players'}</button>`;
+  }
+
   function openPopup(pin: HTMLElement) {
     openPin = pin;
     const d = pin.dataset;
@@ -470,7 +478,7 @@ function initMap(fig: HTMLElement) {
         d.map ? `<a class="wa-popup-link wa-popup-map" href="${esc(d.map)}">Go into its map →</a>` : ''
       }${
         href && href !== d.map ? `<a class="wa-popup-link" href="${esc(href)}">${!d.map && pin.classList.contains('wa-pin-submap') ? 'Open this map' : 'Read the article'} →</a>` : ''
-      }</span><button type="button" class="wa-popup-close" aria-label="Close">×</button>`;
+      }${showButton(pin)}</span><button type="button" class="wa-popup-close" aria-label="Close">×</button>`;
     popup.hidden = false;
     pins.forEach((p) => p.classList.toggle('active', p === pin));
     regions.forEach((r) => r.classList.toggle('active', r === pin));
@@ -486,6 +494,12 @@ function initMap(fig: HTMLElement) {
 
   popup.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('.wa-popup-close')) closePopup();
+    const show = (e.target as HTMLElement).closest<HTMLElement>('.wa-popup-show');
+    if (show && openPin) {
+      const d = openPin.dataset;
+      fig.dispatchEvent(new CustomEvent('wf-map-reveal', { bubbles: true, detail: { map: fig.dataset.path, kind: openPin.classList.contains('wa-region') ? 'regions' : 'pins', src: Number(d.src), label: d.label ?? '', note: d.note ?? null, show: show.dataset.show === '1' } }));
+      closePopup();
+    }
   });
 
   // Pointer pan, pinch zoom, and click-vs-drag detection

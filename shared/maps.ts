@@ -441,6 +441,8 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
         summary ? `data-summary="${escapeHtml(summary)}"` : '',
         img ? `data-img="${escapeHtml(img)}"` : '',
         p.gm ? 'data-gm="1"' : '',
+        !opts.player && note ? `data-note="${escapeHtml(note.path)}"${note.publish && !note.gm ? '' : ' data-private="1"'}` : '',
+        !opts.player && fog && p.x != null && p.y != null && !isRevealed(p.x, p.y, fog) ? 'data-fogged="1"' : '',
       ].filter(Boolean).join(' ');
       const inner = `<span class="wa-pin-marker">${marker(glyph)}</span><span class="wa-pin-label">${escapeHtml(label)}</span>`;
       return href ? `<a ${attrs} href="${escapeHtml(href)}">${inner}</a>` : `<span ${attrs} tabindex="0">${inner}</span>`;
@@ -493,6 +495,7 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
             into ? ` data-map="${escapeHtml(into)}"` : '',
             summary ? ` data-summary="${escapeHtml(summary)}"` : '',
             r.gm ? ' data-gm="1"' : '',
+            !opts.player && note ? ` data-note="${escapeHtml(note.path)}"${note.publish && !note.gm ? '' : ' data-private="1"'}` : '',
             '/>',
           ].join(''),
         )
@@ -517,7 +520,7 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
     : '';
 
   const height = opts.height && /^\d+(\.\d+)?(px|vh|em|rem)$/.test(opts.height) ? ` style="--map-h:${opts.height}"` : '';
-  return `${trailHtml(opts.self, ctx, opts.player)}<figure class="wa-map"${opts.movable ? ' data-own="1"' : ''}${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
+  return `${trailHtml(opts.self, ctx, opts.player)}<figure class="wa-map"${opts.movable ? ' data-own="1"' : ''}${opts.movable && !opts.player && opts.self ? ` data-path="${escapeHtml(opts.self.path)}"` : ''}${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
 <div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${regionSvg}${fogSvg}${pinHtml}</div></div>
 <div class="wa-map-tools" role="toolbar" aria-label="Map controls"><button type="button" data-act="in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-act="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-act="reset" aria-label="Reset view" title="Reset view">⟲</button><button type="button" data-act="full" aria-label="Full screen" title="Full screen">⛶</button></div>
 ${layers}<div class="wa-map-popup" hidden></div>
@@ -780,5 +783,21 @@ export function editFog(
       doc.delete('revealed');
       if (op.all) appendFlow(doc, 'revealed', { x: 50, y: 50, r: 200 });
     }
+  });
+}
+
+/** Shows players a pin or region, or hides it from them. A pin under the fog gets a clearing around it. */
+export function showOnMap(raw: string, list: 'pins' | 'regions', src: number, show: boolean): string {
+  return editFrontmatter(raw, (doc) => {
+    const all = doc.get(list);
+    const item = YAML.isSeq(all) ? all.items[src] : null;
+    if (!YAML.isMap(item)) return;
+    item.delete('secret');
+    if (show) item.delete('gm');
+    else item.set('gm', true);
+    const data = doc.toJSON() as Frontmatter;
+    const fog = readFog(data);
+    const pin = list === 'pins' ? readPins(data).find((p) => p.src === src) : null;
+    if (show && fog && pin && !isRevealed(pin.x, pin.y, fog)) appendFlow(doc, 'revealed', { x: round1(pin.x), y: round1(pin.y), r: 6 });
   });
 }

@@ -26,6 +26,8 @@ import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
 import { BackupsPage } from './components/BackupsPage';
 import { ReplacePage } from './components/ReplacePage';
+import { ScreenPage } from './components/ScreenPage';
+import { revealOnMap, type MapReveal } from './players';
 import { HistoryDialog } from './components/HistoryDialog';
 import { HandoutShow } from './components/Handout';
 import { ExportDialog } from './components/ExportDialog';
@@ -381,13 +383,13 @@ export default function App() {
     }
   }, [flush]);
 
-  const { meta, templatesPrefix, isVisible, players, ctx, liveLookups, visibleNotes, homeMeta, categories, mentions, recent, homeData, folders, categoryNode, coverSlug } = useWorld({ info, index, notePath: doc?.path ?? null, view, playerView, viewAs });
+  const { meta, templatesPrefix, isVisible, players, ctx, liveLookups, visibleNotes, homeMeta, categories, mentions, recent, homeData, folders, categoryNode, coverSlug } = useWorld({ info, index, notePath: doc?.path ?? null, view, playerView: playerView || view.kind === 'screen', viewAs: view.kind === 'screen' ? null : viewAs });
   const {
     homeHash, sideFrame, panesRef, side, sideWidth, setSideWidth, toOtherPane, dropZone, setDropZone, closeSide, startResize,
     selectTab, closeTabId, openTab, openFloat, pinned, togglePin, takeFromOther, onPaneDragOver, onPaneDrop,
   } = usePanes({ info, index, homeMeta, desktop, flush, tabs, setTabs, setError, onNewTab });
 
-  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', families: 'Family trees', replace: 'Find and replace', sessions: 'Session log' };
+  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', families: 'Family trees', screen: 'Players’ screen', replace: 'Find and replace', sessions: 'Session log' };
   const tabTitle = useCallback(
     (hash: string): { title: string; detail?: string } => {
       const route = parseHash(hash);
@@ -438,7 +440,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'replace' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'replace' || view.kind === 'screen' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage({ ...ctx, notes: visibleNotes }, { player: playerView, focus: view.path, edit: !playerView });
     if (view.kind === 'families') return renderFamiliesPage(ctx, { focus: view.path });
@@ -472,6 +474,19 @@ export default function App() {
     };
     window.addEventListener('wf-connect', onConnect);
     return () => window.removeEventListener('wf-connect', onConnect);
+  }, [index, flush, refreshIndex]);
+
+  // "Show players" on a map's pins and regions.
+  useEffect(() => {
+    const onReveal = (e: Event) => {
+      const { note, ...r } = (e as CustomEvent<MapReveal & { note: string | null }>).detail;
+      void flush()
+        .then(() => revealOnMap(r, index?.notes.find((n) => n.path === note) ?? null))
+        .then(refreshIndex)
+        .catch((err: Error) => setError(`Could not change what players see: ${err.message}`));
+    };
+    window.addEventListener('wf-map-reveal', onReveal);
+    return () => window.removeEventListener('wf-map-reveal', onReveal);
   }, [index, flush, refreshIndex]);
 
   const setVisibility = useCallback(
@@ -601,6 +616,7 @@ export default function App() {
 
   const dirty = !!doc && doc.text !== doc.saved;
   const showingNote = view.kind === 'note';
+  if (view.kind === 'screen') return <ScreenPage notes={index?.notes ?? []} ctx={ctx} />;
   // Only the handout, over everything else: nothing of the app may show on the players' screen.
   if (view.kind === 'handout') {
     return (
@@ -800,7 +816,7 @@ export default function App() {
           <div className="workspace mode-read tool-scroll">
             <ErrorBoundary key={view.tool} what={TOOLS[view.tool]}>
             {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} onExport={(items) => startExport(items[0].name, items)} />}
-            {view.tool === 'session' && <SessionPage {...toolProps(ctx, index)} />}
+            {view.tool === 'session' && <SessionPage {...toolProps(ctx, index)} onOpenScreen={() => openFloat('#/screen')} />}
             {view.tool === 'calendar' && <CalendarPage {...toolProps(ctx, index)} />}
             {view.tool === 'boards' && <BoardsPage {...toolProps(ctx, index)} />}
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
