@@ -7,6 +7,8 @@ import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render
 import { renderLeaflet, renderMap } from './maps';
 import { hasStats, renderStatBlock, renderStatFence } from './statblock';
 import { basename } from './resolver';
+import { calendarNote, formatDay, readCalendar } from './calendar';
+import { renderCalendar } from './calendarView';
 import { crest, EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
 import { renderGraph } from './graph';
@@ -36,6 +38,10 @@ export interface PageContext {
   relations?: Map<string, import('./relations').ShownRelation[]>;
   /** In one player's edition (site build or "view as"), that player's name. */
   viewer?: string | null;
+  /** Visible notes, for the days of a calendar. */
+  notes?: NoteMeta[];
+  /** The calendar, if there is one. */
+  calendarHref?: string | null;
   /** The session log page, if there is one. */
   sessionsHref?: string | null;
   /** The relationship graph page, if there is one. */
@@ -236,7 +242,8 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
     ? `<blockquote class="wa-epigraph"><p>${a.quote.text}</p>${a.quote.author ? `<cite>${a.quote.author}</cite>` : ''}</blockquote>`
     : '';
   const lead = a.summary ? `<p class="wa-lead">${a.summary}</p>` : '';
-  const map = isMap ? renderMap(a.data, ctx, { player: opts.player }) : '';
+  const cal = meta.type === 'calendar' ? readCalendar(a.data) : null;
+  const map = isMap ? renderMap(a.data, ctx, { player: opts.player }) : cal ? renderCalendar(cal, { ...ctx, notes: ctx.notes ?? [] }, { player: opts.player }) : '';
 
   const portrait = !isMap && a.imageUrl ? `<img class="wa-portrait" src="${escapeHtml(a.imageUrl)}" alt="">` : '';
   // Relations written on other notes ("Alder lists me as his child") join the infobox.
@@ -574,6 +581,8 @@ export interface TimelineEvent {
   year: number;
   endYear: number | null;
   date: string | null;
+  /** Month and day, to sort by within the year. */
+  order?: number;
   text: string | null;
   /** The note it comes from, and a heading in it (chronology notes). */
   path: string;
@@ -608,6 +617,11 @@ const HISTORY_CAT = { slug: 'history', label: 'History', kind: 'Event' };
 export function timelineData(notes: NoteMeta[], opts: { player?: boolean } = {}): TimelineData {
   const eras: TimelineEra[] = [];
   const events: TimelineEvent[] = [];
+  const own = calendarNote(notes);
+  const orderOf = (d: { m: number | null; d: number | null } | null | undefined) => (d?.m ?? 0) * 1000 + (d?.d ?? 0);
+  // What the calendar itself remembers. Reminders for the GM aren't history.
+  for (const e of own?.calendar.entries ?? [])
+    if (e.y !== null && !e.gm) events.push({ title: e.name, year: e.y, endYear: null, date: formatDay(own!.calendar, { y: e.y, m: e.m, d: e.d }), order: orderOf(e), text: null, path: own!.path, image: null, cat: HISTORY_CAT });
   for (const n of notes) {
     const chron = opts.player ? n.publicChronology : n.chronology;
     if (chron) {
@@ -618,11 +632,11 @@ export function timelineData(notes: NoteMeta[], opts: { player?: boolean } = {})
     if (n.type === 'era') eras.push({ title: n.title, start: n.year, end: n.endYear, date: n.date, text: blurb(n), path: n.path });
     else {
       const c = categoryOf(n);
-      events.push({ title: n.title, year: n.year, endYear: n.endYear, date: n.date, text: blurb(n), path: n.path, image: n.image ?? n.banner, cat: { slug: c.slug, label: c.label, kind: c.kind } });
+      events.push({ title: n.title, year: n.year, endYear: n.endYear, date: n.date, order: orderOf(n.day), text: blurb(n), path: n.path, image: n.image ?? n.banner, cat: { slug: c.slug, label: c.label, kind: c.kind } });
     }
   }
   eras.sort((a, b) => a.start - b.start || collator.compare(a.title, b.title));
-  events.sort((a, b) => a.year - b.year || (a.path === b.path ? 0 : collator.compare(a.title, b.title)));
+  events.sort((a, b) => a.year - b.year || (a.order ?? 0) - (b.order ?? 0) || (a.path === b.path ? 0 : collator.compare(a.title, b.title)));
   return { eras, events };
 }
 
@@ -707,6 +721,7 @@ ${heroHtml}
 export function renderTiles(categories: Category[], ctx: PageContext): string {
   const tiles = categories.map((c) => tile(ctx.categoryHref(c.slug), c.label, c.notes.length, iconFor(c.label), '', ctx.categoryImage?.(c.slug, c.folder) ?? null));
   if (ctx.timelineHref) tiles.push(tile(ctx.timelineHref, 'Timeline', 'History', iconFor('timeline'), ' wa-tile-timeline'));
+  if (ctx.calendarHref) tiles.push(tile(ctx.calendarHref, 'Calendar', 'Days and festivals', iconFor('deity'), ' wa-tile-timeline'));
   if (ctx.sessionsHref) tiles.push(tile(ctx.sessionsHref, 'Session log', 'Recaps', iconFor('sessions'), ' wa-tile-timeline'));
   if (ctx.graphHref) tiles.push(tile(ctx.graphHref, 'Relationships', 'Who’s who', iconFor('characters'), ' wa-tile-timeline'));
   return `<div class="wa-tiles">${tiles.join('')}</div>`;

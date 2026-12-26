@@ -86,8 +86,14 @@ export function PartyList({ empty, ...props }: Omit<TableProps, 'onNew'> & { emp
 }
 
 /** Changes a note's text on disk; the open editor picks it up through live refresh. */
-export async function editNote(path: string, edit: (raw: string) => string) {
-  const raw = await api.read(path);
-  const next = edit(raw);
-  if (next !== raw) await api.save(path, next);
+export function editNote(path: string, edit: (raw: string) => string): Promise<void> {
+  // One at a time for each note, so quick clicks build on each other.
+  const job = (editing.get(path) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+    const raw = await api.read(path);
+    const next = edit(raw);
+    if (next !== raw) await api.save(path, next);
+  });
+  editing.set(path, job);
+  return job;
 }
+const editing = new Map<string, Promise<void>>();

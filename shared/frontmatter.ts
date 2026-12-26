@@ -5,18 +5,25 @@ const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 /** Sets (or with `null`, removes) one frontmatter key, keeping the rest as written. */
 export function setFrontmatterField(raw: string, key: string, value: string | number | boolean | string[] | null): string {
+  if (value === null && !FM_RE.test(raw)) return raw;
+  return editFrontmatter(raw, (doc) => {
+    if (value === null) doc.delete(key);
+    else if (Array.isArray(value)) {
+      // A list written on one line stays on one line.
+      const old = doc.get(key, true);
+      const list = doc.createNode(value) as YAML.YAMLSeq;
+      list.flow = value.length === 0 || (YAML.isSeq(old) && !!old.flow);
+      doc.set(key, list);
+    } else doc.set(key, value);
+  });
+}
+
+/** Changes the frontmatter through `change`, keeping comments and the note's line endings. */
+export function editFrontmatter(raw: string, change: (doc: YAML.Document) => void): string {
   const fm = FM_RE.exec(raw);
-  if (!fm && value === null) return raw;
   const doc = YAML.parseDocument(fm?.[1] ?? '') as unknown as YAML.Document;
   if (!YAML.isMap(doc.contents)) doc.contents = doc.createNode({});
-  if (value === null) doc.delete(key);
-  else if (Array.isArray(value)) {
-    // A list written on one line stays on one line.
-    const old = doc.get(key, true);
-    const list = doc.createNode(value) as YAML.YAMLSeq;
-    list.flow = value.length === 0 || (YAML.isSeq(old) && !!old.flow);
-    doc.set(key, list);
-  } else doc.set(key, value);
+  change(doc);
   // Keep the note's own line endings (Windows-made vaults often use CRLF).
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);

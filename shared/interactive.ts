@@ -12,6 +12,7 @@ const mapViews = new Map<string, { s: number; x: number; y: number }>();
 export function initInteractive(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('.wa-map:not([data-ready])').forEach(initMap);
   root.querySelectorAll<HTMLElement>('.wa-tl:not([data-ready])').forEach(initTimeline);
+  root.querySelectorAll<HTMLElement>('.wa-cal[data-calendar]:not([data-ready])').forEach(initCalendar);
   root.querySelectorAll<HTMLElement>('.wa-graph:not([data-ready])').forEach(initGraph);
   root.querySelectorAll<HTMLElement>('.wa-body:not([data-folds])').forEach(initFolds);
   root.querySelectorAll<HTMLElement>('.wa-stat:not([data-ready]), .wa-stat-table:not([data-ready])').forEach(initPools);
@@ -19,6 +20,19 @@ export function initInteractive(root: ParentNode = document): void {
   if ((window as { WF_AUTO_INIT?: boolean }).WF_AUTO_INIT) root.querySelectorAll<HTMLElement>('.ho-mail:not([data-ready])').forEach((m) => initMail(m));
   watchDice();
   watchHash();
+}
+
+/** The arrows of a calendar: one month of the year at a time. */
+function initCalendar(cal: HTMLElement) {
+  cal.dataset.ready = '1';
+  const months = [...cal.querySelectorAll<HTMLElement>(':scope > section')];
+  cal.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const at = Math.max(0, months.findIndex((m) => !m.hidden));
+      const next = (at + Number(b.dataset.step) + months.length) % months.length;
+      months.forEach((m, i) => (m.hidden = i !== next));
+    }),
+  );
 }
 
 /** Seals a letter in its envelope, until it is clicked. `onOpen` runs once it has been opened. */

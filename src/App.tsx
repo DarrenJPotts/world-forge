@@ -4,6 +4,7 @@ import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
 import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
 import { relationIndex } from '../shared/relations';
+import { calendarNote } from '../shared/calendar';
 import { sessionList } from '../shared/sessions';
 import { samePlayer } from '../shared/markdown';
 import { addPin, movePin, plain, type MapPin } from '../shared/maps';
@@ -14,6 +15,7 @@ import { ImagePicker } from './components/ImagePicker';
 import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
+import { CalendarPage } from './components/CalendarPage';
 import { SessionPage } from './components/SessionPage';
 import { DetailsForm } from './components/DetailsForm';
 import { Preview, PagePane } from './components/Preview';
@@ -69,7 +71,8 @@ interface Doc {
 }
 
 /** The game master's pages for running the campaign. Players never see them. */
-const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests' } as const;
+const noteHrefOf = (n: NoteMeta | null) => (n ? noteHref(n.path) : null);
+const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', calendar: 'Calendar' } as const;
 type Tool = keyof typeof TOOLS;
 
 type Route =
@@ -486,6 +489,8 @@ export default function App() {
       worldTitle: info?.name ?? 'World',
       homeHref: home ? noteHref(home.path) : '#/world',
       timelineHref: '#/timeline',
+      notes: index.notes.filter(isVisible),
+      calendarHref: playerView ? noteHrefOf(calendarNote(index.notes.filter(isVisible))) : '#/calendar',
       graphHref: '#/graph',
       sessionsHref: '#/sessions',
       viewer: playerView ? viewAs : null,
@@ -1254,6 +1259,7 @@ export default function App() {
             <ErrorBoundary key={view.tool} what={TOOLS[view.tool]}>
             {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} onExport={(items) => startExport(items[0].name, items)} />}
             {view.tool === 'session' && <SessionPage {...toolProps(ctx, index)} />}
+            {view.tool === 'calendar' && <CalendarPage {...toolProps(ctx, index)} />}
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
@@ -1384,6 +1390,7 @@ export default function App() {
           pages={[
             { label: 'Home', detail: 'Page', href: '#/world', keys: 'world overview' },
             { label: 'Timeline', detail: 'Page', href: '#/timeline', keys: 'history' },
+            { label: 'Calendar', detail: 'Page', href: '#/calendar', keys: 'date today months moon festivals holy days reminders' },
             { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
             { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
             { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },

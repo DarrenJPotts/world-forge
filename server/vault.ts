@@ -11,6 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { recapSection } from '../shared/sessions';
+import { calendarNote, noteDay, readCalendar } from '../shared/calendar';
 import { searchNotes, type SearchHit } from '../shared/search';
 import { bracketToLink, buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
@@ -364,6 +365,7 @@ export class Vault {
           };
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);
           if (recapRaw) meta.recap = { gm: stripHidden(recapRaw, { secrets: false }).trim(), player: stripHidden(recapRaw, { secrets: true }).trim() };
+          if (meta.type === 'calendar') meta.calendar = readCalendar(data) ?? undefined;
           if (meta.type === 'quest') meta.quest = questInfo(data, body);
           const combat = combatStats(data.stats, body);
           if (combat) meta.combat = combat;
@@ -397,7 +399,15 @@ export class Vault {
     }
 
     const resolver = createResolver(loaded.map((l) => l.meta), files);
+    const templates = `${(await this.templatesFolder()).toLowerCase()}/`;
+    const cal = calendarNote(loaded.map((l) => l.meta).filter((m) => !m.path.toLowerCase().startsWith(templates)))?.calendar;
     for (const { meta, body, data } of loaded) {
+      // With a calendar, "12 Thaw 1884" is a day in 1884, not the year 12.
+      const day = cal ? noteDay(cal, data, meta.type) : null;
+      if (day) {
+        meta.day = day;
+        if (data.year == null) meta.year = day.y;
+      }
       const rels = extractRelations(data).flatMap((r) => {
         const p = resolver.note(r.target);
         return p && p !== meta.path ? [{ kind: r.kind, path: p, gm: r.gm, ...(r.label ? { label: r.label } : {}) }] : [];

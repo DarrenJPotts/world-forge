@@ -6,6 +6,7 @@ import type { SearchHit } from '../../shared/search';
 import { sessionList } from '../../shared/sessions';
 import { isArchived, type NoteMeta } from '../../shared/types';
 import { fights, session as sessionStore, useShared } from '../table';
+import { WorldDate } from './CalendarPage';
 import { FightPage } from './FightPage';
 import { NotePanel, type GoTo } from './NotePanel';
 import { QuestsPage } from './QuestsPage';
@@ -57,6 +58,7 @@ export function SessionPage(props: TableProps) {
         <select value={s.key} aria-label="Session" onChange={(e) => { const key = e.target.value; setPart(null); setSaved(''); sessionStore.set((v) => ({ ...v, open: key === sessions[0].key ? null : key })); }}>
           {sessions.map((x) => <option key={x.key} value={x.key}>{x.endNumber ? `${x.number}–${x.endNumber}` : x.number}. {x.title}</option>)}
         </select>
+        <WorldDate {...props} />
         <LookUp onOpen={(h) => open(h.path, h.found)} />
       </header>
       <section className="tb-panel tb-session-prep" aria-label="Prep">

@@ -73,7 +73,7 @@ export function detailFields(type: string | null, data: Record<string, unknown>,
 }
 
 /** Names offered when adding a field. */
-export const KNOWN_FIELDS = [...new Set([...BUILTIN_TEMPLATES.flatMap((t) => fieldsOfType(t.id)), ...Object.keys(LINKS), ...Object.keys(LINK_LISTS), 'year', 'end', 'date', 'player', 'party', 'gm', 'reveal_to'])].filter((k) => !MAIN_FIELDS.includes(k)).sort();
+export const KNOWN_FIELDS = [...new Set([...BUILTIN_TEMPLATES.flatMap((t) => fieldsOfType(t.id)), ...Object.keys(LINKS), ...Object.keys(LINK_LISTS), 'year', 'end', 'date', 'world_date', 'player', 'party', 'gm', 'reveal_to'])].filter((k) => !MAIN_FIELDS.includes(k)).sort();
 
 export function fieldKind(key: string, value: unknown): FieldKind {
   const k = key.toLowerCase();

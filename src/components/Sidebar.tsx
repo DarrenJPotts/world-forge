@@ -404,6 +404,7 @@ export function Sidebar(props: {
             {navGroup('world', 'World', [
               ...(props.homePath ? [[noteHref(props.homePath), 'Home'] as [string, string]] : []),
               ['#/world', 'World overview'],
+              ...(gm ? [['#/calendar', 'Calendar'] as [string, string]] : []),
               ['#/timeline', 'Timeline'],
               ['#/sessions', 'Session log'],
               ['#/graph', 'Relationships'],

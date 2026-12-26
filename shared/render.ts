@@ -7,6 +7,9 @@ const RESERVED = new Set([
   'year', 'excalidraw-plugin', 'recap', 'reveal_to', 'timeline', 'stats', 'place', 'image_aspect', 'fog', 'revealed', 'regions', 'layers',
 ]);
 
+/** A calendar note's own keys are drawn as a calendar (calendarView.ts). */
+const CALENDAR_KEYS = new Set(['months', 'weekdays', 'starts_on', 'era', 'leap', 'moons', 'holidays', 'events', 'today']);
+
 /** Keys like `gm_notes`, `secret-motive` or `secret` never reach players. */
 export function isSecretKey(key: string): boolean {
   return /^(gm|secret)([_\- ]|$)/i.test(key);
@@ -37,8 +40,9 @@ export function imageTarget(value: unknown): string | null {
 /** Infobox rows as `<div class="wa-row"><dt/><dd/></div>` HTML. */
 export function renderInfoboxRows(data: Frontmatter, env: RenderEnv, opts: { player: boolean }): string {
   const rows: string[] = [];
+  const calendar = String(data.type ?? '').toLowerCase() === 'calendar';
   for (const [key, value] of Object.entries(data)) {
-    if (RESERVED.has(key.toLowerCase())) continue;
+    if (RESERVED.has(key.toLowerCase()) || (calendar && CALENDAR_KEYS.has(key.toLowerCase()))) continue;
     const secret = isSecretKey(key);
     if (secret && opts.player) continue;
     const html = valueHtml(value, env);

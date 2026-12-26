@@ -4,6 +4,7 @@ import { initInteractive, revealSection } from '../../shared/interactive';
 import { addRegion, editFog, type MapPin, type MapRegion } from '../../shared/maps';
 import type { NoteMeta } from '../../shared/types';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
+import { calendarNote, daysIn, formatDay, type Calendar, type Day } from '../../shared/calendar';
 import { toggleTask } from '../../shared/markdown';
 import { dragsFile, pictureIn, uploadPicture } from '../uploadPicture';
 import { isHandout } from '../../shared/handout';
@@ -378,6 +379,8 @@ export function Preview(props: {
           year={meta.year}
           end={meta.endYear}
           date={meta.date}
+          day={meta.day ?? null}
+          calendar={calendarNote(ctx.notes ?? [])?.calendar ?? null}
           era={meta.type === 'era'}
           onCancel={() => setDating(false)}
           onSave={(v) => {
@@ -474,6 +477,8 @@ function TimelineDialog(props: {
   year: number | null;
   end: number | null;
   date: string | null;
+  day: Day | null;
+  calendar: Calendar | null;
   era: boolean;
   onCancel: () => void;
   onSave: (v: { year: number | null; end: number | null; date: string | null; era: boolean }) => void;
@@ -482,13 +487,18 @@ function TimelineDialog(props: {
   const [end, setEnd] = useState(props.end?.toString() ?? '');
   const [date, setDate] = useState(props.date ?? '');
   const [era, setEra] = useState(props.era);
+  const cal = props.calendar;
+  const [month, setMonth] = useState(props.day?.m ?? 0);
+  const [dayOf, setDayOf] = useState(props.day?.d ?? 0);
   const n = (s: string) => (s.trim() && Number.isFinite(Number(s)) ? Number(s) : null);
   const valid = (!year.trim() || n(year) !== null) && (!end.trim() || n(end) !== null);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
-    props.onSave({ year: n(year), end: n(end), date: date.trim() || null, era });
+    const y = n(year);
+    const own = cal && month && y !== null && !era ? formatDay(cal, { y, m: month, d: dayOf ? Math.min(dayOf, daysIn(cal, y, month)) : null }) : null;
+    props.onSave({ year: y, end: n(end), date: own ?? (date.trim() || null), era });
   };
 
   return (
@@ -505,10 +515,28 @@ function TimelineDialog(props: {
             <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="End year" />
           </label>
         </div>
-        <label>
+        {cal && !era && (
+          <div className="form-row">
+            <label>
+              Month
+              <select value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+                <option value={0}>Not known</option>
+                {cal.months.map((m, i) => <option key={i} value={i + 1}>{m.name}</option>)}
+              </select>
+            </label>
+            <label>
+              Day
+              <select value={dayOf} disabled={!month} onChange={(e) => setDayOf(Number(e.target.value))}>
+                <option value={0}>Not known</option>
+                {month > 0 && Array.from({ length: daysIn(cal, n(year) ?? 1, month) }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+              </select>
+            </label>
+          </div>
+        )}
+        {!(cal && month && !era) && <label>
           Date as shown (optional)
           <input value={date} onChange={(e) => setDate(e.target.value)} placeholder="e.g. Spring, 2169 AE" />
-        </label>
+        </label>}
         <label className="check">
           <input type="checkbox" checked={era} onChange={(e) => setEra(e.target.checked)} />
           This is an era (an age that groups events)

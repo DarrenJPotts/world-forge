@@ -26,6 +26,7 @@ import {
   allCategoryNodes, categorize, findCategoryCover, renderArticlePage, renderCategoryPage, renderHomePage,
   renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext,
 } from '../shared/layout';
+import { calendarNote } from '../shared/calendar';
 import { categoryOf, type NoteMeta } from '../shared/types';
 import { plain } from '../shared/maps';
 import { isHandout } from '../shared/handout';
@@ -197,6 +198,8 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
     worldTitle: siteTitle,
     homeHref: 'index.html',
     viewer,
+    notes: published,
+    calendarHref: hrefOf.get(calendarNote(published)?.path ?? '') ?? null,
     timelineHref: hasTimeline ? 'timeline.html' : null,
     // Players never see vault subfolder names: one flat page per category.
     subfolders: false,
@@ -230,6 +233,7 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
 <nav class="wf-menu" aria-label="Categories">
 ${categories.map((c) => `<a href="${ctx.categoryHref(c.slug)}"${opts.active === c.slug ? ' aria-current="page"' : ''}>${escapeHtml(c.label)}</a>`).join('\n')}
 ${ctx.timelineHref ? `<a href="timeline.html"${opts.active === 'Timeline' ? ' aria-current="page"' : ''}>Timeline</a>` : ''}
+${ctx.calendarHref ? `<a href="${ctx.calendarHref}">Calendar</a>` : ''}
 ${ctx.sessionsHref ? `<a href="sessions.html"${opts.active === 'Sessions' ? ' aria-current="page"' : ''}>Session log</a>` : ''}
 ${ctx.graphHref ? `<a href="relations.html"${opts.active === 'Relationships' ? ' aria-current="page"' : ''}>Relationships</a>` : ''}
 </nav>

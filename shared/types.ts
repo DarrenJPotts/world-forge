@@ -16,6 +16,10 @@ export interface NoteMeta {
   date: string | null;
   /** Sortable year for the timeline (frontmatter `year`, or the first number in `date`). */
   year: number | null;
+  /** The day it is set on, by the campaign's calendar (from `date`, or `world_date`). */
+  day?: import('./calendar').Day | null;
+  /** For `type: calendar`: the calendar itself. */
+  calendar?: import('./calendar').Calendar;
   /** For eras and long events: the year it ends (frontmatter `end`). */
   endYear: number | null;
   /** Opt-in: only notes with `publish: true` reach the player site. */

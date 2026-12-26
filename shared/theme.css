@@ -515,3 +515,32 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 .wa-tray-row { clear: both; }
 .wa-tray-row p { margin: 3px 0 0; }
 .wa-tray-row a { color: var(--link); }
+
+/* ---------- Calendar (shared/calendarView.ts) ---------- */
+.wa-cal { margin: 0 0 30px; }
+.wa-cal > section > h2 { margin: 0 0 12px; text-align: center; font: 700 22px/1.3 var(--wa-heading); color: var(--heading); }
+.wa-cal-now { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin: 0 0 16px; font: 17px/1.5 var(--wa-serif); color: var(--ink-soft); }
+.wa-cal-now strong { color: var(--ink); }
+.wa-cal-nav { float: right; display: flex; gap: 4px; }
+.wa-cal-nav button { width: 32px; height: 32px; padding: 0; border: 1px solid var(--paper-edge); background: var(--paper-light); color: var(--gold-pale); font: 700 18px/1 var(--wa-heading); cursor: pointer; }
+.wa-cal-nav button:hover { background: var(--plum); }
+.wa-cal-scroll { overflow-x: auto; }
+.wa-cal-month { width: 100%; min-width: calc(var(--days) * 74px); table-layout: fixed; border-collapse: collapse; }
+.wa-cal-month th { padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; font: 600 11px/1.3 var(--wa-heading); letter-spacing: 0.06em; color: var(--gold); text-align: left; }
+.wa-cal-month td { height: 84px; padding: 4px 5px; vertical-align: top; border: 1px solid var(--paper-edge); background: var(--paper-light); }
+.wa-cal-month td.out { background: none; border-color: transparent; }
+.wa-cal-month td.holiday { background: color-mix(in srgb, var(--plum) 45%, var(--paper-light)); }
+.wa-cal-month td.today { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+.wa-cal-num { display: flex; align-items: center; gap: 4px; margin-bottom: 3px; font: 600 14px/1.3 var(--wa-heading); color: var(--ink-soft); }
+.wa-cal-month td.today .wa-cal-num { color: var(--gold-pale); }
+.wa-cal-num > button { min-width: 24px; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wa-moon { width: 13px; height: 13px; flex: none; color: #d8d3c4; vertical-align: -2px; }
+.wa-moon circle { fill: none; stroke: currentColor; stroke-opacity: 0.55; }
+.wa-moon path { fill: currentColor; }
+.wa-cal-num .wa-moon { margin-left: auto; }
+.wa-cal-num .wa-moon + .wa-moon { margin-left: 0; }
+.wa-cal-item { display: block; margin-top: 2px; padding: 2px 5px; border-radius: 2px; font: 12px/1.3 var(--wa-sans); color: var(--ink); background: rgba(255, 255, 255, 0.06); overflow-wrap: anywhere; }
+a.wa-cal-item { color: var(--link); }
+.wa-cal-item.holiday { background: none; padding-left: 0; font-weight: 600; color: var(--gold-pale); }
+.wa-cal-holidays { columns: 2 260px; margin: 0 0 30px; padding: 0; list-style: none; font: 16px/1.8 var(--wa-serif); }
+.wa-cal-holidays li > span:first-child { display: inline-block; min-width: 110px; color: var(--ink-soft); }
