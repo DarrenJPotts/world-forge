@@ -367,7 +367,6 @@ export function Sidebar(props: {
                 {navLink('#/planner', 'Planner')}
                 {navLink('#/fight', 'Fights')}
                 {navLink('#/quests', 'Quests')}
-                {navLink('#/foundry', 'Foundry')}
               </>
             )}
             <div className="nav-heading">{isFiles ? 'Folders' : 'Categories'}</div>

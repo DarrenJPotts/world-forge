@@ -233,9 +233,9 @@ image: "[[Old Tom.png]]"
 
 The text box beside the sheet edits the words without opening the note. **Creases** adds fold lines, **Border** an ink frame, and **Envelope** seals the letter in an envelope the players click open, on the player site and in the *Show on screen* window (`folds: true`, `border: true`, `envelope: true`, and `to: Ada Moss` for the name on the front).
 
-- **Send to Foundry** puts the sheet on every player's screen in Foundry and in the journal, when [Foundry is connected](#foundry-and-the-table-companion).
+- **Export to Foundry** saves the sheet as a journal page to [import into Foundry](#export-to-foundry).
 - **Show on screen** opens just the sheet in a window of its own. Drag it to the players' screen and press **F** for full screen. Click to zoom in, **Esc** to close. It updates as you edit the note.
-- **Save picture** makes a PNG for Foundry or Discord, with nothing behind torn and burnt edges. **Copy picture** puts it on the clipboard.
+- **Save picture** makes a PNG for Discord or anything else, with nothing behind torn and burnt edges. **Copy picture** puts it on the clipboard.
 - **Print or PDF** prints only the sheet. Pick *Save as PDF* as the printer for a file.
 - **Runes and ogham** turn the text into a script the players have to work out. Only you see what it says, under the sheet. On the player site the plain words are left out of the page, its card and the search. The note's title is still shown, so keep it vague.
 - **GM Notes**, `:::secret` blocks and `%% comments %%` never appear on the sheet. You see them under it.
@@ -280,22 +280,21 @@ stats:
     - Claws! | Hits everyone within 2 metres. 2D8 slashing damage.
 ```
 
-### Foundry and the Table Companion
+### Export to Foundry
 
-Worldforge keeps the world and your prep, Foundry keeps the living characters and the fight, and the Table Companion shows players both on their phones. The **Worldforge Link** module joins them:
+**Export to Foundry** is on every note and handout, on folder pages, and on a session's recap on the campaign page (**Export recap**). It saves a journal file that Foundry reads by itself, with no module to install:
 
-- The party's hit points, willpower and conditions show on the campaign page, the planner and in fights. Changing hit points in a fight changes them in Foundry.
-- Handouts and recaps go to a *Worldforge* folder in Foundry's journal, which players can read.
-- **Send to Foundry** on a fight puts its foes on the open scene as hidden tokens, in the combat tracker.
-- Table Companion 0.8 has a **Handouts** tab with the same letters and recaps.
+1. In Foundry's Journal tab, create a journal entry (any name).
+2. Right-click it, choose **Import Data**, and pick the file. This replaces what was in that entry.
+3. To let players read it, right-click it, choose **Configure Ownership**, and set it to Observer.
 
-To set it up:
+- A note becomes an HTML page. Dice turn into rolls players can click, and pictures travel inside the file.
+- A handout becomes a picture of its sheet.
+- A folder becomes one journal with a page for each note, and links between those notes keep working.
+- GM-only text is left out, and so are a folder's private notes. Tick **Include GM-only text, as Foundry secrets** to bring them along in secret blocks that only you see until you reveal them. Page names are not hidden. A map with fog counts as GM-only, because its picture shows everything.
+- **Copy HTML** copies one note, to paste into a journal page you already have.
 
-1. Copy the folder `foundry/worldforge-link` into Foundry's `Data/modules` folder and restart Foundry.
-2. Turn on **Worldforge Link** in your world under *Manage Modules*.
-3. On Worldforge's **Foundry** page, copy the address and the key into *Game Settings → Worldforge Link*.
-
-It works while the game master has the world open in a browser on the same computer as Worldforge. The browser may ask whether Foundry's page may reach devices on your network: allow it. The key stays on this computer. **Make a new key** shuts the old one out.
+It is a copy, so export again after changing a note. Table Companion 0.8 has a **Handouts** tab that shows players the imported journals they may read.
 
 ### Quick switcher
 
@@ -446,5 +445,4 @@ shared/    Markdown parsing, link resolution, secrets, page layouts and theme (e
 src/       React editor
 publish/   player site generator
 desktop/   the Electron desktop app (main.ts starts the server and the window)
-foundry/   the Worldforge Link module for Foundry VTT
 ```

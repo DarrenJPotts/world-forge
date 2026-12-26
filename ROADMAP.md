@@ -19,4 +19,4 @@ See the README for each of these.
 - **Handouts**: letters, book pages, posters and more, with envelopes to open.
 - **Running the game**: campaign page, planner boards, fights with initiative cards, quest board.
 - **Random tables and dice**, and **Dragonbane stat blocks**.
-- **Foundry link**: handouts, recaps and fights go to Foundry, the party's hit points come back.
+- **Export to Foundry**: notes, folders, recaps and handouts as journals.

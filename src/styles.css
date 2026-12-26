@@ -555,7 +555,7 @@ a.button { display: inline-flex; align-items: center; padding: 5px 10px; border-
   .mode-read .handout-pane .handout-fields select, .mode-read .handout-pane .handout-fields input:not([type=checkbox]) { width: 100%; }
 }
 
-/* Running the game: campaign home, planner, fights, quests, Foundry */
+/* Running the game: campaign home, planner, fights, quests */
 .tool-scroll { overflow: auto; container: tool / inline-size; }
 .tb-page { padding: 22px 26px 60px; font-size: 14px; }
 .tb-page h1 { margin: 0; font: 700 24px/1.2 'Cinzel', Georgia, serif; color: var(--accent-2); text-wrap: balance; }
@@ -578,8 +578,6 @@ button.tb-link:hover { text-decoration: underline; }
 .tb-party li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .tb-party small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
 .tb-face { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; border: 1px solid #6d5428; object-fit: cover; object-position: 50% 18%; background: var(--bg-3); color: var(--accent-2); font: 600 17px/1 'Cinzel', Georgia, serif; }
-.tb-bars { display: flex; gap: 6px; }
-.tb-bars .tb-bar { flex: 1; }
 .tb-bar { position: relative; display: block; min-width: 72px; height: 18px; overflow: hidden; border-radius: 3px; background: #0a0a0c; border: 1px solid var(--line); }
 .tb-bar > span { position: absolute; inset: 0 auto 0 0; background: #7c2f2f; transition: width 0.25s; }
 .tb-bar.wp > span { background: #2f5a7c; }
@@ -646,7 +644,6 @@ button.tb-link:hover { text-decoration: underline; }
 .tb-hp .tb-bar b { line-height: 22px; font-size: 12px; }
 .tb-hp input { width: 44px; text-align: center; }
 .tb-hp button { min-width: 30px; padding: 5px 8px; }
-.tb-linked { padding: 0 5px; font-size: 11px; border-radius: 3px; background: #6b3a1c; color: #f6dcc3; }
 .tb-hint { color: var(--accent-2); }
 .tb-add input { min-width: 0; flex: 1 1 220px; max-width: 420px; }
 .tb-head .tb-add { flex-wrap: nowrap; }
@@ -677,11 +674,7 @@ button.tb-link:hover { text-decoration: underline; }
 .tb-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; padding: 0; border: 0; background: linear-gradient(135deg, transparent 55%, #6d5428 55% 65%, transparent 65% 75%, #6d5428 75% 85%, transparent 85%); cursor: nwse-resize; touch-action: none; }
 @container tool (max-width: 760px) { .tb-panel { grid-column: 1 / -1 !important; } }
 
-/* Foundry */
-.tb-foundry h2 { margin: 24px 0 8px; }
-.tb-status { padding: 3px 12px; border-radius: 12px; background: var(--bg-3); color: var(--muted); font-size: 13px; }
-.tb-status.on { background: rgba(116, 185, 138, 0.16); color: #a8dcb8; }
-.tb-page .tb-plain { display: grid; gap: 6px; padding-left: 20px; max-width: 72ch; list-style: disc; }
-.tb-page ol.tb-plain { list-style: decimal; }
-.tb-pair { display: grid; grid-template-columns: 80px 1fr; gap: 8px 12px; align-items: center; margin: 14px 0; }
-.tb-pair dd { margin: 0; }
+/* Export to Foundry */
+.dialog .export-steps { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; list-style: decimal; }
+.dialog .export-steps b { color: var(--accent-2); }
+.dialog form > p { margin: 0; font-size: 13px; line-height: 1.5; }

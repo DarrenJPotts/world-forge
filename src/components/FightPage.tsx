@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, noteHref } from '../api';
 import {
-  CONDITIONS, addCombatant, currentTurn, drawRound, foeFrom, isDown, loadFoes, newEncounter, parseFoe, setPlayed, swapTurns, turnOrder, updateCombatant,
-  type Combatant, type Encounter, type Turn,
+  CONDITIONS, addCombatant, currentTurn, drawRound, foeFrom, isDown, loadFoes, newEncounter, parseFoe, partyOf, setPlayed, swapTurns, turnOrder, updateCombatant,
+  type Combatant, type Turn,
 } from '../../shared/campaign';
 import { isArchived, type NoteMeta } from '../../shared/types';
-import { editFight, fights, foundry, startFight, toFoundry, useShared } from '../table';
-import { Bar, useParty, type TableProps } from './tableParts';
+import { editFight, fights, startFight, useShared } from '../table';
+import { Bar, type TableProps } from './tableParts';
 
 /** Finds a creature's note by name or alias. */
 export const foeFinder = (notes: NoteMeta[]) => (name: string) => {
@@ -23,27 +23,11 @@ export function fightFromNote(note: NoteMeta, notes: NoteMeta[]) {
 /** Runs a fight: Dragonbane's initiative cards, hit points and conditions. */
 export function FightPage(props: TableProps & { compact?: boolean }) {
   const state = useShared(fights);
-  const live = useShared(foundry);
-  const party = useParty(props.notes, props.ctx);
+  const party = useMemo(() => partyOf(props.notes), [props.notes]);
   const [line, setLine] = useState('');
   const [swapping, setSwapping] = useState<Turn | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const saved = state.list.find((e) => e.id === state.open) ?? state.list[0] ?? null;
+  const fight = state.list.find((e) => e.id === state.open) ?? state.list[0] ?? null;
 
-  // Those who are also in Foundry show the numbers it has.
-  const actors = useMemo(() => new Map([...(live.game?.party ?? []), ...(live.game?.combat?.combatants ?? [])].map((a) => [a.uuid, a])), [live.game]);
-  const fight = useMemo<Encounter | null>(
-    () =>
-      saved && {
-        ...saved,
-        combatants: saved.combatants.map((c) => {
-          const a = c.actor ? actors.get(c.actor) : undefined;
-          return a ? { ...c, hp: a.hp, max: a.max, wp: a.wp ?? c.wp, conditions: [...new Set([...a.conditions, ...c.conditions])] } : c;
-        }),
-      },
-    [saved, actors],
-  );
   useEffect(() => setSwapping(null), [fight?.id, fight?.round]);
 
   const prepared = props.notes.filter((n) => n.type === 'encounter' && !isArchived(n.path)).sort((a, b) => b.mtime - a.mtime);
@@ -55,55 +39,19 @@ export function FightPage(props: TableProps & { compact?: boolean }) {
     editFight((e) => loadFoes(e, [line], find));
     setLine('');
   };
-  const missing = party.filter((m) => !fight?.combatants.some((c) => c.side === 'party' && c.name === m.name));
+  const missing = party.filter((m) => !fight?.combatants.some((c) => c.side === 'party' && c.name === m.title));
   const addParty = () =>
     editFight((e) =>
       missing.reduce((enc, m) => {
-        const s = m.note?.combat;
-        return addCombatant(enc, {
-          ...foeFrom(m.name, m.note),
-          side: 'party',
-          turns: 1,
-          ...(m.live ? { actor: m.live.uuid, hp: m.live.hp, max: m.live.max, wp: m.live.wp ?? null } : { hp: s?.hp ?? null, max: s?.hp ?? null }),
-        });
+        const hp = m.combat?.hp ?? null;
+        return addCombatant(enc, { ...foeFrom(m.title, m), side: 'party', turns: 1, hp, max: hp });
       }, e),
     );
 
   const hit = (c: Combatant, by: number) => {
     if (!by || c.hp === null) return;
     const hp = Math.max(0, Math.min(c.max ?? Infinity, c.hp + by));
-    if (c.actor && actors.has(c.actor)) {
-      foundry.set((s) => {
-        const change = <A extends { uuid: string; hp: number | null }>(a: A): A => (a.uuid === c.actor ? { ...a, hp } : a);
-        return s.game ? { ...s, game: { ...s.game, party: s.game.party.map(change), combat: s.game.combat && { ...s.game.combat, combatants: s.game.combat.combatants.map(change) } } } : s;
-      });
-      toFoundry({ do: 'set', uuid: c.actor, hp }).catch((e) => props.onError(`${c.name}’s hit points didn’t change in Foundry: ${(e as Error).message}`));
-    }
     editFight((e) => updateCombatant(e, c.id, { hp }));
-  };
-
-  const sendToFoundry = async () => {
-    if (!fight) return;
-    setBusy('foundry');
-    setStatus(null);
-    try {
-      const foes = fight.combatants.filter((c) => c.side === 'foe' && !(c.actor && actors.has(c.actor)));
-      const notes = new Map(props.notes.map((n) => [n.path, n]));
-      const r = await toFoundry({
-        do: 'encounter',
-        name: fight.name,
-        foes: foes.map((c) => {
-          const s = c.path ? notes.get(c.path)?.combat : undefined;
-          return { id: c.id, name: c.name, kind: c.name.replace(/ \d+$/, ''), hp: c.max, wp: c.wp, armour: c.armour, ferocity: c.turns, movement: s?.movement };
-        }),
-      });
-      editFight((e) => (r.made ?? []).reduce((enc, m) => updateCombatant(enc, m.id, { actor: m.uuid }), e));
-      setStatus(r.note ?? 'Sent to Foundry.');
-    } catch (e) {
-      props.onError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
   };
 
   const turns = fight ? turnOrder(fight) : [];
@@ -150,7 +98,7 @@ export function FightPage(props: TableProps & { compact?: boolean }) {
             </span>
           )}
         </div>
-        {first && <HitPoints c={c} linked={!!c.actor && actors.has(c.actor)} onHit={(by) => hit(c, by)} onMax={(max) => editFight((e) => updateCombatant(e, c.id, { hp: max, max }))} />}
+        {first && <HitPoints c={c} onHit={(by) => hit(c, by)} onMax={(max) => editFight((e) => updateCombatant(e, c.id, { hp: max, max }))} />}
         {turn && (
           <button type="button" className={isNow ? 'primary' : 'quiet'} onClick={() => editFight((e) => setPlayed(e, turn, !turn.done))}>
             {turn.done ? 'Undo' : 'Done'}
@@ -185,15 +133,11 @@ export function FightPage(props: TableProps & { compact?: boolean }) {
           <div className="tb-fight-bar">
             <input className="tb-name" value={fight.name} aria-label="Name of this fight" onChange={(ev) => { const name = ev.target.value; editFight((e) => ({ ...e, name })); }} />
             <span className="tb-round">{fight.round ? `Round ${fight.round}` : 'Not started'}</span>
-            <button type="button" className={now ? '' : 'primary'} disabled={!fight.combatants.length} onClick={() => editFight((e) => drawRound({ ...e, combatants: e.combatants.map((c) => ({ ...c, hp: byId.get(c.id)?.hp ?? c.hp })) }))} title="Everyone draws a new initiative card">
+            <button type="button" className={now ? '' : 'primary'} disabled={!fight.combatants.length} onClick={() => editFight((e) => drawRound(e))} title="Everyone draws a new initiative card">
               {fight.round ? 'Next round' : 'Draw initiative'}
             </button>
-            {live.connected && fight.combatants.some((c) => c.side === 'foe' && !(c.actor && actors.has(c.actor))) && (
-              <button type="button" disabled={!!busy} onClick={() => void sendToFoundry()} title="Puts these foes on the open scene, hidden, and in the combat tracker">{busy ? 'Sending…' : 'Send to Foundry'}</button>
-            )}
             <button type="button" className="quiet" onClick={() => fights.set((f) => { const list = f.list.filter((e) => e.id !== fight.id); return { list, open: list[0]?.id ?? null }; })}>End fight</button>
           </div>
-          {status && <p className="muted small" role="status">{status}</p>}
           {swapping && <p className="tb-hint" role="status">Click the card to swap with. <button type="button" onClick={() => setSwapping(null)}>Cancel</button></p>}
           <ol className="tb-turns">
             {turns.map((t) => row(byId.get(t.id)!, t))}
@@ -211,7 +155,7 @@ export function FightPage(props: TableProps & { compact?: boolean }) {
   );
 }
 
-function HitPoints({ c, linked, onHit, onMax }: { c: Combatant; linked: boolean; onHit: (by: number) => void; onMax: (n: number) => void }) {
+function HitPoints({ c, onHit, onMax }: { c: Combatant; onHit: (by: number) => void; onMax: (n: number) => void }) {
   const [n, setN] = useState('');
   const amount = Math.abs(Math.round(Number(n))) || 0;
   const go = (by: number) => {
@@ -231,7 +175,6 @@ function HitPoints({ c, linked, onHit, onMax }: { c: Combatant; linked: boolean;
       <button type="submit" title={`Damage: takes ${amount || 1} away`} aria-label={`${c.name} loses ${amount || 1}`}>−</button>
       <input inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} placeholder="1" aria-label={`How much for ${c.name}`} />
       <button type="button" title={`Heal ${amount || 1}`} aria-label={`${c.name} heals ${amount || 1}`} onClick={() => go(amount || 1)}>+</button>
-      {linked && <span className="tb-linked" title="Follows Foundry">F</span>}
     </form>
   );
 }

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addCombatant, combatStats, currentTurn, drawRound, foeLines, loadFoes, newEncounter, parseFoe, partyOf, questInfo, questState, questsByState, setPlayed, swapTurns, turnOrder, updateCombatant } from '../shared/campaign';
 import { sheetText, setSheetText } from '../shared/handout';
-import { sameName } from '../shared/foundry';
 import type { NoteMeta } from '../shared/types';
 
 const note = (path: string, extra: Partial<NoteMeta> = {}) => ({ path, title: path.split('/').pop()!.replace('.md', ''), type: null, aliases: [], tags: [], drawing: false, ...extra }) as NoteMeta;
@@ -60,13 +59,6 @@ test('the party: marked characters, or the Characters folder kept apart from the
   assert.deepEqual(partyOf([note('Characters/Ada.md', c), note('NPCs/Bram.md', c)]).map((n) => n.title), ['Ada']);
   assert.deepEqual(partyOf([...plain, note('Lore/Dee.md', { ...c, player: 'Sam' })]).map((n) => n.title), ['Dee']);
   assert.deepEqual(partyOf([note('Party/Ada.md', c), note('Party/Bo.md', { ...c, party: false })]).map((n) => n.title), ['Ada']);
-});
-
-test('names match between the notes and Foundry', () => {
-  assert.ok(sameName('Ada Moss', 'ada  moss'));
-  assert.ok(sameName('Ada', 'Ada Moss'));
-  assert.ok(!sameName('Ada', 'Adam'));
-  assert.ok(!sameName('', 'Ada'));
 });
 
 test('the letter box edits only the words players read', () => {

@@ -60,10 +60,11 @@ async function fontRules(sheet: HTMLElement): Promise<string> {
   return (await Promise.all(jobs)).join('\n');
 }
 
-/** Draws the sheet as a PNG, at twice its size on screen so it stays sharp when zoomed. */
-export async function handoutPng(sheet: HTMLElement, scale = 2): Promise<Blob> {
+/** Draws the sheet as a picture, at twice its size on screen so it stays sharp when zoomed. */
+export async function handoutPng(sheet: HTMLElement, scale = 2, type: 'image/png' | 'image/webp' = 'image/png'): Promise<Blob> {
   const { copy, remove } = copySheet(sheet);
   try {
+    void copy.offsetHeight; // asks for the sheet's fonts, when it wasn't on screen yet
     await document.fonts.ready;
     const fonts = await fontRules(copy);
     await Promise.all(
@@ -100,7 +101,7 @@ export async function handoutPng(sheet: HTMLElement, scale = 2): Promise<Blob> {
     await new Promise((r) => setTimeout(r, 250));
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.9));
     if (!blob) throw new Error('The picture could not be made.');
     return blob;
   } finally {

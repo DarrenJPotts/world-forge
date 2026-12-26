@@ -1,10 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { api, noteHref } from '../api';
 import { partyOf } from '../../shared/campaign';
-import { sameName, type FoundryActor } from '../../shared/foundry';
 import type { NoteMeta } from '../../shared/types';
 import type { PageContext } from '../../shared/layout';
-import { foundry, useShared } from '../table';
 
 /** What every table page gets from the app. */
 export interface TableProps {
@@ -12,27 +10,6 @@ export interface TableProps {
   ctx: PageContext;
   onNew: (o: { title?: string; type?: string; folder?: string }) => void;
   onError: (message: string) => void;
-}
-
-export interface Member {
-  name: string;
-  note: NoteMeta | null;
-  /** Their sheet in Foundry, while it is connected. */
-  live: FoundryActor | null;
-  img: string | null;
-}
-
-/** The party: characters from the notes, joined by name with the players' characters in Foundry. */
-export function useParty(notes: NoteMeta[], ctx: PageContext): Member[] {
-  const { game } = useShared(foundry);
-  const fromNotes = partyOf(notes);
-  const left = [...(game?.party ?? [])];
-  const members = fromNotes.map((note): Member => {
-    const i = left.findIndex((a) => [note.title, ...note.aliases].some((n) => sameName(n, a.name)));
-    const live = i < 0 ? null : left.splice(i, 1)[0];
-    return { name: note.title, note, live, img: ctx.fileUrl(note.image) ?? live?.img ?? null };
-  });
-  return [...members, ...left.map((live) => ({ name: live.name, note: null, live, img: live.img }))];
 }
 
 export function Face({ name, img }: { name: string; img: string | null }) {
@@ -51,24 +28,17 @@ export function Bar({ label, value, max, kind }: { label: string; value: number;
 }
 
 export function PartyList({ notes, ctx, empty }: { notes: NoteMeta[]; ctx: PageContext; empty?: ReactNode }) {
-  const party = useParty(notes, ctx);
+  const party = partyOf(notes);
   if (!party.length)
     return <p className="muted">{empty ?? <>No party yet. Add <code>player: Name</code> to each player character’s note.</>}</p>;
   return (
     <ul className="tb-party">
-      {party.map((m) => (
-        <li key={m.note?.path ?? m.live!.uuid}>
-          <Face name={m.name} img={m.img} />
+      {party.map((n) => (
+        <li key={n.path}>
+          <Face name={n.title} img={ctx.fileUrl(n.image)} />
           <div>
-            {m.note ? <a href={noteHref(m.note.path)}>{m.name}</a> : <span>{m.name}</span>}
-            <small className="muted">{[m.note?.player ?? m.live?.player, m.live ? [m.live.kin, m.live.profession].filter(Boolean).join(' ') : null].filter(Boolean).join(' · ') || (m.live ? '' : m.note?.summary ?? '')}</small>
-            {m.live && m.live.hp !== null && (
-              <span className="tb-bars">
-                <Bar label="HP" value={m.live.hp} max={m.live.max} kind="hp" />
-                {m.live.wp != null && <Bar label="WP" value={m.live.wp} max={m.live.wpMax ?? null} kind="wp" />}
-              </span>
-            )}
-            {!!m.live?.conditions.length && <span className="tb-conds">{m.live.conditions.map((c) => <span key={c}>{c}</span>)}</span>}
+            <a href={noteHref(n.path)}>{n.title}</a>
+            <small className="muted">{n.player || n.summary}</small>
           </div>
         </li>
       ))}
