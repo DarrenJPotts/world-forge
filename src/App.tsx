@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, boardHref, newHref, folderHref, handoutHref, noteHref } from './api';
 import { findCategoryCover, findCategoryNode, nodeOfFolder, renderCategoryPage, renderFamiliesPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
+import { calendarNote, moveOn } from '../shared/calendar';
 import { sessionList } from '../shared/sessions';
 import { addPin, movePin, type MapPin } from '../shared/maps';
 import { addToField, setFrontmatterField } from '../shared/frontmatter';
 import { linkFor } from '../shared/resolver';
 import { editNote } from './components/tableParts';
 import { ImagePicker } from './components/ImagePicker';
-import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
+import { isArchived, type DesktopStatus, type NoteMeta, type VaultIndex, type VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
 import { BoardsPage } from './components/BoardsPage';
@@ -38,7 +39,7 @@ import { FightPage } from './components/FightPage';
 import { PlannerPage } from './components/PlannerPage';
 import { QuestsPage } from './components/QuestsPage';
 import { FactionsPage } from './components/FactionsPage';
-import { pins as pinStore, togglePin as togglePinned, useShared } from './table';
+import { pins as pinStore, session as sessionStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
 import type { EditorView } from '@codemirror/view';
@@ -487,6 +488,32 @@ export default function App() {
     };
     window.addEventListener('wf-map-reveal', onReveal);
     return () => window.removeEventListener('wf-map-reveal', onReveal);
+  }, [index, flush, refreshIndex]);
+
+  // A journey on a map: its scale, and the days it took.
+  useEffect(() => {
+    const onScale = (e: Event) => {
+      const { map, width } = (e as CustomEvent<{ map: string; width: string }>).detail;
+      void flush().then(() => editNote(map, (raw) => setFrontmatterField(raw, 'map_width', width))).then(refreshIndex).catch((err: Error) => setError(`Could not set the scale: ${err.message}`));
+    };
+    const onTravel = (e: Event) => {
+      const { days, text } = (e as CustomEvent<{ days: number; text: string }>).detail;
+      const cal = calendarNote(index?.notes ?? []);
+      const latest = sessionStore.get().open ?? sessionList((index?.notes ?? []).filter((n) => !isArchived(n.path)))[0]?.key;
+      if (latest) sessionStore.set((v) => ({ ...v, jots: { ...v.jots, [latest]: { text: [v.jots[latest]?.text.trimEnd(), text].filter(Boolean).join('\n') } } }));
+      const dated = cal?.calendar?.today && days > 0;
+      void flush()
+        .then(() => (dated ? editNote(cal!.path, (raw) => moveOn(raw, days)) : undefined))
+        .then(refreshIndex)
+        .then(() => setNotice(`${text}. ${dated ? 'The calendar has moved on' : 'There is no calendar to move on'}${latest ? ', and it’s in the session’s quick notes' : ''}.`))
+        .catch((err: Error) => setError(`Could not move the calendar on: ${err.message}`));
+    };
+    window.addEventListener('wf-map-scale', onScale);
+    window.addEventListener('wf-travel', onTravel);
+    return () => {
+      window.removeEventListener('wf-map-scale', onScale);
+      window.removeEventListener('wf-travel', onTravel);
+    };
   }, [index, flush, refreshIndex]);
 
   const setVisibility = useCallback(

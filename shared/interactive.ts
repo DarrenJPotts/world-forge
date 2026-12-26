@@ -4,6 +4,7 @@
  * shared/maps.ts and shared/layout.ts, and is safe to call repeatedly.
  */
 
+import { initTravel } from './travel';
 import { initWeb } from './webview';
 import { rollCheck, rollDice, rowFor } from './dice';
 
@@ -735,6 +736,7 @@ function initMap(fig: HTMLElement) {
   if (img.complete) ready();
   else img.addEventListener('load', ready, { once: true });
   new ResizeObserver(() => apply()).observe(viewport);
+  initTravel(fig);
 }
 
 // ---------------------------------------------------------------------------

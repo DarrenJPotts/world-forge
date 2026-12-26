@@ -46,6 +46,7 @@ export function ScreenPage({ notes, ctx }: { notes: NoteMeta[]; ctx: PageContext
       page.innerHTML = renderArticlePage(note, raw, ctx, { player: true, mentions: [] }).html;
       const fig = page.content.querySelector('.wa-map');
       // Only the map: no list of places, and nothing to follow.
+      fig?.removeAttribute('data-scale');
       fig?.querySelectorAll('.wa-map-legend').forEach((x) => x.remove());
       fig?.querySelectorAll('a[href]').forEach((x) => x.removeAttribute('href'));
       setMap({ path: note.path, html: fig?.outerHTML ?? '' });
