@@ -154,7 +154,7 @@ function TreeRow({ node, depth, tree }: { node: CategoryNode; depth: number; tre
         ) : (
           <span className="cat-toggle-spacer" />
         )}
-        <a href={tree.hrefOf(node)} className="cat-link" title={node.label} aria-current={current ? (tree.hereIsPage ? 'page' : 'true') : undefined}>
+        <a href={tree.hrefOf(node)} className="cat-link" title={hidden ? `${node.label} (hidden from players)` : node.label} aria-current={current ? (tree.hereIsPage ? 'page' : 'true') : undefined}>
           <span className="cat-name">{node.label}</span>
           <span className="count">{node.total}</span>
         </a>
@@ -324,7 +324,7 @@ export function Sidebar(props: {
     revealed.current = want;
   });
 
-  const isHere = (href: string) => props.currentHash === href || (!!props.currentPath && href === noteHref(props.currentPath));
+  const isHere = (href: string) => props.currentHash === href || !!props.currentHash?.startsWith(`${href}/`) || (!!props.currentPath && href === noteHref(props.currentPath));
   const navLink = (href: string, label: string, count?: number) => (
     <a key={href} href={href} className={`world-link ${isHere(href) ? 'current' : ''}`}>
       <span>{label}</span>
@@ -400,6 +400,7 @@ export function Sidebar(props: {
         <span><span className="dot public" /> Published</span>
         <span><span className="dot private" /> Private</span>
         <span><span className="dot gm" /> GM only</span>
+        {isFiles && !results && visCtx && <span title="Nothing in these folders is published. The eye beside a folder changes it."><s>Folder</s> Hidden from players</span>}
       </div>
     </nav>
   );

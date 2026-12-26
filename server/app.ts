@@ -145,6 +145,12 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.json({ linked: await vault.linkMention(note, phrase, target) });
   });
 
+  app.post('/api/link-bracket', express.json({ limit: '10kb' }), async (req, res) => {
+    const { path: note, text: name } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof note !== 'string' || typeof name !== 'string' || !name.trim()) throw new HttpError(400, 'Expected { path, text }');
+    res.json({ linked: await vault.linkBracket(note, name) });
+  });
+
   app.put('/api/ignore-mentions', express.json({ limit: '10kb' }), async (req, res) => {
     const { path: target, ignore } = (req.body ?? {}) as Record<string, unknown>;
     if (typeof target !== 'string' || typeof ignore !== 'boolean') throw new HttpError(400, 'Expected { path, ignore }');

@@ -46,6 +46,10 @@ export const api = {
     req('/api/link-mention', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify({ path, phrase, target }) })
       .then((r) => r.json())
       .then((j: { linked: boolean }) => j.linked),
+  linkBracket: (path: string, text: string): Promise<boolean> =>
+    req('/api/link-bracket', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify({ path, text }) })
+      .then((r) => r.json())
+      .then((j: { linked: boolean }) => j.linked),
   ignoreMentions: (path: string, ignore: boolean) =>
     req('/api/ignore-mentions', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify({ path, ignore }) }).then(() => undefined),
   rename: (from: string, to: string): Promise<{ moved: number; updated: string[] }> =>

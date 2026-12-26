@@ -11,7 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { recapSection } from '../shared/sessions';
-import { buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
+import { bracketToLink, buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
 
@@ -409,7 +409,7 @@ export class Vault {
         const hit = resolver.note(l.target) ?? resolver.file(l.target);
         if (hit) {
           if (hit.toLowerCase().endsWith('.md') && hit !== meta.path) links.add(hit);
-        } else unresolved.add(l.target);
+        } else if (!resolver.folder(l.target)) unresolved.add(l.target);
       }
       const publicLinks = new Set<string>();
       for (const l of extractWikilinks(stripHidden(body, { secrets: true }))) {
@@ -553,6 +553,19 @@ export class Vault {
     const raw = await this.read(notePath);
     const next = linkFirstMention(raw, phrase, unique ? name : targetPath.replace(/\.md$/i, ''));
     if (next == null) return false;
+    await this.write(notePath, next);
+    return true;
+  }
+
+  /** Turns "[Name]" in a note into a real link, to the note of that name if there is one. */
+  async linkBracket(notePath: string, text: string): Promise<boolean> {
+    const idx = await this.index();
+    const hit = createResolver(idx.notes, idx.files).note(text);
+    const name = hit ? basename(hit).replace(/\.md$/i, '') : text;
+    const unique = !hit || idx.notes.filter((n) => basename(n.path).replace(/\.md$/i, '').toLowerCase() === name.toLowerCase()).length === 1;
+    const raw = await this.read(notePath);
+    const next = bracketToLink(raw, text, unique ? name : hit!.replace(/\.md$/i, ''));
+    if (next === raw) return false;
     await this.write(notePath, next);
     return true;
   }

@@ -105,3 +105,11 @@ test('tables are drawn as tables until the cursor goes into them', () => {
   assert.equal(shown(doc, 0, tables), 'Intro\n\n<table>\n\nAfter');
   assert.equal(shown(doc, doc.indexOf('1'), tables), doc);
 });
+
+test('single brackets are not links, as in reading view', () => {
+  const doc = 'Ask [Mirelle] or [the site](http://x.y).\n\nend';
+  assert.equal(shown(doc), 'Ask [Mirelle] or the site.\n\nend');
+  const m = marks(doc);
+  assert.ok(m.includes('cm-lp-brackets:[Mirelle]'));
+  assert.ok(!m.some((x) => x.startsWith('cm-lp-link:Mirelle')));
+});

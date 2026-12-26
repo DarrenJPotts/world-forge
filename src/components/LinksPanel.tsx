@@ -3,7 +3,7 @@ import type { NoteMeta, VaultIndex } from '../../shared/types';
 import { folderState, rulesFrom, type Override } from '../../shared/visibility';
 
 export function LinksPanel({ index, meta, onVisibility }: { index: VaultIndex | null; meta: NoteMeta | null; onVisibility: (path: string, state: Override | null) => void }) {
-  if (!index || !meta) return <aside className="links-panel" />;
+  if (!index || !meta) return null;
 
   const byPath = new Map(index.notes.map((n) => [n.path, n]));
   const titleCounts = new Map<string, number>();
@@ -16,7 +16,6 @@ export function LinksPanel({ index, meta, onVisibility }: { index: VaultIndex | 
   };
   const backlinks = index.notes.filter((n) => n.links.includes(meta.path)).sort((a, b) => a.title.localeCompare(b.title));
   const outgoing = meta.links.map((p) => byPath.get(p)).filter((n): n is NoteMeta => !!n);
-  const allRedLinks = [...new Set(index.notes.flatMap((n) => n.unresolved))].sort((a, b) => a.localeCompare(b));
 
   const rules = rulesFrom(index.visibility);
   const own = rules.overrides[meta.path.toLowerCase()];
@@ -63,16 +62,9 @@ export function LinksPanel({ index, meta, onVisibility }: { index: VaultIndex | 
 
       {meta.unresolved.length > 0 && (
         <section>
-          <h2>Missing in this article</h2>
+          <h2>Not written yet <span className="count">{meta.unresolved.length}</span></h2>
           <ul>{meta.unresolved.map((t) => <li key={t}><a className="missing" href={newHref(t)}>{t}</a></li>)}</ul>
-        </section>
-      )}
-
-      {allRedLinks.length > 0 && (
-        <section>
-          <h2>Articles to write <span className="count">{allRedLinks.length}</span></h2>
-          <p className="muted small">Linked somewhere in the world, but not written yet.</p>
-          <ul>{allRedLinks.map((t) => <li key={t}><a className="missing" href={newHref(t)}>{t}</a></li>)}</ul>
+          <p className="small"><a href="#/health/broken">All articles still to write</a></p>
         </section>
       )}
     </aside>

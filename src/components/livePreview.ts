@@ -250,6 +250,11 @@ export function buildDecorations(
             const marks = n.getChildren('LinkMark');
             const url = n.getChild('URL');
             if (marks.length < 2) return;
+            // Only brackets: reading view shows "[Name]" as it is written, so it must not look like a link here.
+            if (!url && !n.getChild('LinkLabel')) {
+              out.push(mark('cm-lp-brackets').range(node.from, node.to));
+              return;
+            }
             const textFrom = marks[0].to;
             const textTo = marks[1].from;
             if (textTo <= textFrom) return;

@@ -3,17 +3,21 @@ import { api, newHref, noteHref } from '../api';
 import type { HealthReport } from '../../shared/health';
 
 type Report = HealthReport & { ignored: string[] };
-type Tab = 'mentions' | 'broken' | 'empty' | 'orphans' | 'duplicates';
+const TABS = ['mentions', 'brackets', 'broken', 'empty', 'orphans', 'duplicates'] as const;
+type Tab = (typeof TABS)[number];
 
 const short = (p: string) => p.replace(/\.md$/i, '');
 const name = (p: string) => short(p.slice(p.lastIndexOf('/') + 1));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** Vault health: what's broken, missing or unlinked, with one-click fixes. */
-export function HealthPage(props: { refreshKey: number; onChanged: () => void; onRename: (path: string) => void; onBeforeChange: () => Promise<void> }) {
+export function HealthPage(props: { tab?: string; refreshKey: number; onChanged: () => void; onRename: (path: string) => void; onBeforeChange: () => Promise<void> }) {
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('mentions');
+  useEffect(() => {
+    if (TABS.includes(props.tab as Tab)) setTab(props.tab as Tab);
+  }, [props.tab]);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState('');
@@ -55,7 +59,8 @@ export function HealthPage(props: { refreshKey: number; onChanged: () => void; o
   const s = report.stats;
   const tabs: { id: Tab; label: string; count: number; hint: string }[] = [
     { id: 'mentions', label: 'Unlinked mentions', count: s.mentions, hint: 'Names of articles written as plain text. Link them so readers can follow.' },
-    { id: 'broken', label: 'Broken links', count: s.broken, hint: 'Links to notes that don’t exist yet. Create them, or fix the link.' },
+    { id: 'brackets', label: 'Single brackets', count: s.brackets, hint: 'Names written as [Name], which stay plain text. A link needs two brackets: [[Name]].' },
+    { id: 'broken', label: 'Articles to write', count: s.broken, hint: 'Links to notes that don’t exist yet. Create them, or fix the link.' },
     { id: 'empty', label: 'Empty notes', count: s.empty, hint: 'Notes with under 25 words. The most linked ones are at the top.' },
     { id: 'orphans', label: 'Orphans', count: s.orphans, hint: 'Notes nothing links to. Readers can only find them by search.' },
     { id: 'duplicates', label: 'Duplicate names', count: s.duplicates, hint: 'Notes sharing a name, so a link to that name is ambiguous. Rename all but one.' },
@@ -127,6 +132,38 @@ export function HealthPage(props: { refreshKey: number; onChanged: () => void; o
               ))}
             </li>
           )}
+        </ul>
+      )}
+
+      {tab === 'brackets' && (
+        <ul className="health-list">
+          {report.brackets.filter((b) => match(b.path, ...b.names.map((n) => n.text))).map((b) => {
+            const known = b.names.filter((n) => n.to);
+            return (
+              <li key={b.path} className="health-item">
+                <div className="health-row">
+                  <a href={noteHref(b.path)} className="health-name">{name(b.path)}</a>
+                  <span className="muted small">{short(b.path)}</span>
+                  <span className="health-actions">
+                    {known.length > 1 && (
+                      <button type="button" className="primary" disabled={!!busy} title="Link the names that have an article" onClick={() => act(`br:${b.path}`, async () => { for (const n of known) await api.linkBracket(b.path, n.text); })}>
+                        {busy === `br:${b.path}` ? 'Linking…' : `Link ${known.length}`}
+                      </button>
+                    )}
+                  </span>
+                </div>
+                <ul className="health-sub">
+                  {b.names.map((n) => (
+                    <li key={n.text}>
+                      {n.to ? <a href={noteHref(n.to)}>{n.text}</a> : <span className="health-name missing" title="No article by this name yet">{n.text}</span>}
+                      <span className="health-context">…{n.context}…</span>
+                      <button type="button" disabled={!!busy} onClick={() => act(`br:${b.path}:${n.text}`, () => api.linkBracket(b.path, n.text))}>{n.to ? 'Link' : 'Link anyway'}</button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            );
+          })}
         </ul>
       )}
 

@@ -15,6 +15,8 @@ export interface ResolvableNote {
 export interface Resolver {
   note(target: string): string | null;
   file(target: string): string | null;
+  /** A folder a link names ("[[04 - NPCs]]", "[[People/Guild/]]"). Only the editor can open one. */
+  folder(target: string): string | null;
 }
 
 const norm = (s: string) => s.trim().replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
@@ -65,6 +67,15 @@ export function createResolver(notes: ResolvableNote[], files: string[]): Resolv
   }
   const fileKeys = [...fileByPath.keys()];
 
+  const folderByPath = new Map<string, string>();
+  const folderByName = new Map<string, string>();
+  const folders = new Set([...notes.map((n) => n.path), ...files].flatMap((p) => p.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'))));
+  for (const f of [...folders].sort((a, b) => a.length - b.length)) {
+    folderByPath.set(norm(f), f);
+    if (!folderByName.has(basename(norm(f)))) folderByName.set(basename(norm(f)), f);
+  }
+  const folderKeys = [...folderByPath.keys()];
+
   return {
     note(target) {
       const k = norm(stripMd(target));
@@ -75,6 +86,11 @@ export function createResolver(notes: ResolvableNote[], files: string[]): Resolv
       const k = norm(target);
       if (!k) return null;
       return lookupPath(fileByPath, fileKeys, k) ?? fileByName.get(basename(k)) ?? null;
+    },
+    folder(target) {
+      const k = norm(target).replace(/\/+$/, '');
+      if (!k) return null;
+      return lookupPath(folderByPath, folderKeys, k) ?? (k.includes('/') ? null : folderByName.get(k)) ?? null;
     },
   };
 }

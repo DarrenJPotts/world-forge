@@ -16,11 +16,13 @@ export interface HealthNote {
 }
 
 export interface HealthReport {
-  stats: { notes: number; links: number; broken: number; empty: number; orphans: number; duplicates: number; mentions: number };
+  stats: { notes: number; links: number; broken: number; empty: number; orphans: number; duplicates: number; mentions: number; brackets: number };
   broken: { target: string; from: string[] }[];
   empty: { path: string; words: number; inbound: number }[];
   orphans: string[];
   duplicates: { name: string; paths: string[] }[];
+  /** "[Name]" written where a link was probably meant; `to` is the note of that name, if any. */
+  brackets: { path: string; names: { text: string; to: string | null; context: string }[] }[];
   mentions: { path: string; title: string; total: number; notes: { path: string; phrase: string; context: string }[] }[];
 }
 
@@ -79,6 +81,41 @@ export function linkableSegments(body: string): [string, boolean][] {
   return out;
 }
 
+/** Text in single brackets that isn't a Markdown link, a task box, a footnote, a callout or a die roll. */
+const BRACKET_RE = /(?<![\]\[!\\])\[([^\[\]\n!^][^\[\]\n]*)\](?![\[(:\]])/g;
+const isName = (s: string) => /^\p{Lu}[\p{L}\p{N}\s'’.,&-]*\p{L}/u.test(s) && s.length <= 60;
+
+function bracketNames(body: string): { text: string; context: string }[] {
+  const out = new Map<string, string>();
+  for (const line of linkableLines(body))
+    for (const m of line.matchAll(BRACKET_RE)) {
+      const text = m[1].trim();
+      if (isName(text) && !out.has(text)) out.set(text, line.slice(Math.max(0, m.index! - 50), m.index! + m[0].length + 50).replace(/\0/g, ' ').replace(/\s+/g, ' ').trim());
+    }
+  return [...out].map(([text, context]) => ({ text, context }));
+}
+
+/** The body's lines, with what can't be linked blanked out. */
+const linkableLines = (body: string) => linkableSegments(body).map(([t, ok]) => (ok || /^\r?\n$/.test(t) ? t : '\0'.repeat(t.length))).join('').split(/\r?\n/);
+
+/** Turns every "[text]" in a note into a link to `target`. */
+export function bracketToLink(raw: string, text: string, target: string): string {
+  const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(raw)?.[0] ?? '';
+  let line = '';
+  return (
+    fm +
+    linkableSegments(raw.slice(fm.length))
+      .map(([t, ok]) => {
+        if (/^\r?\n$/.test(t)) line = '';
+        const pipe = /^\s*\|/.test(line + t) ? '\\|' : '|';
+        line += t;
+        if (!ok) return t;
+        return t.replace(BRACKET_RE, (all, inner: string) => (inner.trim() !== text ? all : target.toLowerCase() === text.toLowerCase() ? `[[${text}]]` : `[[${target}${pipe}${text}]]`));
+      })
+      .join('')
+  );
+}
+
 /** A matcher for a phrase as a whole word. Capitalised names match case-sensitively. */
 function phraseRe(phrase: string, flags = ''): RegExp {
   const ci = phrase === phrase.toLowerCase() ? 'i' : '';
@@ -104,7 +141,8 @@ export function buildHealth(notes: HealthNote[], resolver: Resolver, opts: { ign
       links++;
       const hit = resolver.note(l.target) ?? resolver.file(l.target);
       if (!hit) {
-        // Folder links and links to non-notes Obsidian can't open count as broken too.
+        // A link to a folder opens the folder's page.
+        if (resolver.folder(l.target)) continue;
         const key = l.target.trim();
         if (!brokenMap.has(key)) brokenMap.set(key, new Set());
         brokenMap.get(key)!.add(n.path);
@@ -178,6 +216,11 @@ export function buildHealth(notes: HealthNote[], resolver: Resolver, opts: { ign
     .map(([path, list]) => ({ path, title: titleOf.get(path) ?? stripMd(basename(path)), total: list.length, notes: list.sort((a, b) => a.path.localeCompare(b.path)) }))
     .sort((a, b) => b.total - a.total || a.title.localeCompare(b.title));
 
+  const brackets = notes
+    .map((n) => ({ path: n.path, names: bracketNames(splitFrontmatter(n.body).body).map((b) => ({ ...b, to: resolver.note(b.text) })) }))
+    .filter((b) => b.names.length)
+    .sort((a, b) => b.names.length - a.names.length || a.path.localeCompare(b.path));
+
   return {
     stats: {
       notes: notes.length,
@@ -187,12 +230,14 @@ export function buildHealth(notes: HealthNote[], resolver: Resolver, opts: { ign
       orphans: orphans.length,
       duplicates: duplicates.length,
       mentions: mentions.reduce((s, m) => s + m.total, 0),
+      brackets: brackets.reduce((s, b) => s + b.names.length, 0),
     },
     broken,
     empty,
     orphans,
     duplicates,
     mentions,
+    brackets,
   };
 }
 

@@ -78,7 +78,7 @@ type Route =
   | { kind: 'handout'; path: string }
   | { kind: 'timeline' }
   | { kind: 'world' }
-  | { kind: 'health' }
+  | { kind: 'health'; tab?: string }
   | { kind: 'graph' }
   | { kind: 'sessions' }
   | null;
@@ -93,13 +93,13 @@ function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/') && Object.hasOwn(TOOLS, tool)) return { kind: 'tool', tool: tool as Tool };
   if (h === '#/timeline') return { kind: 'timeline' };
   if (h === '#/world') return { kind: 'world' };
-  if (h === '#/health') return { kind: 'health' };
+  if (h === '#/health' || h.startsWith('#/health/')) return { kind: 'health', tab: h.slice(9) || undefined };
   if (h === '#/graph') return { kind: 'graph' };
   if (h === '#/sessions') return { kind: 'sessions' };
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'tool'; tool: Tool } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
+type View = { kind: 'note' } | { kind: 'tool'; tool: Tool } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health'; tab?: string } | { kind: 'graph' } | { kind: 'sessions' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -324,7 +324,7 @@ export default function App() {
       else if (r?.kind === 'tool') flush().then(() => setView({ kind: 'tool', tool: r.tool }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
-      else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health' }));
+      else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health', tab: r.tab }));
       else if (r?.kind === 'graph') flush().then(() => setView({ kind: 'graph' }));
       else if (r?.kind === 'sessions') flush().then(() => setView({ kind: 'sessions' }));
     };
@@ -441,7 +441,10 @@ export default function App() {
     const env: RenderEnv = {
       resolveNote: (target) => {
         const p = resolver.note(target);
-        return p && isVisible(byPath.get(p)) ? { href: noteHref(p), title: byPath.get(p)?.title ?? p } : null;
+        if (p) return isVisible(byPath.get(p)) ? { href: noteHref(p), title: byPath.get(p)?.title ?? p } : null;
+        // A link to a folder opens its page. The player site has no folder pages.
+        const folder = playerView || resolver.file(target) ? null : resolver.folder(target);
+        return folder ? { href: folderHref(folder), title: folder.slice(folder.lastIndexOf('/') + 1) } : null;
       },
       resolveFile: (target) => {
         const p = resolver.file(target);
@@ -1045,7 +1048,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen && view.kind !== 'tool' ? '' : ' links-closed'}`}>
+    <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen && showingNote ? '' : ' links-closed'}`}>
       {!EMBED && <Sidebar
         visible={sidebarOpen}
         vaultName={info?.name ?? 'Vault'}
@@ -1168,7 +1171,7 @@ export default function App() {
                 ))}
               </div>
             )}
-            {!assistant && !EMBED && view.kind !== 'tool' && (
+            {!assistant && !EMBED && showingNote && (
               <button
                 type="button"
                 className={`panel-toggle links-toggle${linksOpen ? ' on' : ''}`}
@@ -1223,7 +1226,7 @@ export default function App() {
           </div>
         ) : view.kind === 'health' ? (
           <div className="workspace mode-read health-scroll">
-            <HealthPage refreshKey={healthKey} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} onBeforeChange={flush} />
+            <HealthPage tab={view.tab} refreshKey={healthKey} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} onBeforeChange={flush} />
           </div>
         ) : !showingNote && pageHtml ? (
           <div className="workspace mode-read page-with-tools">

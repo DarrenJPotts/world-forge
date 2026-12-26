@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { noteHref } from '../api';
 import { linkText, questsByState } from '../../shared/campaign';
+import { setFrontmatterField } from '../../shared/frontmatter';
 import { sessionList } from '../../shared/sessions';
 import { isArchived, type NoteMeta } from '../../shared/types';
 import type { ExportItem } from '../journalExport';
 import { boardForSession, openBoard } from './PlannerPage';
-import { PartyList, type TableProps } from './tableParts';
+import { editNote, PartyList, type TableProps } from './tableParts';
 
 const RULE_RE = /\b(house ?rules?|homebrew|rules)\b/i;
 
@@ -17,6 +18,7 @@ export function CampaignPage(props: TableProps & { title: string; onExport: (ite
   const quests = questsByState(notes).filter((g) => g.id === 'active').flatMap((g) => g.quests);
   const rules = notes.filter((n) => !isArchived(n.path) && (n.type === 'rule' || RULE_RE.test(n.title))).sort((a, b) => a.title.localeCompare(b.title));
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [writing, setWriting] = useState<string | null>(null);
 
   const next = sessions[0] ?? null;
   const names = (paths: NoteMeta | string[] | undefined) => (Array.isArray(paths) ? paths : []);
@@ -43,18 +45,18 @@ export function CampaignPage(props: TableProps & { title: string; onExport: (ite
                 <div>
                   <h2>{metas[0] ? <a href={noteHref(metas[0].path)}>{s.title}</a> : s.title}</h2>
                   {s.date && <small className="muted">{s.date}</small>}
-                  {recap ? (
+                  {recap && writing !== s.key ? (
                     <p>
                       {long && !all ? `${recap.slice(0, 300).replace(/\s+\S*$/, '')}… ` : `${recap} `}
                       {long && <button type="button" className="tb-link" onClick={() => setOpen((o) => { const n = new Set(o); if (!n.delete(s.key)) n.add(s.key); return n; })}>{all ? 'Less' : 'More'}</button>}
                     </p>
-                  ) : (
-                    <p className="muted">{i === 0 ? 'Not played yet, or no recap written.' : 'No recap.'}</p>
-                  )}
+                  ) : null}
+                  {writing === s.key && metas[0] && <RecapForm note={metas[0]} onError={props.onError} onClose={() => setWriting(null)} />}
                   {attended.length > 0 && <p className="tb-small">There: {attended.join(', ')}</p>}
                   {deaths.length > 0 && <p className="tb-small tb-deaths">Died: {deaths.join(', ')}</p>}
                   <div className="tb-actions">
                     {metas.slice(1).map((n) => <a key={n.path} href={noteHref(n.path)}>{n.title}</a>)}
+                    {!s.recap && writing !== s.key && metas[0] && i < 2 && <button type="button" onClick={() => setWriting(s.key)}>Write recap</button>}
                     {i === 0 && <button type="button" onClick={() => (openBoard(boardForSession(notes, s.key)), (window.location.hash = '#/planner'))}>Plan on a board</button>}
                     {s.recap?.player && (
                       <button type="button" title="The players’ recap, as a journal for Foundry" onClick={() => props.onExport([{ key: `recap:${s.key}`, name: `Session ${s.number}${s.title ? `: ${s.title}` : ''}`, text: s.recap!.player }])}>Export recap</button>
@@ -85,5 +87,29 @@ export function CampaignPage(props: TableProps & { title: string; onExport: (ite
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Writes `recap:` in the session's note; the Session log and the player site show it. */
+function RecapForm(props: { note: NoteMeta; onError: (message: string) => void; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await editNote(props.note.path, (raw) => setFrontmatterField(raw, 'recap', text.trim()));
+      props.onClose();
+    } catch (err) {
+      props.onError(`Could not save the recap: ${(err as Error).message}`);
+    }
+  };
+  return (
+    <form className="tb-recap" onSubmit={save}>
+      <textarea autoFocus rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder="What happened, as the players would tell it…" aria-label="Recap" />
+      <p className="muted small">Players see this in the Session log. Saved as <code>recap:</code> in “{props.note.title}”.</p>
+      <div className="tb-actions">
+        <button type="submit" className="primary" disabled={!text.trim()}>Save recap</button>
+        <button type="button" onClick={props.onClose}>Cancel</button>
+      </div>
+    </form>
   );
 }

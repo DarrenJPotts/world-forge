@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createResolver } from '../shared/resolver';
-import { buildHealth, linkFirstMention, wordCount } from '../shared/health';
+import { bracketToLink, buildHealth, linkFirstMention, wordCount } from '../shared/health';
 
 const notes = [
   { path: 'Home.md', title: 'Home', aliases: [], body: '[[Marrowgate]] [[Missing Place]]', hub: true },
@@ -71,4 +71,20 @@ test('a note with only empty template sections still counts as empty', () => {
   const r = buildHealth(tpl, createResolver(tpl, tpl.map((n) => n.path)));
   assert.equal(r.empty.find((e) => e.path === 'Stub.md')?.words, 0);
   assert.ok(!r.empty.some((e) => e.path === 'Real.md'));
+});
+
+test('a link to a folder is not broken', () => {
+  const r = buildHealth([{ path: 'Home.md', title: 'Home', aliases: [], body: '[[People]] [[03 - Places/Old Town/]] [[Nowhere]]', hub: true }, { path: '01 - World/People/Ann.md', title: 'Ann', aliases: [], body: 'x' }, { path: '03 - Places/Old Town/Inn.md', title: 'Inn', aliases: [], body: 'x' }], createResolver([], ['01 - World/People/Ann.md', '03 - Places/Old Town/Inn.md']));
+  assert.deepEqual(r.broken.map((b) => b.target), ['Nowhere']);
+});
+
+test('names in single brackets are found, and other uses of brackets are not', () => {
+  const body = '[The Wold] and [Nobody Yet], [text](http://x.y), [[Ann]], `[Code]`, [sic], [2d6], [^1]\n- [ ] Task\n- [x] Done\n> [!note] Callout\n[Ref]: http://x.y';
+  const r = buildHealth([...notes, { path: 'B.md', title: 'B', aliases: [], body }], resolver);
+  assert.deepEqual(r.brackets.map((b) => [b.path, b.names.map((n) => [n.text, n.to])]), [['B.md', [['The Wold', 'Places/The Wold.md'], ['Nobody Yet', null]]]]);
+});
+
+test('bracketToLink makes real links, outside code and frontmatter', () => {
+  assert.equal(bracketToLink('---\na: "[Wold]"\n---\n[Wold], `[Wold]` and [Wold](x)\n| [Wold] | b |\n', 'Wold', 'The Wold'), '---\na: "[Wold]"\n---\n[[The Wold|Wold]], `[Wold]` and [Wold](x)\n| [[The Wold\\|Wold]] | b |\n');
+  assert.equal(bracketToLink('See [Ann].', 'Ann', 'Ann'), 'See [[Ann]].');
 });
