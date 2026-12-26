@@ -66,6 +66,8 @@ export function useWorld({ info, index, notePath, view, playerView, viewAs }: { 
       notes: index.notes.filter(isVisible),
       calendarHref: playerView ? noteHrefOf(calendarNote(index.notes.filter(isVisible))) : '#/calendar',
       graphHref: '#/graph',
+      webHref: (p) => `#/graph/${encodeURIComponent(p)}`,
+      familyHref: (p) => (p ? `#/families/${encodeURIComponent(p)}` : '#/families'),
       sessionsHref: '#/sessions',
       viewer: playerView ? viewAs : null,
       relations: relationIndex(index.notes, { player: playerView, visible: (p) => isVisible(byPath.get(p)) }),

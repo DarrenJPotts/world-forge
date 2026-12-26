@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, boardHref, newHref, folderHref, handoutHref, noteHref } from './api';
-import { findCategoryCover, findCategoryNode, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
+import { findCategoryCover, findCategoryNode, nodeOfFolder, renderCategoryPage, renderFamiliesPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
 import { sessionList } from '../shared/sessions';
 import { addPin, movePin, type MapPin } from '../shared/maps';
-import { setFrontmatterField } from '../shared/frontmatter';
+import { addToField, setFrontmatterField } from '../shared/frontmatter';
+import { linkFor } from '../shared/resolver';
+import { editNote } from './components/tableParts';
 import { ImagePicker } from './components/ImagePicker';
 import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
@@ -383,7 +385,7 @@ export default function App() {
     selectTab, closeTabId, openTab, openFloat, pinned, togglePin, takeFromOther, onPaneDragOver, onPaneDrop,
   } = usePanes({ info, index, homeMeta, desktop, flush, tabs, setTabs, setError, onNewTab });
 
-  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', sessions: 'Session log' };
+  const PAGE_TITLES: Record<string, string> = { timeline: 'Timeline', world: 'Home', health: 'Vault health', backups: 'Backups', graph: 'Relationships', families: 'Family trees', sessions: 'Session log' };
   const tabTitle = useCallback(
     (hash: string): { title: string; detail?: string } => {
       const route = parseHash(hash);
@@ -436,7 +438,8 @@ export default function App() {
   const pageHtml = useMemo(() => {
     if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
-    if (view.kind === 'graph') return renderRelationsPage(ctx);
+    if (view.kind === 'graph') return renderRelationsPage({ ...ctx, notes: visibleNotes }, { player: playerView, focus: view.path, edit: !playerView });
+    if (view.kind === 'families') return renderFamiliesPage(ctx, { focus: view.path });
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
     if (view.kind === 'world') return renderHomePage(null, ctx, { player: playerView, categories, recent }).html;
     if (view.kind === 'folder') {
@@ -454,6 +457,20 @@ export default function App() {
     () => (index?.notes ?? []).flatMap((n) => [{ label: n.title, detail: n.type ?? '' }, ...n.aliases.map((a) => ({ label: a, detail: `→ ${n.title}` }))]),
     [index],
   );
+
+  // "Add a relationship" beside the web: written in the first note's details.
+  useEffect(() => {
+    const onConnect = (e: Event) => {
+      const { from, to, key, done } = (e as CustomEvent<{ from: string; to: string; key: string; done: (text: string) => void }>).detail;
+      const link = linkFor(to, index?.notes ?? []);
+      void flush()
+        .then(() => editNote(from, (raw) => addToField(raw, key, link)))
+        .then(refreshIndex)
+        .then(() => done('Added.'), (err: Error) => done(`Could not add it: ${err.message}`));
+    };
+    window.addEventListener('wf-connect', onConnect);
+    return () => window.removeEventListener('wf-connect', onConnect);
+  }, [index, flush, refreshIndex]);
 
   const setVisibility = useCallback(
     async (path: string, state: 'hidden' | 'shown' | null) => {
@@ -691,7 +708,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'graph' ? 'Relationships' : view.kind === 'families' ? 'Family trees' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">

@@ -11,7 +11,8 @@ import { calendarNote, formatDay, readCalendar } from './calendar';
 import { renderCalendar } from './calendarView';
 import { crest, EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
-import { renderGraph } from './graph';
+import { families, familyName, layoutFamily, PERSON } from './family';
+import { isFaction, renderWeb, webData } from './web';
 import type { Session } from './sessions';
 import { categoryOf, isArchived, folderLabel, typeLabel, type NoteMeta } from './types';
 import { handoutSettings, hiddenPart, isHandout, renderHandoutSheet, secretFields, withEnvelope } from './handout';
@@ -46,6 +47,10 @@ export interface PageContext {
   sessionsHref?: string | null;
   /** The relationship graph page, if there is one. */
   graphHref?: string | null;
+  /** The same page, opened on one note. */
+  webHref?(path: string): string | null;
+  /** The family trees, opened on one person when there is a path. */
+  familyHref?(path?: string): string | null;
   /** URL of a category's or subfolder's cover image, if it has one. */
   categoryImage?(slugPath: string, folder: string | null): string | null;
 }
@@ -271,6 +276,9 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
     : '';
   const sidebar = infobox + toc + tags;
 
+  const joined = new Set([...rels.map((r) => r.path), ...(opts.player ? meta.publicLinks : meta.links).filter((p) => ctx.noteHref(p)), ...opts.mentions.map((n) => n.path)]);
+  const webHref = joined.size > 1 && !meta.home ? ctx.webHref?.(meta.path) : null;
+  const web = webHref ? `<p class="wa-map-link"><a href="${escapeHtml(webHref)}">See its ${joined.size} connections in the web</a></p>` : '';
   const mentions = opts.mentions.length
     ? `<section class="wa-mentions"><h2 class="wa-section-title">Mentioned in</h2>${cards(opts.mentions, ctx)}</section>`
     : '';
@@ -278,7 +286,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${mapLink}${map}${stats}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${mentions}</div>
+<div class="wa-main">${quote}${lead}${mapLink}${map}${stats}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${web}${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;
@@ -532,7 +540,7 @@ function renderFamilyTree(meta: NoteMeta, ctx: PageContext): string {
   const selfRow = `<div class="wa-fgen wa-fself">${tree.siblings.slice(0, half).map((p) => person(p, 'Sibling')).join('')}<span class="wa-fcouple">${person(meta.path, '', true)}${tree.spouses
     .map((p) => person(p, 'Spouse'))
     .join('')}</span>${tree.siblings.slice(half).map((p) => person(p, 'Sibling')).join('')}</div>`;
-  return `<section class="wa-family"><h2 class="wa-section-title">Family</h2><div class="wa-ftree">${row(tree.grandparents, 'Grandparent')}${row(tree.parents, 'Parent')}${selfRow}${row(tree.children, 'Child')}${row(tree.grandchildren, 'Grandchild')}</div></section>`;
+  return `<section class="wa-family"><h2 class="wa-section-title">Family</h2>${ctx.familyHref?.(meta.path) && families(ctx.relations!).some((f) => f.includes(meta.path) && f.length > 2) ? `<p class="wa-map-link"><a href="${escapeHtml(ctx.familyHref(meta.path)!)}">See the whole family</a></p>` : ''}<div class="wa-ftree">${row(tree.grandparents, 'Grandparent')}${row(tree.parents, 'Parent')}${selfRow}${row(tree.children, 'Child')}${row(tree.grandchildren, 'Grandchild')}</div></section>`;
 }
 
 export function renderSessionsPage(sessions: Session[], ctx: PageContext, opts: { player: boolean }): string {
@@ -568,12 +576,64 @@ export function renderSessionsPage(sessions: Session[], ctx: PageContext, opts: 
   }</div></div></div>`;
 }
 
-export function renderRelationsPage(ctx: PageContext): string {
+export function renderRelationsPage(ctx: PageContext, opts: { player: boolean; focus?: string; edit?: boolean }): string {
   const heroHtml = hero({ title: 'Relationships', subtitle: `Who’s who in ${ctx.worldTitle}`, crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }], icon: iconFor('characters') });
-  const graph = ctx.relations ? renderGraph(ctx.relations, ctx) : null;
-  return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar"><div class="wa-main">${
-    graph ??
-    '<p class="wa-empty">No relationships yet. Add frontmatter like <code>parents: ["[[Alder]]"]</code>, <code>spouse: "[[Elsa]]"</code>, <code>allies</code>, <code>enemies</code>, <code>mentor</code> or <code>faction</code> to characters, and they appear here and as family trees on their pages.</p>'
+  const data = webData({ notes: ctx.notes ?? [], relations: ctx.relations ?? new Map(), noteHref: ctx.noteHref, fileUrl: ctx.fileUrl, player: opts.player }, opts);
+  const trees = ctx.familyHref?.();
+  return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar wa-wide"><div class="wa-main">${
+    data.edges.length
+      ? `${trees ? `<p class="wa-map-link"><a href="${escapeHtml(trees)}">Family trees</a></p>` : ''}${renderWeb(data)}`
+      : '<p class="wa-empty">Nothing is joined up yet. Link notes to each other with <code>[[Name]]</code>, or add <code>faction</code>, <code>allies</code>, <code>enemies</code> or <code>parents</code> to a character’s details.</p>'
+  }</div></div></div>`;
+}
+
+export function renderFamiliesPage(ctx: PageContext, opts: { focus?: string } = {}): string {
+  const heroHtml = hero({ title: 'Family trees', subtitle: `The bloodlines of ${ctx.worldTitle}`, crumbs: [{ label: ctx.worldTitle, href: ctx.homeHref }, ...(ctx.graphHref ? [{ label: 'Relationships', href: ctx.graphHref }] : [])], icon: iconFor('characters') });
+  const index = ctx.relations ?? new Map();
+  const titleOf = (p: string) => ctx.lookup(p)?.title ?? basename(p).replace(/\.md$/i, '');
+  const all = families(index).map((people) => {
+    const tree = layoutFamily(people, index);
+    return { people, tree, name: familyName(people, tree, titleOf, index, (p) => { const n = ctx.lookup(p); return !!n && isFaction(n, index); }) };
+  });
+  // The one asked for comes first.
+  if (opts.focus) all.sort((a, b) => Number(b.people.includes(opts.focus!)) - Number(a.people.includes(opts.focus!)));
+  const H = 158;
+  const one = ({ people, tree, name }: (typeof all)[number], n: number) => {
+    const at = new Map(tree.people.map((p) => [p.path, p]));
+    const y = (p: { row: number }) => p.row * H + 34;
+    const bar = new Map<number, number>();
+    const line = tree.lines.map((l) => {
+      const gm = l.gm ? ' class="gm"' : '';
+      if (l.kind !== 'child') {
+        const [p, q] = [at.get(l.from[0])!, at.get(l.to[0])!];
+        const lift = l.kind === 'sibling' ? 46 : 0;
+        return p.row === q.row && lift
+          ? `<path${gm} stroke-dasharray="3 4" d="M${p.x} ${y(p)}V${y(p) - lift}H${q.x}V${y(q)}"/>`
+          : `<path${gm} ${l.kind === 'couple' ? 'stroke-width="3" ' : ''}d="M${p.x} ${y(p)}L${q.x} ${y(q)}"/>`;
+      }
+      const from = l.from.map((p) => at.get(p)!);
+      const to = l.to.map((p) => at.get(p)!);
+      const low = Math.max(...from.map((p) => p.row));
+      const side = from.length > 1 && from.every((p) => p.row === low) && Math.abs(from[0].x - from[1].x) <= PERSON * 2;
+      const x = side ? (from[0].x + from[1].x) / 2 : from[0].x;
+      // Lines of different parents in one row run at different heights, so they can be told apart.
+      const k = bar.get(low) ?? 0;
+      bar.set(low, k + 1);
+      const mid = low * H + 118 + (k % 4) * 6;
+      const start = side ? `M${x} ${y({ row: low })}V${mid}` : from.map((p) => `M${p.x} ${y(p) + 58}V${mid}H${x}`).join('');
+      return `<path${gm} d="${start}${to.map((c) => `M${x} ${mid}H${c.x}V${y(c)}`).join('')}"/>`;
+    }).join('');
+    const faces = tree.people.map((p) => {
+      const note = ctx.lookup(p.path);
+      const img = note ? ctx.fileUrl(note.image ?? note.banner) : null;
+      return `<a class="wa-fperson${p.path === opts.focus ? ' self' : ''}" href="${escapeHtml(ctx.noteHref(p.path) ?? '#')}"${/\.html$/.test(ctx.noteHref(p.path) ?? '') ? ` id="person-${escapeHtml(ctx.noteHref(p.path)!.replace(/\.html$/, ''))}"` : ''} style="left:${p.x - PERSON / 2}px;top:${p.row * H + 4}px"><span class="wa-fimg"${img ? ` style="${escapeHtml(`background-image:${cssUrl(img)}`)}"` : ''}>${img ? '' : escapeHtml(titleOf(p.path).charAt(0))}</span><span class="wa-fname">${escapeHtml(titleOf(p.path))}</span></a>`;
+    }).join('');
+    const height = tree.rows * H - 20;
+    return `<section class="wa-lineage" id="family-${n + 1}"><h2 class="wa-section-title">${escapeHtml(name)}</h2><div class="wa-lineage-scroll" tabindex="0" role="group" aria-label="${escapeHtml(name)}"><div class="wa-lineage-tree" style="width:${tree.width}px;height:${height}px"><svg width="${tree.width}" height="${height}" aria-hidden="true" fill="none">${line}</svg>${faces}</div></div></section>`;
+  };
+  const jump = all.length > 2 ? `<nav class="wa-lineage-jump" aria-label="Families">${all.map((f, n) => `<a class="wa-tag" href="#family-${n + 1}" data-toc="family-${n + 1}">${escapeHtml(f.name)}</a>`).join('')}</nav>` : '';
+  return `<div class="wa-article">${heroHtml}<div class="wa-layout no-sidebar wa-wide"><div class="wa-main">${
+    all.length ? jump + all.map(one).join('') : '<p class="wa-empty">No families yet. Add <code>parents</code>, <code>children</code>, <code>spouse</code> or <code>siblings</code> to a character’s details, and they appear here as trees.</p>'
   }</div></div></div>`;
 }
 

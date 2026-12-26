@@ -409,6 +409,7 @@ export function Sidebar(props: {
               ['#/timeline', 'Timeline'],
               ['#/sessions', 'Session log'],
               ['#/graph', 'Relationships'],
+              ['#/families', 'Family trees'],
               ...(gm ? [['#/health', 'Vault health'], ['#/backups', 'Backups']] as [string, string][] : []),
             ])}
             {recentNotes.length > 0 && (

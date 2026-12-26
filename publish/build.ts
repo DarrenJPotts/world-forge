@@ -24,13 +24,14 @@ import { escapeHtml, samePlayer, slugify, type RenderEnv } from '../shared/markd
 import { build as esbuild } from 'esbuild';
 import {
   allCategoryNodes, categorize, findCategoryCover, renderArticlePage, renderCategoryPage, renderHomePage,
-  renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext,
+  renderFamiliesPage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext,
 } from '../shared/layout';
 import { calendarNote } from '../shared/calendar';
 import { categoryOf, type NoteMeta } from '../shared/types';
 import { plain } from '../shared/maps';
 import { isHandout } from '../shared/handout';
 import { relationIndex } from '../shared/relations';
+import { families } from '../shared/family';
 import { sessionList } from '../shared/sessions';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -141,7 +142,7 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
 
   // Page file names
   const hrefOf = new Map<string, string>();
-  const used = new Set(['index', 'timeline', 'search', 'sessions', 'relations']);
+  const used = new Set(['index', 'timeline', 'search', 'sessions', 'relations', 'families']);
   for (const n of published) {
     if (n === home) {
       hrefOf.set(n.path, 'index.html');
@@ -215,8 +216,11 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
   };
   // Relationships between published notes only; GM-only relations never reach players.
   ctx.relations = relationIndex(index.notes, { player: true, visible: (p) => pubSet.has(p) && hrefOf.has(p) });
-  const hasGraph = [...ctx.relations.values()].some((r) => r.length);
+  const hasFamilies = families(ctx.relations).length > 0;
+  const hasGraph = [...ctx.relations.values()].some((r) => r.length) || published.some((n) => n.publicLinks.some((p) => pubSet.has(p)));
   ctx.graphHref = hasGraph ? 'relations.html' : null;
+  ctx.webHref = (p) => (hasGraph && hrefOf.has(p) ? `relations.html#web=${hrefOf.get(p)}` : null);
+  ctx.familyHref = (p) => (hasFamilies ? `families.html${p ? `#person-${hrefOf.get(p)?.replace(/\.html$/, '')}` : ''}` : null);
   // Player recaps are published even when the session notes are private (not gm: true ones).
   const sessions = sessionList(index.notes.filter((n) => !n.gm && !n.path.toLowerCase().startsWith(templatesPrefix)));
   const hasSessions = sessions.some((s) => s.recap?.player);
@@ -299,7 +303,10 @@ ${body}<script src="search-index.js"></script>
     await fsp.writeFile(path.join(outDir, 'sessions.html'), page({ title: 'Session log', main: renderSessionsPage(sessions, ctx, { player: true }), active: 'Sessions' }));
   }
   if (hasGraph) {
-    await fsp.writeFile(path.join(outDir, 'relations.html'), page({ title: 'Relationships', main: renderRelationsPage(ctx), active: 'Relationships' }));
+    await fsp.writeFile(path.join(outDir, 'relations.html'), page({ title: 'Relationships', main: renderRelationsPage(ctx, { player: true }), active: 'Relationships' }));
+  }
+  if (hasFamilies) {
+    await fsp.writeFile(path.join(outDir, 'families.html'), page({ title: 'Family trees', main: renderFamiliesPage(ctx), active: 'Relationships' }));
   }
   if (hasTimeline) {
     await fsp.writeFile(path.join(outDir, 'timeline.html'), page({ title: 'Timeline', main: renderTimelinePage(timeline, ctx), active: 'Timeline' }));

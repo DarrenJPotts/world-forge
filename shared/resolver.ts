@@ -94,3 +94,10 @@ export function createResolver(notes: ResolvableNote[], files: string[]): Resolv
     },
   };
 }
+
+/** The link to write for a note: its name, or its whole path when another note has the same name. */
+export function linkFor(path: string, notes: { path: string }[]): string {
+  const name = (p: string) => basename(p).replace(/\.md$/i, '');
+  const alone = notes.filter((n) => name(n.path).toLowerCase() === name(path).toLowerCase()).length < 2;
+  return `[[${alone ? name(path) : path.replace(/\.md$/i, '')}]]`;
+}

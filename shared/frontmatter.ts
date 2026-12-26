@@ -43,3 +43,16 @@ export function firstEmbeddedImage(body: string): string | null {
   }
   return null;
 }
+
+/** Adds a value to a field, making it a list when it already holds something else. */
+export function addToField(raw: string, key: string, value: string): string {
+  return editFrontmatter(raw, (doc) => {
+    const old = doc.get(key);
+    const list = YAML.isSeq(old) ? (old.toJSON() as unknown[]).map(String) : old === undefined || old === null || old === '' ? [] : [String(old)];
+    if (list.includes(value)) return;
+    if (!list.length) return void doc.set(key, value);
+    const node = doc.createNode([...list, value]) as YAML.YAMLSeq;
+    node.flow = YAML.isSeq(old) ? !!old.flow : true;
+    doc.set(key, node);
+  });
+}
