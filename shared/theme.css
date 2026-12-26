@@ -629,3 +629,5 @@ a.wa-cal-item { color: var(--link); }
 .wa-travel button:hover { border-color: var(--gold); }
 .wa-travel .wa-travel-close { position: absolute; top: 8px; right: 10px; padding: 0 7px; font-size: 20px; line-height: 1; background: none; border: 0; color: var(--ink-soft); }
 .wa-travel-go input:not([type=checkbox]) { width: 56px; }
+/* A phone's map is too low for a column of buttons. */
+@media (max-width: 640px) { .wa-map-tools { flex-direction: row; } }

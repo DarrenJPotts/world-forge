@@ -4,7 +4,10 @@ A local-first worldbuilding wiki for game masters. You write in plain Markdown, 
 
 - **Editor**: Markdown editor with `[[wikilink]]` autocomplete, live preview, backlinks, "articles to write" (red links) and autosave.
 - **World Anvil-style articles**: banner hero, epigraph quote, infobox sidebar with portrait, table of contents, "Mentioned in" cards and 25 article templates.
-- **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins.
+- **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins, travel distances and days.
+- **The web of the world**: every note and tie as a graph you can drill into, with factions, plus whole family trees.
+- **At the table**: a session screen, a separate screen for your players, and showing them notes, pictures and map pins as you play.
+- **Nothing lost**: earlier versions of every note, and a daily copy of the vault.
 - **Player view**: one toggle shows exactly what players will see.
 - **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
 
@@ -70,6 +73,18 @@ This builds the editor and the server (a few seconds) and puts them in `~/.world
 
 ## Publishing the player site
 
+**Publish**, in the sidebar, shows what would be different for players since you last published: pages that are new, changed or no longer there. Then one button makes the site and, once you have set it up, uploads it.
+
+**To GitHub Pages:** under **Settings**, paste the address of a repository made just for the site. Publishing uses the git on this computer, which asks you to sign in to GitHub the first time; Worldforge never sees your sign-in. Then turn Pages on once, in the repository's Pages settings, for the `gh-pages` branch. GitHub Pages is free for public repositories, whose files anyone can read, so set a password if the world is private.
+
+- Each upload replaces the one before as a single commit, so pages you have since hidden can't be read in the repository's history. Copies that others made, or that search engines keep, are out of reach.
+- A branch that holds anything but a Worldforge site is never overwritten.
+- If a note changes while you look at the list, publishing stops and shows you the new list.
+
+**To another host:** without a repository, the button makes the site in a folder, for you to upload. Settings are kept in `~/.worldforge/publish`, not in the vault. Each player's own edition is made from the command line (see [Secrets for one player](#secrets-for-one-player)).
+
+From the command line:
+
 ```powershell
 npm run site:build
 npm run site:serve
@@ -80,12 +95,12 @@ npm run site:serve
 ### Putting it online
 
 - **Netlify:** open app.netlify.com/drop and drag the site folder onto the page. Drag it again after each build to update it.
-- **GitHub Pages:** push the *contents* of the site folder to a repository (for example to a `gh-pages` branch) and turn on Pages for that branch in the repository settings. Keep the vault itself out of that repository.
+- **GitHub Pages:** use the **Publish** page, or push the *contents* of the site folder to a branch yourself. Keep the vault itself out of that repository.
 - **Anywhere else:** copy the folder to any web server.
 
 ### Password
 
-Set a password and the whole site is encrypted, not just hidden behind a form:
+Set a password, on the **Publish** page or here, and the whole site is encrypted, not just hidden behind a form:
 
 ```powershell
 $env:WORLDFORGE_SITE_PASSWORD = "choose-something-long"
@@ -268,6 +283,21 @@ foes:
 
 The party is every character note with `player: Name` or `party: true`. If none has either, it is the notes in a Party folder, or in the Characters folder when NPCs have a folder of their own. `party: false`, or `status: Dead` or `Retired`, leaves someone out.
 
+### Showing players things as you play
+
+**Players' screen** is a window with nothing on it but what you send there: a map, a handout, a picture, or a note's name, picture and summary. Open it from the **Players** tab of **Run session**, drag it to a TV or share it in a call, and press **F** to fill the screen. It is always drawn as players see things, so hidden pins, fog and secrets stay hidden. Clear it and it shows the world's name.
+
+The **Players** tab lists the notes linked in the session's prep, with two buttons each:
+
+- **Show** puts it on their screen. This doesn't publish anything.
+- **Reveal** lets players read the article: in Player view now, and on their site when you next publish. It also takes `gm: true` off the note.
+
+Clicking a picture in the prep puts it on their screen. On a map, click a pin or region for **Show players** or **Hide from players**; a pin under fog gets a clearing around it, and its article is revealed with it. Everything shown or revealed is kept in **What they've learned at the table**, by session.
+
+### What's going on
+
+A faction's note can have a goal, a track of how far along it is, and a list of what it has done. **What's going on** shows all of them, to move forward between sessions. A new session prep gets a GM-only section with what changed. They are kept in the note as `gm_goal`, `gm_progress: 3/8` and `gm_moves`, which players never see.
+
 ### Whiteboards
 
 Lay notes, ideas and pictures out on a board and join them up: a mystery, a family feud, who knows what. Double-click for a card, drag notes in from the sidebar, drop or paste pictures, and drag from the edge of one card to another to join them. Double-click a line to write on it. **+ Frame** goes around the cards you chose, and moves with them.
@@ -398,6 +428,20 @@ It works with whichever AI you choose. Click the ⚙ button in the panel and add
 
 Your messages and the notes the assistant reads are sent to the provider you picked (with Ollama or LM Studio they stay on your computer). Usage is billed by that provider.
 
+### Relationships and family trees
+
+**Relationships** draws every note and the ties between them. Click a note to see what it is tied to, double-click to make it the centre, and use the trail to go back. **Factions** groups people by the faction they belong to, by relationship, by link or by folder. **Add a relationship** writes the tie into the note. An article's *See its connections in the web* opens the web there.
+
+**Family trees** draws each family whole, from `parents`, `children`, `spouse` and `siblings`.
+
+### Find and replace
+
+**Find and replace** changes words in every note, after showing each change. Links and property names are left alone unless you ask, so nothing breaks. **Undo** puts it all back.
+
+### Earlier versions and backups
+
+The clock button above a note shows its earlier versions, to compare or bring back. **Backups** keeps a copy of the whole vault for each day you use Worldforge: the last 14, then one a week for 12 weeks. A file that hasn't changed is stored once. Both are in `~/.worldforge/history`, on the same disk as everything else, so also keep a copy somewhere else.
+
 ### Images
 
 - **Articles:** in the editor, click **+ Add image** above the preview. Choose an image from the vault, or upload one by choosing a file, dropping it or pasting it. It is saved as the portrait (`image:`) or the banner (`banner:`). Uploads go to Obsidian's attachment folder (Settings → Files and links), and existing files are never overwritten.
@@ -470,6 +514,12 @@ In the editor's Read view:
 
 Add `layers: [{ name: Night, image: "[[map-night.png]]" }]` for switchable images. Leaflet blocks with several images get the same switcher.
 
+#### Journeys
+
+The dotted-path button on a map plans a journey: click along the way, or on pins, to see how far it is and how many days it takes on foot, riding, by cart or by ship. You can change the distance per day, and halve it for rough ground.
+
+A map needs a scale once. Click two places whose distance you know and type it in, or write `map_width: 900 miles` in the note: the distance from the map's left edge to its right. **Travel** moves the calendar on by those days and adds the journey to the session's quick notes. Players can measure on the published map once it has a scale.
+
 ## Obsidian compatibility
 
 - **Links:** `[[Note]]`, `[[Note|alias]]`, `[[Note#Heading]]`, `![[image.png|300]]`, links to PDFs and other files, and links with extra or missing folder prefixes.
@@ -485,6 +535,6 @@ shared/    Markdown parsing, link resolution, secrets, page layouts and theme (e
            Colours and fonts are at the top of theme.css; the drawings (forest, frames, sword, grain) are made
            by make-theme-art.mjs, which writes theme-art.css
 src/       React editor
-publish/   player site generator
+publish/   player site generator (site.ts), its command line (build.ts), and the styles and scripts it needs (kit.mjs)
 desktop/   the Electron desktop app (main.ts starts the server and the window)
 ```
