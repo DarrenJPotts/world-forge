@@ -5,13 +5,14 @@
 import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown } from './markdown';
 import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render';
 import { renderLeaflet, renderMap } from './maps';
+import { hasStats, renderStatBlock, renderStatFence } from './statblock';
 import { basename } from './resolver';
 import { EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
 import { renderGraph } from './graph';
 import type { Session } from './sessions';
-import { categoryOf, type NoteMeta } from './types';
-import { handoutSettings, hiddenPart, isHandout, renderHandoutSheet, secretFields } from './handout';
+import { categoryOf, isArchived, folderLabel, typeLabel, type NoteMeta } from './types';
+import { handoutSettings, hiddenPart, isHandout, renderHandoutSheet, secretFields, withEnvelope } from './handout';
 
 export interface PageContext {
   env: RenderEnv;
@@ -91,8 +92,14 @@ export function findCategoryCover(
 type Crumb = { label: string; href: string };
 
 /** The page's render env, plus native drawing of Obsidian Leaflet maps. */
-function articleEnv(ctx: PageContext, player: boolean): RenderEnv {
-  return { ...ctx.env, viewer: player ? ctx.viewer ?? null : null, renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player }) : null) };
+function articleEnv(ctx: PageContext, player: boolean, title = 'Stat block'): RenderEnv {
+  const env: RenderEnv = {
+    ...ctx.env,
+    dice: true,
+    viewer: player ? ctx.viewer ?? null : null,
+    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player }) : lang === 'statblock' ? renderStatFence(source, title, env, player) : null),
+  };
+  return env;
 }
 
 function crumbsHtml(crumbs: Crumb[]): string {
@@ -190,7 +197,7 @@ function renderHandoutPage(meta: NoteMeta, raw: string, ctx: PageContext, opts: 
   const crumbs = crumbsHtml([{ label: ctx.worldTitle, href: ctx.homeHref }, { label: cat.label, href: ctx.categoryHref(cat.slug) }]);
   const below = gm || rows || mentions;
   const html = `<div class="wa-article wa-type-handout"><header class="wa-handout-head">${crumbs}</header>
-<div class="ho-page">${renderHandoutSheet(meta.title, article, articleEnv(ctx, true))}</div>
+<div class="ho-page">${withEnvelope(renderHandoutSheet(meta.title, article, articleEnv(ctx, true)), article.data)}</div>
 ${below ? `<div class="wa-layout no-sidebar"><div class="wa-main">${gm || rows ? `<section class="wa-handout-gm"><div class="wa-panel-title">Only you see this</div>${rows ? `<dl>${rows}</dl>` : ''}<div class="wa-body">${gm}</div></section>` : ''}${mentions}</div></div>` : ''}
 </div>`;
   return { html, article };
@@ -198,17 +205,22 @@ ${below ? `<div class="wa-layout no-sidebar"><div class="wa-main">${gm || rows ?
 
 /** A handout's text as players see it, for the sheet. */
 function renderHandoutArticle(raw: string, ctx: PageContext, player: boolean): RenderedArticle {
-  return renderArticle(raw, articleEnv(ctx, player), { player: true, keepEmpty: true });
+  // Dice on a letter are ink, not buttons.
+  return renderArticle(raw, { ...articleEnv(ctx, player), dice: false }, { player: true, keepEmpty: true });
 }
 
 /** Just the sheet, for showing to players and for pictures. */
 export function renderHandout(meta: NoteMeta, raw: string, ctx: PageContext): string {
-  return renderHandoutSheet(meta.title, renderHandoutArticle(raw, ctx, true), articleEnv(ctx, true));
+  const article = renderHandoutArticle(raw, ctx, true);
+  return withEnvelope(renderHandoutSheet(meta.title, article, articleEnv(ctx, true)), article.data);
 }
 
 export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
   if (isHandout(meta.type)) return renderHandoutPage(meta, raw, ctx, opts);
-  const a = renderArticle(raw, articleEnv(ctx, opts.player), { player: opts.player, name: meta.title });
+  const env = articleEnv(ctx, opts.player, meta.title);
+  const a = renderArticle(raw, env, { player: opts.player, name: meta.title });
+  // Players only get a stat block that says `public: true`.
+  const stats = hasStats(a.data.stats) && (!opts.player || a.data.stats.public === true) ? renderStatBlock(meta.title, a.data.stats, env) : '';
   const isMap = meta.type === 'map';
   const fmTitle = typeof a.data.title === 'string' && a.data.title.trim() ? a.data.title.trim() : null;
   const title = fmTitle ?? a.ownTitle ?? meta.title;
@@ -254,7 +266,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${map}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${mentions}</div>
+<div class="wa-main">${quote}${lead}${map}${stats}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;
@@ -271,7 +283,7 @@ export interface Category {
   sort: string;
   /** The top-level folder, for folder-based categories. */
   folder: string | null;
-  /** The `type` value, for categories made from `type:` rather than a folder. */
+  /** The `type` value, for categories of loose notes only (no folder). */
   type: string | null;
   notes: NoteMeta[];
 }
@@ -288,7 +300,7 @@ export interface CategoryNode {
   trail: { label: string; slugPath: string }[];
   /** The vault folder this node stands for, if any. */
   folder: string | null;
-  /** The `type` value, on the top node of a category made from `type:`. */
+  /** The `type` value, on the top node of a category of loose notes. */
   type: string | null;
 }
 
@@ -313,25 +325,32 @@ export function usualFolder(notes: { path: string }[]): string {
   }
 }
 
-/** Groups visible notes into categories (by type, else by top-level folder). */
+/**
+ * The folder a new article of this type starts in. Where that type is usually kept, once there
+ * are a few of them (archived ones don't count); before that, the vault's own folder of the
+ * default name ("Sessions" is "02 - Sessions" here), or else the default itself.
+ */
+export function defaultFolder(type: string, name: string, notes: NoteMeta[]): string {
+  const live = notes.filter((n) => !isArchived(n.path));
+  const same = type ? live.filter((n) => n.type === type) : [];
+  const usual = usualFolder(same);
+  if (same.length >= 3 && usual) return usual;
+  const tops = [...new Set(live.filter((n) => n.path.includes('/')).map((n) => n.path.slice(0, n.path.indexOf('/'))))];
+  const own = name && tops.find((t) => folderLabel(t).toLowerCase() === name.toLowerCase());
+  return own || (usual && usual.split('/')[0]) || name;
+}
+
+/** Groups visible notes into categories: their top-level folders, and types for loose notes. */
 export function categorize(notes: NoteMeta[]): Category[] {
   const bySlug = new Map<string, Category>();
   for (const n of notes) {
     const info = categoryOf(n);
-    const cat = bySlug.get(info.slug) ?? { slug: info.slug, label: info.label, sort: info.sort, folder: info.fromFolder ? n.path.slice(0, n.path.indexOf('/')) : null, type: info.fromFolder ? null : (n.type?.trim().toLowerCase() || null), notes: [] };
+    const folder = info.fromFolder ? n.path.slice(0, n.path.indexOf('/')) : null;
+    const cat = bySlug.get(info.slug) ?? { slug: info.slug, label: info.label, sort: info.sort, folder, type: folder ? null : n.type, notes: [] };
+    // Loose sessions share the Sessions folder's category, whichever comes first.
+    if (folder && !cat.folder) Object.assign(cat, { label: info.label, sort: info.sort, folder, type: null });
     cat.notes.push(n);
     bySlug.set(info.slug, cat);
-  }
-  // A subfolder page shows the whole folder: a quest (type: quest) kept in a session's folder
-  // is listed there too, as well as under Quests. Only in subfolders the category already has
-  // notes of its own in, so a type kept in its own folder doesn't get copied in wholesale.
-  const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-  for (const cat of bySlug.values()) {
-    if (!cat.folder) continue;
-    const own = new Set(cat.notes.map((n) => dirOf(n.path).toLowerCase()).filter((d) => d.includes('/')));
-    if (!own.size) continue;
-    const mine = new Set(cat.notes.map((n) => n.path));
-    for (const n of notes) if (!mine.has(n.path) && own.has(dirOf(n.path).toLowerCase())) cat.notes.push(n);
   }
   return [...bySlug.values()].sort((a, b) => collator.compare(a.sort, b.sort));
 }
@@ -409,21 +428,13 @@ export function findCategoryNode(categories: Category[], slugPath: string, subfo
   return walk(categoryTree(top, subfolders));
 }
 
-/**
- * Where a note sits in the category trees: the deepest (sub)category that lists it. A note
- * can be under both its folder and its type; the folder wins when they are equally deep.
- */
+/** Where a note sits in the category trees: the (sub)category that lists it. */
 export function nodeOfNote(trees: CategoryNode[], path: string): CategoryNode | null {
-  let best: CategoryNode | null = null;
-  const walk = (node: CategoryNode) => {
-    if (node.notes.some((n) => n.path === path)) {
-      const deeper = best ? node.trail.length - best.trail.length : 1;
-      if (deeper > 0 || (deeper === 0 && !best!.folder && node.folder)) best = node;
-    }
-    node.children.forEach(walk);
-  };
-  trees.forEach(walk);
-  return best;
+  for (const node of trees) {
+    const hit = node.notes.some((n) => n.path === path) ? node : nodeOfNote(node.children, path);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /** Every node of every category tree, for generating one page per subfolder. */
@@ -437,6 +448,17 @@ export function allCategoryNodes(categories: Category[], subfolders = true): Cat
   return out;
 }
 
+/** A folder's articles as cards. A long mixed list is split by kind (Settlements, Buildings…). */
+function cardsByKind(notes: NoteMeta[], ctx: PageContext): string {
+  const kinds = new Map<string, NoteMeta[]>();
+  for (const n of notes) kinds.set(n.type ? typeLabel(n.type) : '', [...(kinds.get(n.type ? typeLabel(n.type) : '') ?? []), n]);
+  if (notes.length < 12 || kinds.size < 2) return cards(notes, ctx);
+  return [...kinds]
+    .sort(([a], [b]) => Number(!a) - Number(!b) || collator.compare(a, b))
+    .map(([label, list]) => `<h2 class="wa-section-title">${escapeHtml(label || 'Other articles')}</h2>${cards(list, ctx)}`)
+    .join('');
+}
+
 export function renderCategoryPage(node: CategoryNode, ctx: PageContext): string {
   const crumbs: Crumb[] = [{ label: ctx.worldTitle, href: ctx.homeHref }, ...node.trail.slice(0, -1).map((t) => ({ label: t.label, href: ctx.categoryHref(t.slugPath) }))];
   const icon = iconFor(node.trail[0].label);
@@ -445,10 +467,10 @@ export function renderCategoryPage(node: CategoryNode, ctx: PageContext): string
   const subTiles = node.children.length
     ? `<div class="wa-tiles wa-subtiles">${node.children.map((c) => tile(ctx.categoryHref(c.slugPath), c.label, c.total, FOLDER_ICON, ' wa-tile-sub', ctx.categoryImage?.(c.slugPath, c.folder) ?? null)).join('')}</div>`
     : '';
-  const direct = cards(node.notes, ctx);
+  const direct = cardsByKind(node.notes, ctx);
   return `<div class="wa-article">
 ${hero({ title: node.label, subtitle: parts.join(' · '), crumbs, icon, bannerUrl: ctx.categoryImage?.(node.slugPath, node.folder) ?? null })}
-<div class="wa-layout no-sidebar"><div class="wa-main">${subTiles}${subTiles && direct ? '<h2 class="wa-section-title">Articles</h2>' : ''}${direct}${
+<div class="wa-layout no-sidebar"><div class="wa-main">${subTiles}${subTiles && direct && !direct.startsWith('<h2') ? '<h2 class="wa-section-title">Articles</h2>' : ''}${direct}${
     !subTiles && !direct ? '<p class="wa-empty">Nothing here yet.</p>' : ''
   }</div></div>
 </div>`;

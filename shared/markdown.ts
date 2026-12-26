@@ -2,6 +2,8 @@ import MarkdownIt from 'markdown-it';
 import container from 'markdown-it-container';
 import YAML from 'yaml';
 import { basename } from './resolver';
+import { DICE_HEAD_RE, DICE_TEXT_RE, parseDice, rowRange } from './dice';
+import { checkButton, isStatTable, SKILL_TEXT_RE } from './statblock';
 
 export type Frontmatter = Record<string, unknown>;
 
@@ -252,6 +254,8 @@ export interface RenderEnv {
   missingHref?(target: string): string;
   /** Task checkboxes can be clicked (the editor preview); otherwise they are read-only. */
   toggleTasks?: boolean;
+  /** Dice in the text ("2d6+3") can be clicked to roll them, and tables headed by a die roll a row. */
+  dice?: boolean;
   /** Draws a plugin code block (e.g. `leaflet`) natively; null falls back to the notice. */
   renderBlock?(lang: string, source: string): string | null;
   /**
@@ -306,7 +310,11 @@ md.renderer.rules.wikilink = (tokens, idx, _options, rawEnv) => {
   // Show "Valehall" for [[05 - Locations/Valehall]], like a wiki would.
   const name = link.target ? basename(link.target).replace(/\.md$/i, '') : '';
   const text = link.label ?? (name ? (link.heading ? `${name} › ${link.heading}` : name) : link.heading ?? '');
-  if (!link.target) return `<span class="wikilink">${escapeHtml(text)}</span>`;
+  // [[#Heading]]: a place on this page.
+  if (!link.target) {
+    const id = link.heading ? slugify(link.heading) : '';
+    return id ? `<a class="wikilink" href="#${id}" data-toc="${id}">${escapeHtml(text)}</a>` : `<span class="wikilink">${escapeHtml(text)}</span>`;
+  }
 
   const note = env.resolveNote(link.target);
   if (note) {
@@ -316,7 +324,7 @@ md.renderer.rules.wikilink = (tokens, idx, _options, rawEnv) => {
   // Links to attachments: PDFs, HTML handouts, canvases…
   if (/\.[a-z0-9]{2,8}$/i.test(link.target) && !/\.md$/i.test(link.target)) {
     const url = env.resolveFile(link.target);
-    if (url) return `<a class="wikilink file" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`;
+    if (url) return `<a class="wikilink file" href="${escapeHtml(url)}"${url.startsWith('#') ? '' : ' target="_blank" rel="noopener"'}>${escapeHtml(text)}</a>`;
   }
   if (env.missingHref) {
     return `<a class="wikilink missing" href="${escapeHtml(env.missingHref(link.target))}" title="Create “${escapeHtml(link.target)}”">${escapeHtml(text)}</a>`;
@@ -374,6 +382,108 @@ md.core.ruler.push('gm_heading', (state) => {
     if (t[i].type === 'heading_open' && t[i + 1].type === 'inline' && isSecretHeading(t[i + 1].content)) {
       t[i].attrJoin('class', 'gm-heading');
     }
+  }
+});
+
+// Tables pasted from a spreadsheet, as lines split by tabs under a die ("d6<tab>Result").
+md.core.ruler.before('inline', 'tab_tables', (state) => {
+  if (!(state.env as unknown as RenderEnv | undefined)?.dice) return;
+  const t = state.tokens;
+  for (let i = 0; i < t.length - 2; i++) {
+    if (t[i].type !== 'paragraph_open' || t[i + 1].type !== 'inline') continue;
+    const all = t[i + 1].content.split('\n');
+    // A bold name may sit on the line above.
+    const start = all.length > 2 && !all[0].includes('\t') && /\t/.test(all[1]) ? 1 : 0;
+    const lines = all.slice(start);
+    if (lines.length < 2 || !DICE_HEAD_RE.test(lines[0].split('\t')[0] ?? '') || !lines[0].includes('\t')) continue;
+    const cells = lines.map((l) => (l.includes('\t') ? l.split('\t') : [/^\s*\d+(?:\s*[-–]\s*\d+)?/.exec(l)?.[0] ?? '', l.replace(/^\s*\d+(?:\s*[-–]\s*\d+)?\s*/, '')]).map((c) => c.trim()));
+    if (!cells.slice(1).every((c) => rowRange(c[0]))) continue;
+    const width = cells[0].length;
+    const out: typeof t = [];
+    const push = (type: string, tag: string, nesting: 1 | 0 | -1) => {
+      const token = new state.Token(type, tag, nesting);
+      token.block = true;
+      out.push(token);
+      return token;
+    };
+    const inline = (content: string) => Object.assign(push('inline', '', 0), { content, children: [] });
+    if (start) {
+      out.push(t[i]);
+      inline(all[0]);
+      push('paragraph_close', 'p', -1);
+    }
+    push('table_open', 'table', 1).map = t[i].map;
+    cells.forEach((row, r) => {
+      if (r < 2) push(r ? 'tbody_open' : 'thead_open', r ? 'tbody' : 'thead', 1);
+      push('tr_open', 'tr', 1);
+      for (let c = 0; c < width; c++) {
+        push(r ? 'td_open' : 'th_open', r ? 'td' : 'th', 1);
+        inline(c === width - 1 ? row.slice(c).join(' ') : row[c] ?? '');
+        push(r ? 'td_close' : 'th_close', r ? 'td' : 'th', -1);
+      }
+      push('tr_close', 'tr', -1);
+      if (r === 0) push('thead_close', 'thead', -1);
+    });
+    push('tbody_close', 'tbody', -1);
+    push('table_close', 'table', -1);
+    t.splice(i, 3, ...out);
+    i += out.length - 1;
+  }
+});
+
+const diceButton = (expr: string, table = false) =>
+  `<button type="button" class="wa-dice" data-roll="${escapeHtml(expr.toLowerCase().replace(/[−–]/g, '-').replace(/\s+/g, ''))}"${table ? ' data-table="1"' : ''} title="${table ? 'Roll on this table' : `Roll ${escapeHtml(expr)}`}">${escapeHtml(expr)}</button>`;
+
+// Dice in the text and at the head of tables, and stat blocks written as tables.
+md.core.ruler.push('dice', (state) => {
+  const env = state.env as unknown as RenderEnv | undefined;
+  if (!env?.dice) return;
+  const t = state.tokens;
+  let stats = false;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i].type === 'table_open') {
+      let end = i;
+      while (t[end].type !== 'table_close') end++;
+      const first: string[] = [];
+      for (let j = i; j < end; j++) if (t[j].type === 'tr_open') first.push(t[j + 2]?.type === 'inline' ? t[j + 2].content : '');
+      stats = isStatTable(first);
+      if (stats) t[i].attrJoin('class', 'wa-stat-table');
+      const head = DICE_HEAD_RE.exec(first[0] ?? '');
+      if (head && first.slice(1).some((c) => rowRange(c))) {
+        t[i].attrJoin('class', 'wa-roll-table');
+        const cell = t.slice(i, end).find((x) => x.type === 'inline')!;
+        const btn = new state.Token('html_inline', '', 0);
+        btn.content = diceButton(head[1], true);
+        cell.children = [btn];
+      }
+    } else if (t[i].type === 'table_close') stats = false;
+    if (t[i].type !== 'inline' || !t[i].children) continue;
+    let links = 0;
+    t[i].children = t[i].children!.flatMap((c) => {
+      if (c.type === 'link_open') links++;
+      if (c.type === 'link_close') links--;
+      if (c.type !== 'text' || links) return [c];
+      // Where each button goes in this run of text.
+      const spots: { at: number; len: number; html: string }[] = [];
+      for (const m of c.content.matchAll(DICE_TEXT_RE)) if (parseDice(m[0])) spots.push({ at: m.index, len: m[0].length, html: diceButton(m[0]) });
+      if (stats) for (const m of c.content.matchAll(SKILL_TEXT_RE)) spots.push({ at: m.index, len: m[0].length, html: checkButton(m[1], Number(m[2])) });
+      if (!spots.length) return [c];
+      const out: typeof t = [];
+      let pos = 0;
+      const piece = (type: string, content: string) => {
+        const token = new state.Token(type, '', 0);
+        token.content = content;
+        out.push(token);
+      };
+      for (const s of spots.sort((a, b) => a.at - b.at)) {
+        if (s.at < pos) continue;
+        if (s.at > pos) piece('text', c.content.slice(pos, s.at));
+        piece('html_inline', s.html);
+        pos = s.at + s.len;
+      }
+      if (pos < c.content.length) piece('text', c.content.slice(pos));
+      return out;
+    });
   }
 });
 

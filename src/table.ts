@@ -1,0 +1,129 @@
+/**
+ * State shared by every window: fights, planner boards and what Foundry reports. Changes show
+ * here at once, are saved shortly after, and reach the other windows through the app's event
+ * stream (App.tsx passes them on as `wf-table` events).
+ */
+import { useSyncExternalStore } from 'react';
+import { newEncounter, type Encounter } from '../shared/campaign';
+import type { FoundryRequest, FoundryResult, FoundryStatus } from '../shared/foundry';
+
+const ME = Math.random().toString(36).slice(2);
+const headers = { 'Content-Type': 'application/json', 'X-Worldforge': '1' };
+
+class Shared<T extends object> {
+  private value: T;
+  private loaded = false;
+  private started = false;
+  private dirty = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private listeners = new Set<() => void>();
+  constructor(private name: string, private empty: T, private saves = true) {
+    this.value = empty;
+  }
+  subscribe = (f: () => void) => {
+    this.listeners.add(f);
+    this.start();
+    return () => void this.listeners.delete(f);
+  };
+  get = () => this.value;
+  ready = () => this.loaded;
+  private put(v: T) {
+    this.value = v;
+    this.listeners.forEach((f) => f());
+  }
+  async load() {
+    const v = await fetch(this.saves ? `/api/table/${this.name}` : `/api/${this.name}`).then((r) => (r.ok ? r.json() : null), () => null);
+    // Something changed here while it loaded: that is newer.
+    if (this.dirty) return;
+    this.loaded = true;
+    this.put(v ? { ...this.empty, ...v } : this.empty);
+  }
+  private start() {
+    if (this.started) return;
+    this.started = true;
+    window.addEventListener('wf-table', (e) => {
+      const d = (e as CustomEvent<{ name: string; value: T; by: string } | null>).detail;
+      if (!d) return void this.load(); // the connection was lost for a while
+      if (d.name !== this.name || (this.saves && d.by === ME) || this.dirty) return;
+      this.loaded = true;
+      this.put({ ...this.value, ...d.value });
+    });
+    window.addEventListener('pagehide', () => this.save(true));
+    void this.load();
+  }
+  set = (change: (v: T) => T) => {
+    const next = change(this.value);
+    if (next === this.value) return;
+    this.put(next);
+    if (!this.saves) return;
+    this.dirty = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.save(), 200);
+  };
+  private save(leaving = false) {
+    if (!this.dirty) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    const sent = this.value;
+    fetch(`/api/table/${this.name}`, { method: 'PUT', headers, body: JSON.stringify({ value: sent, by: ME }), keepalive: leaving }).then(
+      (r) => {
+        if (!r.ok) return void (this.timer = setTimeout(() => this.save(), 3000));
+        if (this.value === sent) this.dirty = false;
+      },
+      () => void (this.timer = setTimeout(() => this.save(), 3000)),
+    );
+  }
+}
+
+export interface Fights {
+  list: Encounter[];
+  open: string | null;
+}
+
+export type PanelKind = 'note' | 'party' | 'fight' | 'quests' | 'jot';
+export interface BoardPanel {
+  id: string;
+  kind: PanelKind;
+  path?: string;
+  text?: string;
+  /** Columns out of 12, and height in rows. */
+  w: number;
+  h: number;
+}
+export interface Board {
+  id: string;
+  name: string;
+  panels: BoardPanel[];
+}
+export interface Planner {
+  boards: Board[];
+  open: string | null;
+}
+
+export const fights = new Shared<Fights>('fight', { list: [], open: null });
+export const planner = new Shared<Planner>('planner', { boards: [], open: null });
+export const foundry = new Shared<FoundryStatus>('foundry', { connected: false, game: null }, false);
+
+export function useShared<T extends object>(s: Shared<T>): T {
+  return useSyncExternalStore(s.subscribe, s.get);
+}
+
+export async function toFoundry(command: FoundryRequest): Promise<FoundryResult> {
+  const res = await fetch('/api/foundry/send', { method: 'POST', headers, body: JSON.stringify(command) });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.json();
+}
+
+/** The fight being run, made when there is none. */
+export function editFight(change: (e: Encounter) => Encounter) {
+  fights.set((f) => {
+    const open = f.list.find((e) => e.id === f.open) ?? f.list[0];
+    if (open) return { open: open.id, list: f.list.map((e) => (e.id === open.id ? change(e) : e)) };
+    const made = change(newEncounter());
+    return { list: [made], open: made.id };
+  });
+}
+
+export function startFight(e: Encounter) {
+  fights.set((f) => ({ list: [...f.list, e], open: e.id }));
+}

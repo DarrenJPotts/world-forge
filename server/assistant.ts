@@ -46,6 +46,15 @@ Writing notes:
   reward (wanted posters). The body is only the words on the page, in its writer's voice;
   look that person up first. Put what it means under a "## GM Notes" heading, and leave
   publish: false unless asked.
+- Other handout options: folds: true, border: true, envelope: true and to (the name on the envelope).
+- Quests are type: quest with status (Rumour, Active, On hold, Completed, Failed), quest_giver,
+  location, reward, and their steps as "- [ ]" tick boxes.
+- Prepared fights are type: encounter with publish: false and a foes list: "[[Creature]] x3"
+  takes its numbers from that note, "2 Guards (12 HP)" gives them there.
+- Creatures can have a stats: map (ferocity, size, movement, armour, hp, wp, skills, traits, and
+  attacks as "Name! | What happens. 2D8 damage."), drawn as a stat block. Player characters have
+  player: Name. House rules are type: rule.
+- A table whose first heading is a die (| d6 | Result |) can be rolled on, and so can dice in the text.
 - New notes should follow a template from the vault's templates folder when one fits.
 
 Answer in plain prose, briefly. When you change notes, say which ones and what changed.

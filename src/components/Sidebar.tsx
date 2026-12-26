@@ -360,6 +360,16 @@ export function Sidebar(props: {
             {navLink('#/sessions', 'Session log')}
             {navLink('#/graph', 'Relationships')}
             {props.subfolders && navLink('#/health', 'Vault health')}
+            {props.subfolders && (
+              <>
+                <div className="nav-heading">Run the game</div>
+                {navLink('#/campaign', 'Campaign')}
+                {navLink('#/planner', 'Planner')}
+                {navLink('#/fight', 'Fights')}
+                {navLink('#/quests', 'Quests')}
+                {navLink('#/foundry', 'Foundry')}
+              </>
+            )}
             <div className="nav-heading">{isFiles ? 'Folders' : 'Categories'}</div>
             <TreeRows key={tab} nodes={isFiles ? folders.children : trees} notes={isFiles ? folders.notes : []} depth={0} tree={tree} />
           </div>

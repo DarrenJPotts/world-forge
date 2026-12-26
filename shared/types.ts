@@ -35,6 +35,18 @@ export interface NoteMeta {
   forPlayers?: string[];
   /** Relationships written in this note's frontmatter, resolved (see shared/relations.ts). */
   relations?: import('./relations').Relation[];
+  /** For `type: quest`: where it stands (see shared/campaign.ts). */
+  quest?: import('./campaign').QuestInfo;
+  /** Numbers for a fight, from `stats:` or a stat table in the note. GM only. */
+  combat?: import('./campaign').CombatStats;
+  /** For `type: encounter`: who is in it, as written. */
+  foes?: string[];
+  /** In the party: `player:` names who plays them, `party: true/false` says so outright. */
+  player?: string;
+  party?: boolean;
+  /** For sessions: who was there, and who died (frontmatter `attended`, `deaths`). */
+  attended?: string[];
+  deaths?: string[];
   publicChronology?: import('./chronology').Chronology | null;
   /** Resolved note paths this note links to (GM view, secrets included). */
   links: string[];
@@ -98,7 +110,11 @@ export const TYPES: Record<string, { category: string; singular: string }> = {
   map: { category: 'Maps', singular: 'Map' },
   era: { category: 'Eras', singular: 'Era' },
   lore: { category: 'Lore', singular: 'Lore' },
-  session: { category: 'Session Reports', singular: 'Session report' },
+  quest: { category: 'Quests', singular: 'Quest' },
+  encounter: { category: 'Encounters', singular: 'Encounter' },
+  rule: { category: 'House Rules', singular: 'House rule' },
+  calendar: { category: 'Calendars', singular: 'Calendar' },
+  session: { category: 'Sessions', singular: 'Session report' },
 };
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -127,23 +143,28 @@ export interface CategoryInfo {
   kind: string;
   /** Sort key: the raw folder name keeps "01 - …, 02 - …" vault order. */
   sort: string;
-  /** True when the category comes from the top-level folder rather than `type`. */
+  /** True when the category is a top-level folder; false for a loose note, filed by its `type`. */
   fromFolder: boolean;
 }
 
+/** A folder's name without its numbering: "02 - Sessions" is "Sessions". */
+export const folderLabel = (name: string) => name.replace(/^\d+\s*[-.)]\s*/, '').trim();
+
 /**
- * An article's category: from its `type`, or else from its top-level folder
- * (numbering like "04 - " is dropped), so folder-organised vaults work too.
+ * An article's category is the folder it is kept in, so moving a note (to an Archive folder,
+ * say) moves it everywhere. Its `type` only says what kind of article it is, and stands in for
+ * a folder when the note is in none: a loose session is listed with the Sessions.
  */
 export function categoryOf(n: { type: string | null; path: string }): CategoryInfo {
   const top = n.path.includes('/') ? n.path.slice(0, n.path.indexOf('/')) : '';
-  const label = top.replace(/^\d+\s*[-.)]\s*/, '').trim();
-  // A session kept in the vault's own Sessions folder belongs with the others there, typed or not.
-  const withSessions = n.type?.trim().toLowerCase() === 'session' && /^sessions?\b/i.test(label);
-  if (n.type && !withSessions) {
+  const label = folderLabel(top);
+  if (label) return { slug: slugText(label), label, kind: n.type ? typeSingular(n.type) : singularize(label), sort: top, fromFolder: true };
+  if (n.type) {
     const label = typeLabel(n.type);
     return { slug: slugText(label), label, kind: typeSingular(n.type), sort: label, fromFolder: false };
   }
-  if (label) return { slug: slugText(label), label, kind: singularize(label), sort: top, fromFolder: true };
-  return { slug: 'articles', label: 'Articles', kind: 'Article', sort: '￿', fromFolder: false };
+  return { slug: 'articles', label: 'Articles', kind: 'Article', sort: '\uffff', fromFolder: false };
 }
+
+/** Whether a note was put away: any folder around it is called Archive (or "99 - Archived"). */
+export const isArchived = (path: string) => path.split('/').slice(0, -1).some((f) => /^_?archived?s?$/i.test(folderLabel(f)));

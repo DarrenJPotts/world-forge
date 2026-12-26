@@ -20,13 +20,13 @@ export interface HandoutStyle {
   /** What `dateline` is on this kind of sheet, for the options panel. */
   dateline: string;
   /** What a new one starts with. */
-  starter: { fields?: Record<string, string>; body: string };
+  starter: { fields?: Record<string, string | boolean>; body: string };
 }
 
 export const HANDOUT_STYLES: HandoutStyle[] = [
   {
     id: 'letter', name: 'Letter', font: 'flowing', edges: 'clean', dateline: 'Place and date',
-    starter: { fields: { signature: 'Your name', seal: 'red' }, body: 'My dear friend,\n\nWrite the letter here.\n\nYours, as ever,' },
+    starter: { fields: { signature: 'Your name', seal: 'red', folds: true, envelope: true }, body: 'My dear friend,\n\nWrite the letter here.\n\nYours, as ever,' },
   },
   {
     id: 'book', name: 'Book page', font: 'print', edges: 'clean', dateline: 'Chapter',
@@ -90,6 +90,14 @@ export interface HandoutSettings {
   seal: string | null;
   sealText: string;
   stains: boolean;
+  /** Creases, as if it had been folded into an envelope. */
+  folds: boolean;
+  /** A thin ornamental border. */
+  border: boolean;
+  /** Players get it sealed in an envelope, and open it. */
+  envelope: boolean;
+  /** The name on the envelope. */
+  to: string | null;
   heading: string | null;
   dateline: string | null;
   signature: string | null;
@@ -102,6 +110,7 @@ export function handoutSettings(data: Frontmatter): HandoutSettings {
   const pick = <T extends string>(k: string, ids: readonly T[]) => ids.find((id) => id === text(k)?.toLowerCase()) ?? null;
   const style = HANDOUT_STYLES.find((s) => s.id === text('style')?.toLowerCase()) ?? HANDOUT_STYLES[0];
   const signature = text('signature');
+  const yes = (k: string) => data[k] === true || /^(true|yes)$/i.test(text(k) ?? '');
   return {
     style,
     font: pick('font', HANDOUT_FONTS.map((f) => f.id)) ?? style.font,
@@ -109,7 +118,11 @@ export function handoutSettings(data: Frontmatter): HandoutSettings {
     script: pick('script', HANDOUT_SCRIPTS.map((s) => s.id)),
     seal: pick('seal', SEAL_COLOURS),
     sealText: (text('seal_text') ?? signature?.charAt(0) ?? '').slice(0, 3),
-    stains: data.stains === true || /^(true|yes)$/i.test(text('stains') ?? ''),
+    stains: yes('stains'),
+    folds: yes('folds'),
+    border: yes('border'),
+    envelope: yes('envelope'),
+    to: text('to'),
     heading: text('heading'),
     dateline: text('dateline'),
     signature,
@@ -224,7 +237,42 @@ export function renderHandoutSheet(name: string, article: RenderedArticle, env: 
   const rough = s.edges !== 'clean';
   return `<div class="ho ho-${s.style.id} ho-font-${s.font} ho-${s.edges}${s.script ? ` ho-script ho-script-${s.script}` : ''}"${s.script ? ' role="img" aria-label="Text in an unknown script"' : ''}>${
     s.edges === 'burnt' ? `<div class="ho-char" style="clip-path:${edgePath('burnt', name, 5)}"></div>` : ''
-  }<div class="ho-paper"${rough ? ` style="clip-path:${edgePath(s.edges, name, 0)}"` : ''}>${s.stains ? stainsHtml(name) : ''}</div><div class="ho-ink">${ink}</div></div>`;
+  }<div class="ho-paper"${rough ? ` style="clip-path:${edgePath(s.edges, name, 0)}"` : ''}>${s.stains ? stainsHtml(name) : ''}${s.folds ? '<i class="ho-folds"></i>' : ''}</div>${s.border ? '<i class="ho-border"></i>' : ''}<div class="ho-ink">${ink}</div></div>`;
+}
+
+/**
+ * A sheet with the envelope it came in. It is drawn opened, with the envelope behind it;
+ * initMail (shared/interactive.ts) seals it where players are to open it themselves.
+ */
+export function withEnvelope(sheet: string, data: Frontmatter): string {
+  const s = handoutSettings(data);
+  if (!s.envelope) return sheet;
+  const to = s.to ? `<span class="ho-env-to">${escapeHtml(s.to)}</span>` : '';
+  return `<div class="ho-mail"><button type="button" class="ho-env" tabindex="-1" aria-label="Open the letter${s.to ? ` to ${escapeHtml(s.to)}` : ''}"><span class="ho-env-in"></span><span class="ho-env-front">${to}</span><span class="ho-env-flap"></span><span class="ho-seal ho-seal-${s.seal ?? 'red'}"><span>${escapeHtml(s.sealText)}</span></span></button><div class="ho-mail-sheet">${sheet}</div></div>`;
+}
+
+/** Where the text players read ends and the GM's part begins, when the note is laid out that simply. */
+function textSpan(raw: string): { start: number; end: number } | null {
+  const { body } = splitFrontmatter(raw);
+  const start = raw.length - body.length;
+  if (!raw.endsWith(body)) return null;
+  const gm = /^#{1,6}\s+(?:GM|DM|Secret)s?\b.*$/im.exec(body);
+  const end = gm ? start + gm.index : raw.length;
+  // Something hidden in the middle of the text can only be edited in the editor.
+  return hiddenPart(`---\n---\n${raw.slice(start, end)}`) || /%%|:::/.test(raw.slice(start, end)) ? null : { start, end };
+}
+
+/** The words on the sheet, for the form beside it. Null when hidden parts are mixed into them. */
+export function sheetText(raw: string): string | null {
+  const at = textSpan(raw);
+  return at && raw.slice(at.start, at.end).replace(/^\s*\n/, '').trimEnd();
+}
+
+export function setSheetText(raw: string, text: string): string {
+  const at = textSpan(raw);
+  if (!at) return raw;
+  const rest = raw.slice(at.end);
+  return `${raw.slice(0, at.start).trimEnd()}\n\n${text}${rest ? `\n\n${rest}` : '\n'}`;
 }
 
 /** The parts of a note that players never get, as Markdown: secret blocks, GM sections and so on. */
@@ -249,7 +297,7 @@ export function newHandout(styleId: string, text?: string): string {
   const style = HANDOUT_STYLES.find((s) => s.id === styleId) ?? HANDOUT_STYLES[0];
   let raw = `---\ntype: handout\nstyle: ${style.id}\npublish: false\n---\n`;
   // Sample names and dates would be wrong on real text, so then only the seal comes along.
-  for (const [k, v] of Object.entries(style.starter.fields ?? {})) if (!text || k === 'seal') raw = setFrontmatterField(raw, k, v);
+  for (const [k, v] of Object.entries(style.starter.fields ?? {})) if (!text || typeof v !== 'string' || k === 'seal') raw = setFrontmatterField(raw, k, v);
   return `${raw}\n${text?.trim() || style.starter.body}\n\n## GM Notes\n\n%% Who wrote it, what it hides, where the party finds it. Never on the handout. %%\n`;
 }
 
