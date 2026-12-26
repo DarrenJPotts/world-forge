@@ -26,8 +26,6 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "@fontsource/caveat": "^6.0.0",
-    "@fontsource/cinzel": "^5.3.1",
-    "@fontsource/cinzel-decorative": "^5.3.1",
     "@fontsource/eb-garamond": "^5.3.1",
     "@fontsource/homemade-apple": "^6.0.0",
     "@fontsource/im-fell-english": "^6.0.0",

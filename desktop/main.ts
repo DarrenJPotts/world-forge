@@ -75,7 +75,7 @@ function openFloat(state: FloatState) {
     minWidth: 320,
     minHeight: 220,
     title: 'Worldforge',
-    backgroundColor: '#14101a',
+    backgroundColor: '#0c0e0f',
     icon: fs.existsSync(DEV_ICON) ? DEV_ICON : undefined,
     autoHideMenuBar: true,
     webPreferences: WEB_PREFS,
@@ -403,7 +403,7 @@ async function start() {
     minWidth: 800,
     minHeight: 500,
     title: `Worldforge — ${path.basename(config.vault)}`,
-    backgroundColor: '#14101a',
+    backgroundColor: '#0c0e0f',
     // The installed app takes its icon from the .exe; this is for `npm run desktop`.
     icon: fs.existsSync(DEV_ICON) ? DEV_ICON : undefined,
     autoHideMenuBar: false,

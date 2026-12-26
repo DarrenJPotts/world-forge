@@ -583,12 +583,12 @@ function TimelineDialog(props: {
 function RegionDialog(props: { titles: string[]; onCancel: () => void; onSave: (r: Omit<MapRegion, 'src' | 'points'>) => void }) {
   const [name, setName] = useState('');
   const [link, setLink] = useState('');
-  const [color, setColor] = useState('#dcb05a');
+  const [color, setColor] = useState('#aeb8b7');
   const [gm, setGm] = useState(false);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const target = link.trim().replace(/^\[\[|\]\]$/g, '');
-    props.onSave({ name: name.trim() || undefined, link: target ? `[[${target}]]` : undefined, color: color === '#dcb05a' ? undefined : color, gm });
+    props.onSave({ name: name.trim() || undefined, link: target ? `[[${target}]]` : undefined, color: color === '#aeb8b7' ? undefined : color, gm });
   };
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>

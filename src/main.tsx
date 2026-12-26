@@ -1,7 +1,5 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource/cinzel/600.css';
-import '@fontsource/cinzel/700.css';
 import '@fontsource/eb-garamond/400.css';
 import '@fontsource/eb-garamond/400-italic.css';
 import '@fontsource/eb-garamond/600.css';
@@ -16,6 +14,7 @@ import '@fontsource/rye/400.css';
 import '@fontsource/unifrakturcook/700.css';
 import '@fontsource/noto-sans-runic/400.css';
 import '@fontsource/noto-sans-ogham/400.css';
+import '../shared/theme-art.css';
 import '../shared/theme.css';
 import '../shared/handout.css';
 import './styles.css';

@@ -480,7 +480,9 @@ Add `layers: [{ name: Night, image: "[[map-night.png]]" }]` for switchable image
 
 ```
 server/    local API that reads and writes the vault (it only answers requests from this computer)
-shared/    Markdown parsing, link resolution, secrets, page layouts and theme (editor and site share these)
+shared/    Markdown parsing, link resolution, secrets, page layouts and theme (editor and site share these).
+           Colours and fonts are at the top of theme.css; the drawings (forest, frames, sword, grain) are made
+           by make-theme-art.mjs, which writes theme-art.css
 src/       React editor
 publish/   player site generator
 desktop/   the Electron desktop app (main.ts starts the server and the window)

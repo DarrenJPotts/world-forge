@@ -38,11 +38,9 @@ const root = path.resolve(here, '..');
 const MARKER = '.worldforge-site';
 
 const FONTS = [
-  ['@fontsource/cinzel-decorative/files/cinzel-decorative-latin-700-normal.woff2', 'Cinzel Decorative', 700, 'normal'],
+  ['@fontsource/im-fell-english/files/im-fell-english-latin-400-normal.woff2', 'IM Fell English', 400, 'normal'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-500-italic.woff2', 'EB Garamond', 500, 'italic'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-600-italic.woff2', 'EB Garamond', 600, 'italic'],
-  ['@fontsource/cinzel/files/cinzel-latin-600-normal.woff2', 'Cinzel', 600, 'normal'],
-  ['@fontsource/cinzel/files/cinzel-latin-700-normal.woff2', 'Cinzel', 700, 'normal'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2', 'EB Garamond', 400, 'normal'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2', 'EB Garamond', 400, 'italic'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-600-normal.woff2', 'EB Garamond', 600, 'normal'],
@@ -50,7 +48,6 @@ const FONTS = [
 
 /** Only for sites that show a handout. */
 const HANDOUT_FONTS = [
-  ['@fontsource/im-fell-english/files/im-fell-english-latin-400-normal.woff2', 'IM Fell English', 400, 'normal'],
   ['@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff2', 'IM Fell English', 400, 'italic'],
   ['@fontsource/tangerine/files/tangerine-latin-700-normal.woff2', 'Tangerine', 700, 'normal'],
   ['@fontsource/caveat/files/caveat-latin-500-normal.woff2', 'Caveat', 500, 'normal'],
@@ -337,7 +334,7 @@ ${body}<script src="search-index.js"></script>
     await fsp.copyFile(path.join(root, 'node_modules', src), path.join(outDir, 'fonts', file));
     fontCss += `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:swap;src:url(fonts/${file}) format('woff2')}\n`;
   }
-  const sheets = ['theme.css', ...(hasHandouts ? ['handout.css'] : [])];
+  const sheets = ['theme-art.css', 'theme.css', ...(hasHandouts ? ['handout.css'] : [])];
   const css = await Promise.all(sheets.map((f) => fsp.readFile(path.join(root, 'shared', f), 'utf8')));
   await fsp.writeFile(path.join(outDir, 'theme.css'), fontCss + css.join('\n'));
   await fsp.copyFile(path.join(here, 'site.css'), path.join(outDir, 'site.css'));
