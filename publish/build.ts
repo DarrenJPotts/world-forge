@@ -28,6 +28,7 @@ import {
 } from '../shared/layout';
 import { categoryOf, type NoteMeta } from '../shared/types';
 import { plain } from '../shared/maps';
+import { isHandout } from '../shared/handout';
 import { relationIndex } from '../shared/relations';
 import { sessionList } from '../shared/sessions';
 
@@ -44,6 +45,21 @@ const FONTS = [
   ['@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2', 'EB Garamond', 400, 'normal'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2', 'EB Garamond', 400, 'italic'],
   ['@fontsource/eb-garamond/files/eb-garamond-latin-600-normal.woff2', 'EB Garamond', 600, 'normal'],
+] as const;
+
+/** Only for sites that show a handout. */
+const HANDOUT_FONTS = [
+  ['@fontsource/im-fell-english/files/im-fell-english-latin-400-normal.woff2', 'IM Fell English', 400, 'normal'],
+  ['@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff2', 'IM Fell English', 400, 'italic'],
+  ['@fontsource/tangerine/files/tangerine-latin-700-normal.woff2', 'Tangerine', 700, 'normal'],
+  ['@fontsource/caveat/files/caveat-latin-500-normal.woff2', 'Caveat', 500, 'normal'],
+  ['@fontsource/homemade-apple/files/homemade-apple-latin-400-normal.woff2', 'Homemade Apple', 400, 'normal'],
+  ['@fontsource/reenie-beanie/files/reenie-beanie-latin-400-normal.woff2', 'Reenie Beanie', 400, 'normal'],
+  ['@fontsource/special-elite/files/special-elite-latin-400-normal.woff2', 'Special Elite', 400, 'normal'],
+  ['@fontsource/rye/files/rye-latin-400-normal.woff2', 'Rye', 400, 'normal'],
+  ['@fontsource/unifrakturcook/files/unifrakturcook-latin-700-normal.woff2', 'UnifrakturCook', 700, 'normal'],
+  ['@fontsource/noto-sans-runic/files/noto-sans-runic-runic-400-normal.woff2', 'Noto Sans Runic', 400, 'normal'],
+  ['@fontsource/noto-sans-ogham/files/noto-sans-ogham-ogham-400-normal.woff2', 'Noto Sans Ogham', 400, 'normal'],
 ] as const;
 
 const config = loadConfig();
@@ -310,12 +326,15 @@ ${body}<script src="search-index.js"></script>
   for (const [file, name] of assets) await fsp.copyFile(vault.resolve(file), path.join(outDir, 'assets', name));
 
   let fontCss = '';
-  for (const [src, family, weight, style] of FONTS) {
+  const hasHandouts = articles.some((n) => isHandout(n.type));
+  for (const [src, family, weight, style] of [...FONTS, ...(hasHandouts ? HANDOUT_FONTS : [])]) {
     const file = basename(src);
     await fsp.copyFile(path.join(root, 'node_modules', src), path.join(outDir, 'fonts', file));
     fontCss += `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:swap;src:url(fonts/${file}) format('woff2')}\n`;
   }
-  await fsp.writeFile(path.join(outDir, 'theme.css'), fontCss + (await fsp.readFile(path.join(root, 'shared', 'theme.css'), 'utf8')));
+  const sheets = ['theme.css', ...(hasHandouts ? ['handout.css'] : [])];
+  const css = await Promise.all(sheets.map((f) => fsp.readFile(path.join(root, 'shared', f), 'utf8')));
+  await fsp.writeFile(path.join(outDir, 'theme.css'), fontCss + css.join('\n'));
   await fsp.copyFile(path.join(here, 'site.css'), path.join(outDir, 'site.css'));
   await fsp.copyFile(path.join(here, 'site.js'), path.join(outDir, 'site.js'));
   await esbuild({

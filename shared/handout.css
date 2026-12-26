@@ -1,0 +1,145 @@
+/*
+ * Handout sheets (see handout.ts). This file is also put inside the pictures made of a sheet,
+ * so it uses nothing from the rest of the app's styles.
+ */
+.ho { --ink: #2f2013; --page: #ecdcb8; position: relative; isolation: isolate; width: 720px; max-width: 100%; margin: 0 auto; color: var(--ink); text-align: left; font-style: normal; font-weight: 400; letter-spacing: normal; text-transform: none; overflow-wrap: break-word; }
+.ho, .ho * { box-sizing: border-box; }
+.ho-paper, .ho-char { position: absolute; inset: 0; overflow: hidden; }
+.ho-paper {
+  z-index: -1;
+  background-color: var(--page);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .05' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .22 0 0 0 0 .08 0 0 0 .42 -.13'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 45%, transparent 52%, rgba(104, 66, 24, 0.34) 100%);
+}
+.ho-char { z-index: -2; background: #150b05; }
+.ho-burnt .ho-paper { box-shadow: inset 0 0 26px 14px rgba(43, 18, 4, 0.85), inset 0 0 90px 26px rgba(98, 52, 14, 0.5); }
+.ho-torn .ho-paper { box-shadow: inset 0 0 16px 4px rgba(112, 74, 32, 0.45); }
+.ho-ring, .ho-spot { position: absolute; display: block; aspect-ratio: 1; border-radius: 50%; }
+.ho-ring { background: radial-gradient(circle, transparent 57%, rgba(94, 54, 16, 0.34) 62%, rgba(94, 54, 16, 0.12) 66%, transparent 70%); -webkit-mask: conic-gradient(#000 0 58%, transparent 66% 74%, #000 82%); mask: conic-gradient(#000 0 58%, transparent 66% 74%, #000 82%); }
+.ho-spot { background: radial-gradient(circle, rgba(94, 54, 16, 0.07) 30%, rgba(94, 54, 16, 0.17) 63%, transparent 70%); }
+
+/* Ink: plain text settings, whatever page the sheet sits on */
+.ho-ink { position: relative; display: flex; flex-direction: column; min-height: 640px; padding: 9.5% 10.5%; font: 400 21px/1.5 var(--hand); }
+.ho-body { flex: 0 0 auto; }
+.ho p { margin: 0 0 0.85em; }
+.ho h1, .ho h2, .ho h3, .ho h4, .ho h5, .ho h6 { margin: 0.9em 0 0.4em; padding: 0; border: 0; background: none; font: inherit; font-size: 1.3em; line-height: 1.15; color: inherit; letter-spacing: normal; text-transform: none; text-align: inherit; }
+.ho h1::before, .ho h1::after, .ho h2::before, .ho h2::after, .ho h3::before, .ho h3::after { content: none; }
+.ho-body > :first-child { margin-top: 0; }
+.ho .ho-ink a, .ho .ho-ink a:hover { color: inherit; text-decoration: none; }
+.ho .wikilink, .ho .wikilink-text { padding: 0; border: 0; color: inherit !important; background: none; }
+.ho strong { font-weight: 700; }
+.ho em { font-style: italic; }
+.ho ul, .ho ol { margin: 0 0 0.85em; padding-left: 1.4em; }
+.ho blockquote { margin: 0 0 0.85em; padding: 0 0 0 1em; border: 0; border-left: 2px solid currentColor; font: inherit; color: inherit; background: none; }
+.ho hr { width: 40%; height: 0; margin: 1.2em auto; border: 0; border-top: 1px solid currentColor; opacity: 0.6; background: none; }
+.ho table { width: 100%; margin: 0 0 0.85em; border-collapse: collapse; font: inherit; }
+.ho th, .ho td { padding: 0.25em 0.5em; border: 0; border-bottom: 1px solid rgba(47, 32, 19, 0.35); font-weight: inherit; text-align: left; color: inherit; background: none; }
+.ho img { max-width: 100%; height: auto; border: 0; box-shadow: none; }
+.ho-heading { font-size: 1.7em; line-height: 1.12; }
+.ho-picture { margin: 0 0 1em; text-align: center; }
+.ho-picture img { max-height: 420px; mix-blend-mode: multiply; }
+
+.ho-font-print { --hand: 'IM Fell English', 'EB Garamond', Georgia, serif; }
+.ho-font-flowing { --hand: 'Tangerine', 'Segoe Script', cursive; }
+.ho-font-hand { --hand: 'Caveat', 'Segoe Print', cursive; }
+.ho-font-quill { --hand: 'Homemade Apple', 'Segoe Script', cursive; }
+.ho-font-scrawl { --hand: 'Reenie Beanie', 'Segoe Print', cursive; }
+.ho-font-typed { --hand: 'Special Elite', 'Courier New', monospace; }
+.ho-font-blackletter { --hand: 'UnifrakturCook', 'Old English Text MT', serif; }
+/* Hands are drawn at very different sizes; these make them read alike */
+.ho-font-flowing .ho-ink { font-size: 33px; font-weight: 700; line-height: 1.16; }
+.ho-font-hand .ho-ink { font-size: 28px; font-weight: 500; line-height: 1.3; }
+.ho-font-quill .ho-ink { font-size: 18px; line-height: 2; }
+.ho-font-scrawl .ho-ink { font-size: 35px; line-height: 1.12; }
+.ho-font-typed .ho-ink { font-size: 19px; line-height: 1.6; }
+.ho-font-blackletter .ho-ink { font-size: 23px; font-weight: 700; line-height: 1.45; }
+.ho-script-runes .ho-ink { --hand: 'Noto Sans Runic', 'Segoe UI Historic', sans-serif; font: 400 25px/1.7 var(--hand); letter-spacing: 0.06em; }
+.ho-script-ogham .ho-ink { --hand: 'Noto Sans Ogham', 'Segoe UI Historic', sans-serif; font: 400 25px/1.8 var(--hand); }
+.ho-script .ho-ink *, .ho-script .ho-body::first-letter { font-family: var(--hand) !important; font-style: normal !important; font-weight: 400 !important; }
+
+/* Signature and wax seal */
+.ho-foot { display: flex; align-items: center; justify-content: flex-end; gap: 26px; margin-top: 1.1em; }
+.ho-signature { font: 700 1.5em/1.1 'Tangerine', 'Segoe Script', cursive; font-size: 46px; transform: rotate(-3deg); }
+.ho-font-quill .ho-signature { font: 400 27px/1.6 'Homemade Apple', cursive; }
+.ho-font-scrawl .ho-signature, .ho-font-hand .ho-signature { font-family: var(--hand); }
+.ho-seal { --wax: #9c1f1c; --wax-dark: #5c0d0d; --wax-light: #cf5146; flex: none; display: grid; place-items: center; width: 104px; height: 100px; border-radius: 47% 53% 44% 56% / 54% 46% 55% 45%; background: radial-gradient(circle at 36% 30%, var(--wax-light), var(--wax) 42%, var(--wax-dark) 100%); box-shadow: 0 3px 7px rgba(20, 8, 2, 0.55), inset 0 0 0 5px rgba(0, 0, 0, 0.1), inset 3px 4px 6px rgba(255, 255, 255, 0.22), inset -5px -7px 11px rgba(0, 0, 0, 0.36); }
+.ho-seal span { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; font: 700 40px/1 'UnifrakturCook', 'Old English Text MT', serif; color: var(--wax-dark); text-shadow: 1px 1px 0 var(--wax-light); box-shadow: inset 2px 3px 6px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.28); }
+.ho-seal-gold { --wax: #a87b22; --wax-dark: #5f420b; --wax-light: #e6c363; }
+.ho-seal-green { --wax: #2c6a3d; --wax-dark: #12371d; --wax-light: #5fa673; }
+.ho-seal-blue { --wax: #274f8d; --wax-dark: #11284f; --wax-light: #5d88c9; }
+.ho-seal-purple { --wax: #5f2c80; --wax-dark: #321245; --wax-light: #9763b9; }
+.ho-seal-black { --wax: #2d2b2e; --wax-dark: #0d0c0e; --wax-light: #67636a; }
+
+/* Letter */
+.ho-letter .ho-head { display: flex; flex-direction: column; gap: 0.2em; margin-bottom: 1.1em; }
+.ho-letter .ho-dateline { order: -1; text-align: right; font-size: 0.86em; }
+
+/* Book page */
+.ho-book .ho-ink { min-height: 860px; padding: 11% 12.5%; text-align: justify; hyphens: auto; }
+.ho-book .ho-head { margin-bottom: 1.7em; text-align: center; }
+.ho-book .ho-head::after { content: ''; display: block; width: 34%; margin: 0.8em auto 0; border-top: 3px double currentColor; }
+.ho-book .ho-dateline { font-style: italic; }
+.ho-book .ho-paper { box-shadow: inset 60px 0 60px -36px rgba(64, 38, 12, 0.6); }
+.ho-book .ho-body > p:first-of-type::first-letter { float: left; margin: 0.06em 0.09em 0 0; font: 700 3.9em/0.78 'UnifrakturCook', 'Old English Text MT', serif; color: #7c1f16; }
+
+/* Journal page */
+.ho-journal { width: 620px; }
+.ho-journal .ho-ink { min-height: 600px; padding: 10% 9% 10% 15%; }
+.ho-journal .ho-head { margin-bottom: 0.7em; }
+.ho-journal .ho-dateline { text-decoration: underline; text-underline-offset: 0.3em; }
+.ho-journal .ho-ink::before { content: ''; position: absolute; top: 0; bottom: 0; left: 10.5%; border-left: 1px solid rgba(140, 40, 30, 0.4); }
+
+/* Wanted poster */
+.ho-wanted { --page: #dcc393; width: 640px; }
+.ho-wanted .ho-ink { padding: 8% 9%; font-size: 22px; text-align: center; }
+.ho-wanted .ho-head { margin-bottom: 0.7em; }
+.ho-wanted .ho-heading { font: 400 104px/1 'Rye', 'Rockwell', serif; letter-spacing: 0.02em; text-transform: uppercase; }
+.ho-wanted .ho-dateline { margin-top: 0.4em; padding: 0.24em 0; border-top: 3px double currentColor; border-bottom: 3px double currentColor; font: 400 27px/1.2 'Rye', 'Rockwell', serif; text-transform: uppercase; }
+.ho-wanted .ho-picture img { width: 62%; padding: 8px; border: 3px solid currentColor; filter: sepia(0.85) contrast(1.05); }
+.ho-wanted .ho-body h1, .ho-wanted .ho-body h2 { margin: 0.2em 0 0.35em; font: 400 40px/1.1 'Rye', 'Rockwell', serif; }
+.ho-wanted .ho-reward { margin-top: 0.4em; padding-top: 0.45em; border-top: 3px double currentColor; font: 400 44px/1.15 'Rye', 'Rockwell', serif; }
+.ho-wanted .ho-reward span { display: block; font-size: 24px; letter-spacing: 0.2em; text-transform: uppercase; }
+
+/* Newspaper */
+.ho-newspaper { --page: #e5dbc3; --ink: #221d17; width: 860px; }
+.ho-newspaper .ho-ink { padding: 6% 6.5%; font-size: 17px; line-height: 1.4; }
+.ho-newspaper .ho-head { margin-bottom: 1.2em; border-bottom: 3px double currentColor; text-align: center; }
+.ho-newspaper .ho-heading { padding-bottom: 0.14em; font: 700 68px/1.05 'UnifrakturCook', 'Old English Text MT', serif; }
+.ho-newspaper .ho-dateline { padding: 0.35em 0; border-top: 1px solid currentColor; font-size: 0.95em; font-style: italic; }
+.ho-newspaper .ho-body { flex: 0 0 auto; columns: 2; column-gap: 30px; column-rule: 1px solid rgba(34, 29, 23, 0.45); text-align: justify; hyphens: auto; }
+.ho-newspaper .ho-body h1, .ho-newspaper .ho-body h2 { break-after: avoid; font-size: 32px; line-height: 1.08; text-align: center; hyphens: none; }
+.ho-newspaper .ho-body h3 { break-after: avoid; font-size: 20px; font-style: italic; text-align: center; hyphens: none; }
+.ho-newspaper .ho-picture img { width: 100%; object-fit: cover; filter: grayscale(1) sepia(0.25) contrast(1.15); }
+
+/* Royal decree */
+.ho-decree .ho-ink { padding: 13% 14%; font-size: 23px; text-align: center; }
+.ho-decree .ho-ink::before { content: ''; position: absolute; inset: 4.2%; border: 5px double #7a5a22; }
+.ho-decree .ho-head { margin-bottom: 1.2em; }
+.ho-decree .ho-heading { font: 700 58px/1.08 'UnifrakturCook', 'Old English Text MT', serif; color: #7c1f16; }
+.ho-decree .ho-dateline { margin-top: 0.5em; font-style: italic; }
+.ho-decree .ho-foot { flex-direction: column; justify-content: center; gap: 16px; }
+
+/* Telegram */
+.ho-telegram { --page: #e6d3a2; width: 700px; }
+.ho-telegram .ho-ink { min-height: 340px; padding: 7% 8%; text-transform: uppercase; }
+.ho-telegram .ho-head { margin-bottom: 1.5em; border: 2px solid currentColor; }
+.ho-telegram .ho-heading { padding: 0.3em 0.5em 0.18em; background: var(--ink); color: var(--page); font-size: 34px; letter-spacing: 0.3em; text-align: center; }
+.ho-telegram .ho-dateline { padding: 0.6em 0.8em 0.45em; font-size: 0.86em; }
+
+/* Scribbled note */
+.ho-note { --page: #e9dfc4; width: 460px; }
+.ho-note .ho-ink { min-height: 300px; padding: 11% 11%; }
+.ho-note .ho-head { margin-bottom: 0.5em; }
+
+/* On a narrow screen: smaller margins and headings instead of a shrunken page */
+.ho-page { container-type: inline-size; }
+@container (max-width: 640px) {
+  .ho .ho-ink { min-height: 0; padding-left: 8%; padding-right: 8%; }
+  .ho-wanted .ho-heading { font-size: 15cqw; }
+  .ho-newspaper .ho-heading { font-size: 10cqw; }
+  .ho-decree .ho-heading { font-size: 11cqw; }
+  .ho-decree .ho-ink { padding: 48px 12%; }
+  .ho-decree .ho-ink::before { inset: 14px; }
+  .ho-newspaper .ho-body { columns: 1; }
+}

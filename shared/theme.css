@@ -452,3 +452,12 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 .wa-article .task-check:disabled { opacity: 1; cursor: default; }
 .wa-article .task-check:not(:disabled) { cursor: pointer; }
 .wa-article li.task-item:has(> .task-check:checked), .wa-article li.task-item:has(> p > .task-check:checked) { color: var(--ink-soft); text-decoration: line-through; }
+
+/* Handouts: the sheet's own look is in handout.css */
+.wa-handout-head { padding: 26px 24px 4px; text-align: center; }
+.ho-page { padding: 14px 20px 34px; }
+.ho-page .ho { filter: drop-shadow(0 14px 26px rgba(0, 0, 0, 0.6)); }
+.wa-type-handout .wa-layout { max-width: 800px; padding-top: 4px; }
+.wa-handout-gm { padding: 4px 22px 16px; border: 1px solid rgba(224, 117, 106, 0.4); border-radius: 4px; background: rgba(224, 117, 106, 0.05); }
+.wa-handout-gm > .wa-panel-title { background: none; color: var(--red); }
+.wa-handout-gm .wa-body h2:first-child { margin-top: 0; }

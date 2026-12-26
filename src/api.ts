@@ -77,6 +77,8 @@ export const api = {
 
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
 export const folderHref = (path: string) => `#/folder/${encodeURIComponent(path)}`;
+/** Only the sheet, for the players' screen. */
+export const handoutHref = (path: string) => `#/handout/${encodeURIComponent(path)}`;
 export const newHref = (title: string) => `#/new/${encodeURIComponent(title)}`;
 
 export interface AssistantChat {

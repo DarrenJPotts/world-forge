@@ -1,0 +1,269 @@
+/**
+ * Handouts: a note with `type: handout` drawn as the thing itself (a letter, a page from a
+ * book, a wanted poster) instead of an article. Everything on the sheet is what players see;
+ * GM notes never reach it, not even in the GM's own view.
+ */
+import { escapeHtml, renderInline, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
+import { isSecretKey, type RenderedArticle } from './render';
+import { setFrontmatterField } from './frontmatter';
+
+type FontId = 'print' | 'flowing' | 'hand' | 'quill' | 'scrawl' | 'typed' | 'blackletter';
+type Edges = 'clean' | 'torn' | 'burnt';
+
+export interface HandoutStyle {
+  id: string;
+  name: string;
+  font: FontId;
+  edges: Edges;
+  /** Shown when the note gives no heading. */
+  heading?: string;
+  /** What `dateline` is on this kind of sheet, for the options panel. */
+  dateline: string;
+  /** What a new one starts with. */
+  starter: { fields?: Record<string, string>; body: string };
+}
+
+export const HANDOUT_STYLES: HandoutStyle[] = [
+  {
+    id: 'letter', name: 'Letter', font: 'flowing', edges: 'clean', dateline: 'Place and date',
+    starter: { fields: { signature: 'Your name', seal: 'red' }, body: 'My dear friend,\n\nWrite the letter here.\n\nYours, as ever,' },
+  },
+  {
+    id: 'book', name: 'Book page', font: 'print', edges: 'clean', dateline: 'Chapter',
+    starter: { fields: { heading: 'Chapter title' }, body: 'Write the passage here. The first letter is drawn large, as in an old book.' },
+  },
+  {
+    id: 'journal', name: 'Journal page', font: 'quill', edges: 'torn', dateline: 'Day',
+    starter: { fields: { dateline: 'Third day out' }, body: 'Write the entry here.' },
+  },
+  {
+    id: 'wanted', name: 'Wanted poster', font: 'print', edges: 'torn', heading: 'Wanted', dateline: 'Under the heading',
+    starter: { fields: { dateline: 'Dead or alive', reward: '500 gold' }, body: '## Name of the outlaw\n\nFor crimes against the crown.' },
+  },
+  {
+    id: 'newspaper', name: 'Newspaper', font: 'print', edges: 'clean', heading: 'The Daily Herald', dateline: 'Date and price',
+    starter: { fields: { heading: 'The Daily Herald', dateline: 'Morning edition · Two coppers' }, body: '## The headline\n\nThe first story.\n\n## Another story\n\nThe second story.' },
+  },
+  {
+    id: 'decree', name: 'Royal decree', font: 'print', edges: 'clean', heading: 'By Royal Decree', dateline: 'Place and date',
+    starter: { fields: { signature: 'By the hand of the Crown', seal: 'gold' }, body: 'Let it be known to all who dwell within these borders:\n\nWrite the decree here.' },
+  },
+  {
+    id: 'telegram', name: 'Telegram', font: 'typed', edges: 'clean', heading: 'Telegram', dateline: 'From and to',
+    starter: { fields: { dateline: 'From: the capital · To: the bearer' }, body: 'ARRIVED SAFELY STOP TRUST NO ONE STOP' },
+  },
+  {
+    id: 'note', name: 'Scribbled note', font: 'scrawl', edges: 'torn', dateline: 'First line',
+    starter: { body: 'Meet me at the old mill. Come alone.' },
+  },
+];
+
+export const HANDOUT_FONTS: { id: FontId; name: string }[] = [
+  { id: 'flowing', name: 'Flowing hand' },
+  { id: 'hand', name: 'Plain hand' },
+  { id: 'quill', name: 'Old quill' },
+  { id: 'scrawl', name: 'Scrawl' },
+  { id: 'print', name: 'Old print' },
+  { id: 'blackletter', name: 'Blackletter' },
+  { id: 'typed', name: 'Typed' },
+];
+
+export const HANDOUT_SCRIPTS = [
+  { id: 'runes', name: 'Runes' },
+  { id: 'ogham', name: 'Ogham' },
+];
+
+export const SEAL_COLOURS = ['red', 'gold', 'green', 'blue', 'purple', 'black'];
+export const HANDOUT_EDGES: { id: Edges; name: string }[] = [
+  { id: 'clean', name: 'Clean edges' },
+  { id: 'torn', name: 'Torn edges' },
+  { id: 'burnt', name: 'Burnt edges' },
+];
+
+export const isHandout = (type: unknown): boolean => typeof type === 'string' && type.trim().toLowerCase() === 'handout';
+
+export interface HandoutSettings {
+  style: HandoutStyle;
+  font: FontId;
+  edges: Edges;
+  script: string | null;
+  seal: string | null;
+  sealText: string;
+  stains: boolean;
+  heading: string | null;
+  dateline: string | null;
+  signature: string | null;
+  reward: string | null;
+}
+
+/** The note's settings, with anything missing or misspelt falling back to its style's own. */
+export function handoutSettings(data: Frontmatter): HandoutSettings {
+  const text = (k: string) => (typeof data[k] === 'string' || typeof data[k] === 'number' ? String(data[k]).trim() || null : null);
+  const pick = <T extends string>(k: string, ids: readonly T[]) => ids.find((id) => id === text(k)?.toLowerCase()) ?? null;
+  const style = HANDOUT_STYLES.find((s) => s.id === text('style')?.toLowerCase()) ?? HANDOUT_STYLES[0];
+  const signature = text('signature');
+  return {
+    style,
+    font: pick('font', HANDOUT_FONTS.map((f) => f.id)) ?? style.font,
+    edges: pick('edges', HANDOUT_EDGES.map((e) => e.id)) ?? style.edges,
+    script: pick('script', HANDOUT_SCRIPTS.map((s) => s.id)),
+    seal: pick('seal', SEAL_COLOURS),
+    sealText: (text('seal_text') ?? signature?.charAt(0) ?? '').slice(0, 3),
+    stains: data.stains === true || /^(true|yes)$/i.test(text('stains') ?? ''),
+    heading: text('heading'),
+    dateline: text('dateline'),
+    signature,
+    reward: text('reward'),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Unknown scripts: the real letters, so players can work them out
+// ---------------------------------------------------------------------------
+
+const RUNES: Record<string, string> = {
+  th: 'ᚦ', ng: 'ᛜ', a: 'ᚨ', b: 'ᛒ', c: 'ᚲ', d: 'ᛞ', e: 'ᛖ', f: 'ᚠ', g: 'ᚷ', h: 'ᚺ', i: 'ᛁ', j: 'ᛃ', k: 'ᚲ', l: 'ᛚ', m: 'ᛗ', n: 'ᚾ', o: 'ᛟ',
+  p: 'ᛈ', q: 'ᚲ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', v: 'ᚹ', w: 'ᚹ', x: 'ᚲᛊ', y: 'ᛇ', z: 'ᛉ',
+};
+const OGHAM: Record<string, string> = {
+  ng: 'ᚍ', a: 'ᚐ', b: 'ᚁ', c: 'ᚉ', d: 'ᚇ', e: 'ᚓ', f: 'ᚃ', g: 'ᚌ', h: 'ᚆ', i: 'ᚔ', j: 'ᚔ', k: 'ᚉ', l: 'ᚂ', m: 'ᚋ', n: 'ᚅ', o: 'ᚑ',
+  p: 'ᚚ', q: 'ᚊ', r: 'ᚏ', s: 'ᚄ', t: 'ᚈ', u: 'ᚒ', v: 'ᚃ', w: 'ᚒ', x: 'ᚉᚄ', y: 'ᚔ', z: 'ᚎ',
+};
+
+export function transliterate(text: string, script: string): string {
+  const map = script === 'ogham' ? OGHAM : RUNES;
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/th|ng|[a-z]/g, (m) => map[m] ?? [...m].map((c) => map[c] ?? '').join(''))
+    .replace(/[.!?;:]+/g, script === 'ogham' ? '' : '᛬')
+    .replace(/[,'"’‘“”()—–-]+/g, '')
+    // Digits and anything else would give the plain text away.
+    .replace(/[^\s\u1680-\u16ff]/g, '');
+}
+
+/**
+ * Rewrites a sheet's HTML in another script. Nothing of the original may stay behind, since
+ * players can read the page's source: links, ids, titles and alt texts go too.
+ */
+export function scriptHtml(html: string, script: string): string {
+  return html
+    .replace(/<\/?a\b[^>]*>/g, '')
+    .replace(/<(\w+)([^>]*)>/g, (_m, tag: string, attrs: string) => {
+      const keep = [...attrs.matchAll(/\s(class|src|data-line|start)="[^"]*"/g)].map((m) => m[0]).join('');
+      return `<${tag}${keep}>`;
+    })
+    .replace(/(<[^>]*>)|([^<]+)/g, (_m, tag: string | undefined, text: string | undefined) => tag ?? transliterate((text ?? '').replace(/&[^;\s]+;/g, ' '), script));
+}
+
+// ---------------------------------------------------------------------------
+// Paper
+// ---------------------------------------------------------------------------
+
+/** Repeatable random numbers, so a sheet's tears and stains stay put between redraws. */
+function seeded(seed: string): () => number {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A clip-path running round the sheet with an uneven edge, `inset` pixels further out than the paper's own. */
+function edgePath(edges: Edges, seed: string, inset: number): string {
+  const rnd = seeded(seed + edges);
+  const amp = edges === 'burnt' ? 13 : 5;
+  // Slow waves with a little tooth on top; burnt edges are also bitten into here and there.
+  const side = (steps: number) => {
+    let wave = rnd();
+    let bite = 0;
+    return Array.from({ length: steps }, () => {
+      wave = Math.min(1, Math.max(0, wave + (rnd() - 0.5) * 0.7));
+      bite = edges === 'burnt' && rnd() < 0.06 ? 14 + rnd() * 16 : bite * 0.55;
+      return Math.max(0, Math.round((wave * amp + rnd() * 2.5 + bite - inset) * 10) / 10);
+    });
+  };
+  // Each side starts and ends a little way from its corners, so the corners wear round instead of crossing.
+  const corner = edges === 'burnt' ? 14 : 3;
+  const at = (i: number, n: number) => `calc(${Math.round((i / n) * 10000) / 100}% + ${Math.round(corner * (1 - (2 * i) / n) * 10) / 10}px)`;
+  const [w, h] = [56, 72];
+  const top = side(w).map((d, i) => `${at(i, w)} ${d}px`);
+  const right = side(h).map((d, i) => `calc(100% - ${d}px) ${at(i, h)}`);
+  const bottom = side(w).map((d, i) => `${at(w - i, w)} calc(100% - ${d}px)`);
+  const left = side(h).map((d, i) => `${d}px ${at(h - i, h)}`);
+  return `polygon(${[...top, ...right, ...bottom, ...left].join(',')})`;
+}
+
+function stainsHtml(seed: string): string {
+  const rnd = seeded(seed + 'stains');
+  const n = (min: number, max: number) => Math.round(min + rnd() * (max - min));
+  const ring = `<i class="ho-ring" style="left:${n(48, 78)}%;top:${n(8, 70)}%;width:${n(110, 150)}px;transform:rotate(${n(0, 360)}deg)"></i>`;
+  const spots = Array.from({ length: 5 }, () => `<i class="ho-spot" style="left:${n(2, 92)}%;top:${n(2, 94)}%;width:${n(14, 90)}px;transform:rotate(${n(0, 180)}deg) scaleY(${n(6, 10) / 10})"></i>`);
+  return ring + spots.join('');
+}
+
+/** The sheet itself. `article` is the note as players see it. */
+export function renderHandoutSheet(name: string, article: RenderedArticle, env: RenderEnv): string {
+  const s = handoutSettings(article.data);
+  const inline = (v: string) => renderInline(v, env);
+  const heading = s.heading ? inline(s.heading) : article.ownTitle ? escapeHtml(article.ownTitle) : s.style.heading ? escapeHtml(s.style.heading) : '';
+  const head =
+    heading || s.dateline
+      ? `<header class="ho-head">${heading ? `<div class="ho-heading">${heading}</div>` : ''}${s.dateline ? `<div class="ho-dateline">${inline(s.dateline)}</div>` : ''}</header>`
+      : '';
+  const picture = article.imageUrl ? `<div class="ho-picture"><img src="${escapeHtml(article.imageUrl)}" alt=""></div>` : '';
+  const reward = s.reward ? `<div class="ho-reward"><span>Reward</span> ${inline(s.reward)}</div>` : '';
+  const seal = s.seal ? `<div class="ho-seal ho-seal-${s.seal}"><span>${escapeHtml(s.sealText)}</span></div>` : '';
+  const foot = s.signature || seal ? `<footer class="ho-foot">${s.signature ? `<div class="ho-signature">${inline(s.signature)}</div>` : ''}${seal}</footer>` : '';
+  let ink = `${head}${picture}<div class="ho-body">${article.html}</div>${reward}${foot}`;
+  if (s.script) ink = scriptHtml(ink, s.script);
+  const rough = s.edges !== 'clean';
+  return `<div class="ho ho-${s.style.id} ho-font-${s.font} ho-${s.edges}${s.script ? ` ho-script ho-script-${s.script}` : ''}"${s.script ? ' role="img" aria-label="Text in an unknown script"' : ''}>${
+    s.edges === 'burnt' ? `<div class="ho-char" style="clip-path:${edgePath('burnt', name, 5)}"></div>` : ''
+  }<div class="ho-paper"${rough ? ` style="clip-path:${edgePath(s.edges, name, 0)}"` : ''}>${s.stains ? stainsHtml(name) : ''}</div><div class="ho-ink">${ink}</div></div>`;
+}
+
+/** The parts of a note that players never get, as Markdown: secret blocks, GM sections and so on. */
+export function hiddenPart(raw: string): string {
+  const { body } = splitFrontmatter(raw);
+  const shown: number[] = [];
+  const all: number[] = [];
+  stripHidden(body, { secrets: true }, shown);
+  const lines = stripHidden(body, { secrets: false }, all).split('\n');
+  const players = new Set(shown);
+  return lines.filter((_, i) => !players.has(all[i])).join('\n').trim();
+}
+
+export const secretFields = (data: Frontmatter): Frontmatter => Object.fromEntries(Object.entries(data).filter(([k]) => isSecretKey(k)));
+
+// ---------------------------------------------------------------------------
+// New handouts
+// ---------------------------------------------------------------------------
+
+/** A new handout in a style, with its starter text or the text it is made from. */
+export function newHandout(styleId: string, text?: string): string {
+  const style = HANDOUT_STYLES.find((s) => s.id === styleId) ?? HANDOUT_STYLES[0];
+  let raw = `---\ntype: handout\nstyle: ${style.id}\npublish: false\n---\n`;
+  // Sample names and dates would be wrong on real text, so then only the seal comes along.
+  for (const [k, v] of Object.entries(style.starter.fields ?? {})) if (!text || k === 'seal') raw = setFrontmatterField(raw, k, v);
+  return `${raw}\n${text?.trim() || style.starter.body}\n\n## GM Notes\n\n%% Who wrote it, what it hides, where the party finds it. Never on the handout. %%\n`;
+}
+
+// ---------------------------------------------------------------------------
+// Pictures of handouts
+// ---------------------------------------------------------------------------
+
+/** Does a font file's `unicode-range` cover any of these characters? No range covers everything. */
+export function rangeCovers(range: string, chars: Iterable<string>): boolean {
+  const spans = [...range.matchAll(/U\+([0-9A-F?]+)(?:-([0-9A-F]+))?/gi)].map(([, a, b]) => [parseInt(a.replace(/\?/g, '0'), 16), parseInt(b ?? a.replace(/\?/g, 'F'), 16)]);
+  if (!spans.length) return true;
+  for (const c of chars) {
+    const code = c.codePointAt(0)!;
+    if (spans.some(([lo, hi]) => code >= lo && code <= hi)) return true;
+  }
+  return false;
+}

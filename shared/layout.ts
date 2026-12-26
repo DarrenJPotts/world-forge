@@ -3,7 +3,7 @@
  * so what the GM previews is exactly what players get.
  */
 import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown } from './markdown';
-import { renderArticle, type RenderedArticle } from './render';
+import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render';
 import { renderLeaflet, renderMap } from './maps';
 import { basename } from './resolver';
 import { EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
@@ -11,6 +11,7 @@ import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
 import { renderGraph } from './graph';
 import type { Session } from './sessions';
 import { categoryOf, type NoteMeta } from './types';
+import { handoutSettings, hiddenPart, isHandout, renderHandoutSheet, secretFields } from './handout';
 
 export interface PageContext {
   env: RenderEnv;
@@ -168,7 +169,45 @@ export interface ArticlePageOptions {
   mentions: NoteMeta[];
 }
 
+/**
+ * A handout's page: the sheet as players get it, and under it, for the GM only, the note's
+ * hidden parts and what a sheet in an unknown script says.
+ */
+function renderHandoutPage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
+  const article = renderHandoutArticle(raw, ctx, opts.player);
+  const cat = categoryOf(meta);
+  const env = articleEnv(ctx, false);
+  const block = (title: string, html: string) => (html ? `<h2>${title}</h2>${html}` : '');
+  const { heading, signature, script } = handoutSettings(article.data);
+  const plainText = script && !opts.player ? [heading, signature].map((t) => (t ? `<p>${escapeHtml(t)}</p>` : '')) : null;
+  const gm = opts.player
+    ? ''
+    : block('What it says', plainText ? `${plainText[0]}${article.html}${plainText[1]}` : '') + renderArticle(hiddenPart(raw), { ...env, sourceLines: false }, { player: false, keepEmpty: false }).html;
+  const rows = opts.player ? '' : renderInfoboxRows(secretFields(article.data), env, { player: false });
+  const mentions = opts.mentions.length
+    ? `<section class="wa-mentions"><h2 class="wa-section-title">Mentioned in</h2>${cards(opts.mentions, ctx)}</section>`
+    : '';
+  const crumbs = crumbsHtml([{ label: ctx.worldTitle, href: ctx.homeHref }, { label: cat.label, href: ctx.categoryHref(cat.slug) }]);
+  const below = gm || rows || mentions;
+  const html = `<div class="wa-article wa-type-handout"><header class="wa-handout-head">${crumbs}</header>
+<div class="ho-page">${renderHandoutSheet(meta.title, article, articleEnv(ctx, true))}</div>
+${below ? `<div class="wa-layout no-sidebar"><div class="wa-main">${gm || rows ? `<section class="wa-handout-gm"><div class="wa-panel-title">Only you see this</div>${rows ? `<dl>${rows}</dl>` : ''}<div class="wa-body">${gm}</div></section>` : ''}${mentions}</div></div>` : ''}
+</div>`;
+  return { html, article };
+}
+
+/** A handout's text as players see it, for the sheet. */
+function renderHandoutArticle(raw: string, ctx: PageContext, player: boolean): RenderedArticle {
+  return renderArticle(raw, articleEnv(ctx, player), { player: true, keepEmpty: true });
+}
+
+/** Just the sheet, for showing to players and for pictures. */
+export function renderHandout(meta: NoteMeta, raw: string, ctx: PageContext): string {
+  return renderHandoutSheet(meta.title, renderHandoutArticle(raw, ctx, true), articleEnv(ctx, true));
+}
+
 export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
+  if (isHandout(meta.type)) return renderHandoutPage(meta, raw, ctx, opts);
   const a = renderArticle(raw, articleEnv(ctx, opts.player), { player: opts.player, name: meta.title });
   const isMap = meta.type === 'map';
   const fmTitle = typeof a.data.title === 'string' && a.data.title.trim() ? a.data.title.trim() : null;

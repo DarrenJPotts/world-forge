@@ -3,7 +3,7 @@
 A local-first worldbuilding wiki for game masters. You write in plain Markdown, in the same format as an Obsidian vault, so you can open your existing vaults directly. Worldforge turns them into a World Anvil-style codex, and publishes a read-only site for your players that never shows your secrets.
 
 - **Editor**: Markdown editor with `[[wikilink]]` autocomplete, live preview, backlinks, "articles to write" (red links) and autosave.
-- **World Anvil-style articles**: banner hero, epigraph quote, infobox sidebar with portrait, table of contents, "Mentioned in" cards and 20 article templates.
+- **World Anvil-style articles**: banner hero, epigraph quote, infobox sidebar with portrait, table of contents, "Mentioned in" cards and 25 article templates.
 - **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins.
 - **Player view**: one toggle shows exactly what players will see.
 - **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
@@ -208,6 +208,35 @@ The editor shows the note formatted as you type, the way Obsidian's live preview
 ### New articles and folders
 
 **+ New** in the sidebar makes an article anywhere. To add one inside a folder, hover over the folder in the sidebar (World or Files tab) and click its **+**, or use **+ New article here** and **+ New folder** at the top of a category page. A new folder is made with its first article: leave that article's title empty and it becomes the folder's own note (`Folder/Folder.md`).
+
+### Handouts
+
+A handout is a note drawn as the thing itself: a letter, book page, torn journal page, wanted poster, newspaper, royal decree, telegram or short note. Make one with **+ New** and the *Handout* template, or select text in the editor and click **Make handout**. You can also ask the assistant: "Write a letter from the miller warning the party about the mill, as a handout."
+
+Only the words go in the note. The options above the sheet set how it looks: the writing, paper edges (clean, torn or burnt), a wax seal with a letter in it, stains, a picture, and the heading, date and signature. They are saved as frontmatter:
+
+```yaml
+type: handout
+style: letter      # letter, book, journal, wanted, newspaper, decree, telegram, note
+font: flowing      # print, flowing, hand, quill, scrawl, typed, blackletter
+edges: burnt       # clean, torn, burnt
+seal: red          # red, gold, green, blue, purple, black
+seal_text: R
+stains: true
+script: runes      # runes or ogham
+heading: Of the Hollow Kings
+dateline: Northgate, the third of Frost
+signature: Marguerite
+reward: 500 gold   # wanted posters
+image: "[[Old Tom.png]]"
+```
+
+- **Show on screen** opens just the sheet in a window of its own. Drag it to the players' screen and press **F** for full screen. Click to zoom in, **Esc** to close. It updates as you edit the note.
+- **Save picture** makes a PNG for Foundry or Discord, with nothing behind torn and burnt edges. **Copy picture** puts it on the clipboard.
+- **Print or PDF** prints only the sheet. Pick *Save as PDF* as the printer for a file.
+- **Runes and ogham** turn the text into a script the players have to work out. Only you see what it says, under the sheet. On the player site the plain words are left out of the page, its card and the search. The note's title is still shown, so keep it vague.
+- **GM Notes**, `:::secret` blocks and `%% comments %%` never appear on the sheet. You see them under it.
+- New handouts are private. Use **Show to players** in the right-hand panel to put one on the player site.
 
 ### Quick switcher
 

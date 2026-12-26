@@ -3,6 +3,7 @@ import { api } from '../api';
 import { BUILTIN_TEMPLATES, applyTemplate, safeFileName } from '../../shared/templates';
 import type { NoteMeta } from '../../shared/types';
 import { usualFolder } from '../../shared/layout';
+import { HANDOUT_STYLES, newHandout } from '../../shared/handout';
 import { carryOver, isPrep, prepCandidates, sessionNumber } from '../../shared/prep';
 
 interface Choice {
@@ -32,6 +33,8 @@ export function NewNoteDialog(props: {
   initialKind?: 'note' | 'folder';
   /** From a category made from `type:`: start on that type's template, and give the article that type. */
   initialType?: string;
+  /** Make a handout from this text. */
+  handoutText?: string;
   templatesFolder: string;
   notes: NoteMeta[];
   onCancel: () => void;
@@ -55,7 +58,8 @@ export function NewNoteDialog(props: {
   const type = props.initialType?.trim().toLowerCase();
   // A type with no built-in template (type: tavern) starts blank, and gets the type on create.
   const typeTemplate = type && choices.some((c) => c.id === type) ? type : null;
-  const [templateId, setTemplateId] = useState(typeTemplate ?? (props.initialTitle ? 'character' : 'blank'));
+  const [templateId, setTemplateId] = useState(props.handoutText !== undefined ? 'handout' : typeTemplate ?? (props.initialTitle ? 'character' : 'blank'));
+  const [handoutStyle, setHandoutStyle] = useState(HANDOUT_STYLES[0].id);
   const [kind, setKind] = useState<'note' | 'folder'>(props.initialKind ?? 'note');
   const [folder, setFolder] = useState(() => props.initialFolder ?? (type && !typeTemplate ? usualFolder(props.notes.filter((n) => n.type?.trim().toLowerCase() === type)) : choices.find((c) => c.id === templateId)?.folder) ?? '');
   const [folderName, setFolderName] = useState('');
@@ -121,6 +125,7 @@ export function NewNoteDialog(props: {
     try {
       const choice = choices.find((c) => c.id === templateId) ?? choices[0];
       let content = applyTemplate(await choice.load(), name);
+      if (choice.id === 'handout') content = newHandout(handoutStyle, props.handoutText);
       if (isSessionPrep && carry) {
         const last = await findPrep(candidates);
         if (last) content = carryOver(last.raw, content);
@@ -137,7 +142,7 @@ export function NewNoteDialog(props: {
   return (
     <dialog ref={dialogRef} className="dialog" onCancel={props.onCancel} onClose={props.onCancel}>
       <form onSubmit={submit}>
-        <h2>{kind === 'folder' ? 'New folder' : 'New article'}</h2>
+        <h2>{kind === 'folder' ? 'New folder' : props.handoutText !== undefined ? 'New handout from the selected text' : 'New article'}</h2>
         <div className="kind-switch" role="radiogroup" aria-label="What to make">
           <button type="button" role="radio" aria-checked={kind === 'note'} className={kind === 'note' ? 'on' : ''} onClick={() => setKind('note')}>
             Article
@@ -164,6 +169,16 @@ export function NewNoteDialog(props: {
             ))}
           </select>
         </label>
+        {templateId === 'handout' && (
+          <label>
+            Style
+            <select value={handoutStyle} onChange={(e) => setHandoutStyle(e.target.value)}>
+              {HANDOUT_STYLES.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {kind === 'folder' ? 'Inside' : 'Folder'}
           <input list="wf-folders" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="(vault root)" />
