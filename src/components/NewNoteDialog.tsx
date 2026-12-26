@@ -4,6 +4,8 @@ import { BUILTIN_TEMPLATES, applyTemplate, safeFileName } from '../../shared/tem
 import type { NoteMeta } from '../../shared/types';
 import { defaultFolder } from '../../shared/layout';
 import { HANDOUT_STYLES, newHandout } from '../../shared/handout';
+import { goingOn, withGoingOn } from '../../shared/factions';
+import { linkFor } from '../../shared/resolver';
 import { carryOver, isPrep, prepCandidates, sessionNumber } from '../../shared/prep';
 
 interface Choice {
@@ -125,6 +127,8 @@ export function NewNoteDialog(props: {
         const last = await findPrep(candidates);
         if (last) content = carryOver(last.raw, content);
       }
+      // What the factions have done since the last prep.
+      if (isSessionPrep) content = withGoingOn(content, goingOn(props.notes, (p) => linkFor(p, props.notes), (await findPrep(candidates))?.raw ?? null));
       // Keep it in the category it was made from.
       if (type && !typeTemplate && choice.id === 'blank') content = content.replace(/^---\n/, `---\ntype: ${type}\n`);
       await props.onCreate(path, content);

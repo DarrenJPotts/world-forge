@@ -34,6 +34,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FightPage } from './components/FightPage';
 import { PlannerPage } from './components/PlannerPage';
 import { QuestsPage } from './components/QuestsPage';
+import { FactionsPage } from './components/FactionsPage';
 import { pins as pinStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
@@ -804,6 +805,7 @@ export default function App() {
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
+            {view.tool === 'factions' && <FactionsPage {...toolProps(ctx, index)} />}
             </ErrorBoundary>
           </div>
         ) : view.kind === 'health' ? (

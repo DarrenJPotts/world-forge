@@ -45,6 +45,8 @@ export interface NoteMeta {
   relations?: import('./relations').Relation[];
   /** For `type: quest`: where it stands (see shared/campaign.ts). */
   quest?: import('./campaign').QuestInfo;
+  /** For factions: what they are after, how close they are and what they did. GM only (shared/factions.ts). */
+  agenda?: import('./factions').Agenda;
   /** Numbers for a fight, from `stats:` or a stat table in the note. GM only. */
   combat?: import('./campaign').CombatStats;
   /** For `type: encounter`: who is in it, as written. */
@@ -202,3 +204,6 @@ export function categoryOf(n: { type: string | null; path: string }): CategoryIn
 
 /** Whether a note was put away: any folder around it is called Archive (or "99 - Archived"). */
 export const isArchived = (path: string) => path.split('/').slice(0, -1).some((f) => /^_?archived?s?$/i.test(folderLabel(f)));
+
+/** Values of `type` that make a note a faction. */
+export const FACTION_TYPE = /^(faction|organi[sz]ation|guild|house|noble house|clan|order|company|cult|gang|tribe)$/i;

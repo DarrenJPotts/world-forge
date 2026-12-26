@@ -954,3 +954,34 @@ button.tb-link:hover { text-decoration: underline; }
 .backup-diff { flex-basis: 100%; max-height: 44vh; overflow: auto; }
 .backups .link-button.health-name { background: none; border: 0; padding: 3px 0; }
 @media (max-width: 720px) { .history-cols { grid-template-columns: 1fr; } .history-list { max-height: 150px; } }
+
+/* ---------- What's going on: factions ---------- */
+.fc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; margin-top: 16px; }
+.fc-card { display: flex; flex-direction: column; gap: 11px; padding: 15px 16px 12px; background: var(--bg-2); border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 4px; }
+.fc-card.reached { border-top-color: #d6a452; }
+.fc-card header { display: flex; gap: 12px; }
+.fc-card header > div { flex: 1; min-width: 0; }
+.fc-card header a { font: 400 20px/1.2 var(--display); }
+.fc-card header form { display: flex; gap: 6px; margin-top: 4px; }
+.fc-card header input { flex: 1; min-width: 0; }
+.tb-page button.fc-goal { display: block; padding: 2px 0; background: none; border: 0; text-align: left; font: inherit; line-height: 1.4; color: var(--text); cursor: text; white-space: normal; }
+.tb-page button.fc-goal:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+.fc-track { display: flex; align-items: center; gap: 10px; }
+.fc-track > span { flex: 1; display: flex; gap: 4px; }
+.fc-track > span button { flex: 1; min-width: 0; max-width: 46px; height: 20px; padding: 0; border: 1px solid var(--muted); border-radius: 0; background: none; transform: skewX(-12deg); }
+.fc-track > span button.on { background: var(--accent); border-color: var(--accent); }
+.fc-track > span button:hover { border-color: var(--text); }
+.fc-track select { font-size: 12px; color: var(--muted); }
+.fc-move { display: flex; gap: 5px; }
+.fc-move input { flex: 1; min-width: 0; }
+.fc-move button { padding: 4px 9px; }
+.fc-done { color: #d6a452; }
+.fc-moves { display: grid; gap: 4px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.fc-card footer { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.fc-card footer .ally { color: #6fbf73; }
+.fc-card footer .enemy { color: #e0756a; }
+.fc-idle { margin-top: 30px; }
+.fc-idle ul { display: grid; gap: 8px; margin-top: 10px; max-width: 760px; }
+.fc-idle li { display: grid; grid-template-columns: minmax(130px, 220px) 1fr; align-items: center; gap: 12px; }
+.fc-idle form { display: flex; gap: 6px; }
+.fc-idle input { flex: 1; min-width: 0; }

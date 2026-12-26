@@ -24,6 +24,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
   { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
   { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
+  { label: 'What’s going on', detail: 'Page', href: '#/factions', keys: 'factions goals progress clocks fronts agenda' },
   { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
 ];
 

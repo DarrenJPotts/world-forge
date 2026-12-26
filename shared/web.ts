@@ -5,7 +5,7 @@
  */
 import { escapeHtml } from './markdown';
 import { RELATION_GROUP, type ShownRelation } from './relations';
-import { categoryOf, folderLabel, type NoteMeta } from './types';
+import { categoryOf, FACTION_TYPE, folderLabel, type NoteMeta } from './types';
 
 export type WebGroup = 'family' | 'ally' | 'enemy' | 'mentor' | 'faction' | 'other' | 'tie' | 'link';
 
@@ -42,14 +42,13 @@ export interface WebData {
   edit?: 1;
 }
 
-const FACTION = /^(faction|organi[sz]ation|guild|house|noble house|clan|order|company|cult|gang|tribe)$/i;
 const HUB = /\b(home|index|hub|overview|journal)\b/i;
 const NOUN: Record<ShownRelation['kind'], string> = { parent: 'parent', child: 'child', spouse: 'spouse', sibling: 'sibling', ally: 'ally', enemy: 'enemy', mentor: 'mentor', student: 'student', memberOf: 'faction', member: 'member', leader: 'leader', leads: 'follower', other: 'relation' };
 /** The same edge read from the other end. */
 export const REVERSE: Record<string, string> = { parent: 'child', child: 'parent', mentor: 'student', student: 'mentor', faction: 'member', member: 'faction', leader: 'follower', follower: 'leader' };
 
 export function isFaction(n: NoteMeta, relations?: Map<string, ShownRelation[]>): boolean {
-  return FACTION.test(n.type ?? '') || !!relations?.get(n.path)?.some((r) => r.kind === 'member' || r.kind === 'leader');
+  return FACTION_TYPE.test(n.type ?? '') || !!relations?.get(n.path)?.some((r) => r.kind === 'member' || r.kind === 'leader');
 }
 
 /** The faction whose own folder a note is kept in: "Guilds/The Lamplighters/Orla.md" beside "The Lamplighters.md". */

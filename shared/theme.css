@@ -594,3 +594,12 @@ a.wa-cal-item { color: var(--link); }
 .wa-map-trail span { color: var(--ink-soft); }
 .wa-map-link { margin: 0 0 18px; text-align: center; font: 400 17px/1.5 var(--wa-display); }
 .wa-popup-map { padding: 5px 0; }
+
+/* ---------- A faction's goal, for the GM ---------- */
+.wa-agenda { margin: 0 0 26px; padding: 14px 20px 12px; border: 1px solid rgba(214, 164, 82, 0.4); border-radius: 4px; background: rgba(214, 164, 82, 0.05); }
+.wa-agenda h2 { margin: 0 0 4px; font: 400 21px/1.2 var(--wa-display); color: var(--gm-ink); }
+.wa-agenda p { margin: 4px 0; }
+.wa-agenda ul { margin: 6px 0; padding-left: 18px; color: var(--ink-soft); }
+.wa-track { display: inline-flex; gap: 3px; margin: 0 4px 0 8px; vertical-align: baseline; }
+.wa-track i { width: 12px; height: 12px; border: 1px solid var(--gold); transform: skewX(-12deg); }
+.wa-track i.on { background: var(--blood); border-color: var(--blood); }

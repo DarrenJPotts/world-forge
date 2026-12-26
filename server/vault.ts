@@ -10,6 +10,7 @@ import { handoutSettings, isHandout } from '../shared/handout';
 import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
+import { agendaOf } from '../shared/factions';
 import { recapSection } from '../shared/sessions';
 import { linkTarget, mapInfo } from '../shared/maps';
 import { parseCanvas, renameInCanvas } from '../shared/canvas';
@@ -377,6 +378,8 @@ export class Vault {
           else if (typeof data.map === 'string' && /\[\[/.test(data.map)) meta.mapLink = linkTarget(data.map);
           if (meta.type === 'calendar') meta.calendar = readCalendar(data) ?? undefined;
           if (meta.type === 'quest') meta.quest = questInfo(data, body);
+          const agenda = agendaOf(data);
+          if (agenda) meta.agenda = agenda;
           const combat = combatStats(data.stats, body);
           if (combat) meta.combat = combat;
           if (meta.type === 'encounter') meta.foes = foeLines(data.foes);

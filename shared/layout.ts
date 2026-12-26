@@ -11,6 +11,7 @@ import { calendarNote, formatDay, readCalendar } from './calendar';
 import { renderCalendar } from './calendarView';
 import { crest, EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
+import { agendaOf, renderAgenda } from './factions';
 import { families, familyName, layoutFamily, PERSON } from './family';
 import { isFaction, renderWeb, webData } from './web';
 import type { Session } from './sessions';
@@ -279,6 +280,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const joined = new Set([...rels.map((r) => r.path), ...(opts.player ? meta.publicLinks : meta.links).filter((p) => ctx.noteHref(p)), ...opts.mentions.map((n) => n.path)]);
   const webHref = joined.size > 1 && !meta.home ? ctx.webHref?.(meta.path) : null;
   const web = webHref ? `<p class="wa-map-link"><a href="${escapeHtml(webHref)}">See its ${joined.size} connections in the web</a></p>` : '';
+  const agenda = opts.player ? undefined : agendaOf(a.data);
   const mentions = opts.mentions.length
     ? `<section class="wa-mentions"><h2 class="wa-section-title">Mentioned in</h2>${cards(opts.mentions, ctx)}</section>`
     : '';
@@ -286,7 +288,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${mapLink}${map}${stats}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${web}${mentions}</div>
+<div class="wa-main">${quote}${lead}${mapLink}${map}${stats}${agenda ? renderAgenda(agenda, env) : ''}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${web}${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;
