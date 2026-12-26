@@ -1033,3 +1033,22 @@ button.tb-link:hover { text-decoration: underline; }
 .ps-fill { position: absolute; right: 16px; bottom: 14px; padding: 6px 12px; background: rgba(12, 14, 15, 0.8); border: 1px solid #4a5357; border-radius: 3px; color: #cfd3cc; }
 :fullscreen .ps-fill { display: none; }
 @media (prefers-reduced-motion: reduce) { .ps > * { animation: none; } }
+
+/* ---------- Publish ---------- */
+.publish-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0; padding: 12px 14px; background: var(--bg-3); border-left: 3px solid var(--accent); }
+.publish-bar > span { flex: 1 1 260px; color: var(--muted); }
+.publish-bar strong { color: var(--text); overflow-wrap: anywhere; }
+.publish-list { margin: 18px 0; }
+.publish-list summary { cursor: pointer; }
+.publish-list summary strong { font: 400 20px/1.3 var(--display); color: var(--accent-2); }
+.publish-list small { color: var(--muted); }
+.publish-list ul { margin: 6px 0 0; padding: 0; list-style: none; columns: 300px; column-gap: 28px; }
+.publish-list li { break-inside: avoid; padding: 4px 0; border-top: 1px solid var(--line); }
+.publish-list li small { display: block; }
+.publish-setup { display: grid; gap: 10px; max-width: 640px; margin: 14px 0; padding: 14px 16px; border: 1px solid var(--line); }
+.publish-setup p, .publish-setup ol { margin: 0; }
+.publish-setup ol { display: grid; gap: 5px; padding-left: 20px; }
+.publish-setup label { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 10px; }
+.publish-setup > div { display: flex; gap: 8px; }
+@media (max-width: 640px) { .publish-setup label { grid-template-columns: 1fr; gap: 4px; } }
+.publish-setup input { width: 100%; padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; color: var(--text); font: inherit; }

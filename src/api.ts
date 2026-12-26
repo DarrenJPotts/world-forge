@@ -1,4 +1,4 @@
-import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo, ReplaceHit } from '../shared/types';
+import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo, ReplaceHit, PublishState } from '../shared/types';
 import type { ReplaceOptions } from '../shared/replace';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
@@ -158,6 +158,14 @@ export const assistantApi = {
   deleteProvider: (id: string) => req(`/api/assistant/providers/${encodeURIComponent(id)}`, send('DELETE')).then(() => undefined),
   providerStatus: (id: string): Promise<{ ok: boolean; text: string }> => req(`/api/assistant/providers/${encodeURIComponent(id)}/status`).then((r) => r.json()),
   models: (id: string): Promise<string[]> => req(`/api/assistant/providers/${encodeURIComponent(id)}/models`).then((r) => r.json()),
+};
+
+/** The player site: what would change, where it goes, and putting it there. */
+export const publishApi = {
+  state: (): Promise<PublishState> => req('/api/publish').then((r) => r.json()),
+  settings: (s: { repo: string; branch: string; url: string; password?: string }): Promise<PublishState> => req('/api/publish/settings', send('PUT', s)).then((r) => r.json()),
+  publish: (digest: string): Promise<PublishState> => req('/api/publish', send('POST', { digest })).then((r) => r.json()),
+  openFolder: () => req('/api/publish/folder', send('POST')),
 };
 
 /** Find and replace across the vault. */

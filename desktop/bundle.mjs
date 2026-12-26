@@ -4,6 +4,7 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { makeKit } from '../publish/kit.mjs';
 
 const require = createRequire(import.meta.url);
 const info = { build: Date.now(), electron: require('electron/package.json').version.split('.')[0] };
@@ -24,4 +25,6 @@ await build({ ...common, entryPoints: ['desktop/main.ts'], outfile: 'desktop/bui
 await build({ ...common, entryPoints: ['desktop/loader.ts'], outfile: 'desktop/build/loader.cjs' });
 // Beside the editor, so a quick update carries the window icon too.
 fs.copyFileSync('desktop/resources/icon.ico', 'dist/worldforge.ico');
+// What the player site needs, for the app's Publish page.
+await makeKit('dist/site-kit');
 fs.writeFileSync('desktop/build/build.json', JSON.stringify(info) + '\n');

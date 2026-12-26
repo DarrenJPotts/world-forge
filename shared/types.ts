@@ -218,3 +218,29 @@ export interface ReplaceHit {
   sample: string;
   mtime: number;
 }
+
+/** A page that would be different for players if the site were published now. */
+export interface PublishChange {
+  /** The note; null for pages made from many, like the session log. */
+  path: string | null;
+  title: string;
+  /** `hidden`: still in the vault, but no longer for players. `gone`: deleted or moved. */
+  how: 'new' | 'changed' | 'hidden' | 'gone';
+}
+
+export interface PublishState {
+  title: string;
+  folder: string;
+  canOpen: boolean;
+  built: boolean;
+  repo: string;
+  branch: string;
+  url: string;
+  hostSettings: string | null;
+  locked: boolean;
+  lastAt: number | null;
+  total: number;
+  changes: PublishChange[];
+  /** Stands for this list; publishing is refused when it is out of date. */
+  digest: string;
+}

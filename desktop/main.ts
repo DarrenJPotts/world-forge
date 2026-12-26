@@ -367,11 +367,13 @@ async function start() {
     config = configFor(target);
     ({ port } = await startServer(config, {
       staticDir: path.join(running.dir, 'dist'),
+      siteKit: async () => path.join(running.dir, 'dist', 'site-kit'),
       fallback: true,
       desktop: {
         status: desktopStatus,
         restart: () => void restartForUpdate(),
         openWindow: (hash) => openFloat({ hash }),
+        openFolder: (dir) => void shell.openPath(dir),
         setOnTop: (id, on) => {
           const w = BrowserWindow.fromId(id);
           if (!w || w.isDestroyed()) return false;

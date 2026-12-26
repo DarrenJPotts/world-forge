@@ -8,6 +8,7 @@ import type { DesktopStatus, VaultInfo } from '../shared/types';
 import { mountAssistant } from './assistant';
 import { mountTable } from './table';
 import { mountHistory } from './history';
+import { mountPublish } from './publish';
 import { DATA_DIR } from './assistant-providers';
 import { createHash } from 'node:crypto';
 
@@ -24,9 +25,11 @@ export interface DesktopHooks {
   openWindow(hash: string): void;
   /** Keep a window (by its id) above other programs, or stop. False if there is no such window. */
   setOnTop(win: number, on: boolean): boolean;
+  /** Show a folder in the computer's file manager. */
+  openFolder(dir: string): void;
 }
 
-export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks; history?: boolean } = {}): Express {
+export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks; siteKit?: () => Promise<string>; history?: boolean } = {}): Express {
   const vault = new Vault(config.vault, { publish: config.site, watch: opts.watch });
   const app = express();
 
@@ -213,7 +216,9 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
 
   mountAssistant(app, vault);
   mountTable(app, vault);
-  if (opts.history !== false) mountHistory(app, vault, path.join(DATA_DIR, 'history', createHash('sha1').update(vault.root.toLowerCase()).digest('hex').slice(0, 12)));
+  const own = createHash('sha1').update(vault.root.toLowerCase()).digest('hex').slice(0, 12);
+  if (opts.history !== false) mountHistory(app, vault, path.join(DATA_DIR, 'history', own));
+  if (opts.siteKit) mountPublish(app, vault, config.site, path.join(DATA_DIR, 'publish', own), opts.siteKit, opts.desktop?.openFolder);
 
   app.get('/api/file', (req, res, next) => {
     const abs = vault.resolve(pathParam(req));
@@ -247,7 +252,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
  * Start the API on 127.0.0.1. With fallback, a busy port gives way to a free one.
  * Resolves with the port it listens on.
  */
-export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean; desktop?: DesktopHooks } = {}): Promise<{ port: number; close: () => void }> {
+export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean; desktop?: DesktopHooks; siteKit?: () => Promise<string> } = {}): Promise<{ port: number; close: () => void }> {
   const app = createApp(config, opts);
   const listen = (port: number) =>
     new Promise<{ port: number; close: () => void }>((resolve, reject) => {

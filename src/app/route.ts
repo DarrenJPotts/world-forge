@@ -43,6 +43,7 @@ export type Route =
   | { kind: 'families'; path?: string }
   | { kind: 'backups' }
   | { kind: 'replace' }
+  | { kind: 'publish' }
   | { kind: 'sessions' }
   | null;
 
@@ -62,6 +63,7 @@ export function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/graph/')) return { kind: 'graph', path: decodeURIComponent(h.slice(8)) };
   if (h === '#/families' || h.startsWith('#/families/')) return { kind: 'families', path: h.slice(11) ? decodeURIComponent(h.slice(11)) : undefined };
   if (h === '#/screen') return { kind: 'screen' };
+  if (h === '#/publish') return { kind: 'publish' };
   if (h === '#/replace') return { kind: 'replace' };
   if (h === '#/backups') return { kind: 'backups' };
   if (h === '#/sessions') return { kind: 'sessions' };
