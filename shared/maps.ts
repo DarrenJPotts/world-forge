@@ -31,6 +31,8 @@ import { categoryOf, type NoteMeta } from './types';
 
 /** What the map renderer needs from the page (see PageContext in layout.ts). */
 export interface MapContext {
+  /** Every note the viewer may see: finds the maps of pinned places, and the maps above this one. */
+  notes?: NoteMeta[];
   lookup(target: string): NoteMeta | null;
   noteHref(path: string): string | null;
   fileUrl(target: string | null): string | null;
@@ -152,9 +154,149 @@ export function readPins(data: Frontmatter): MapPin[] {
   return pins;
 }
 
-function linkTarget(link: string): string {
+export function linkTarget(link: string): string {
   const m = /^!?\[\[([^\]]+)\]\]$/.exec(link.trim());
   return parseLinkInner(m ? m[1] : link).target;
+}
+
+// ---------------------------------------------------------------------------
+// Maps within maps: a place's pin leads into the place's own map, and back up.
+// ---------------------------------------------------------------------------
+
+const LEAFLET_RE = /^(`{3,}|~{3,})leaflet[^\n]*\n([\s\S]*?)^\1/gm;
+
+/** What a note says as a map, for the index; null for a note that isn't one. `shown` is the body players get. */
+export function mapInfo(data: Frontmatter, body: string, shown: string): NoteMeta['map'] | null {
+  const isMap = String(data.type ?? '').toLowerCase() === 'map';
+  const pins: { to: string; gm?: true }[] = [];
+  const add = (link: string | undefined, gm: boolean) => {
+    const to = link ? linkTarget(link) : '';
+    if (to) pins.push(gm ? { to, gm: true } : { to });
+  };
+  if (isMap) {
+    const fog = readFog(data);
+    for (const p of readPins(data)) add(p.link, !!p.gm || (!!fog && !isRevealed(p.x, p.y, fog)));
+    for (const r of readRegions(data)) add(r.link, !!r.gm);
+  }
+  let blocks = 0;
+  for (const m of body.matchAll(LEAFLET_RE)) {
+    const cfg = parseLeafletBlock(m[2]);
+    if (!cfg.image?.length) continue;
+    blocks++;
+    const hidden = !shown.includes(m[2].trim());
+    for (const line of cfg.marker ?? []) {
+      const [type = '', , , link = ''] = splitMarker(line);
+      if (!/^https?:/i.test(link)) add(link, hidden || GM_MARKER_RE.test(type));
+    }
+  }
+  if (!isMap && !blocks) return null;
+  const of = typeof data.map_of === 'string' && data.map_of.trim() ? linkTarget(data.map_of) : '';
+  return of ? { of, pins } : { pins };
+}
+
+/** "Map of Ashford", "The Ashford Map" → "ashford". */
+const placeName = (s: string) => s.toLowerCase().replace(/^(the )?map of /, '').replace(/ map$/, '').replace(/^the /, '').trim();
+
+interface Atlas {
+  /** Place → its own map. */
+  own: Map<string, NoteMeta>;
+  /** Map → the place it shows. */
+  place: Map<string, NoteMeta>;
+  /** Map → the maps with a pin that leads to it. */
+  above: Map<string, NoteMeta[]>;
+}
+const atlases = new WeakMap<NoteMeta[], { gm?: Atlas; player?: Atlas }>();
+
+function atlasOf(ctx: MapContext, player: boolean): Atlas {
+  const notes = ctx.notes ?? [];
+  const kept = atlases.get(notes) ?? {};
+  atlases.set(notes, kept);
+  const key = player ? 'player' : 'gm';
+  if (kept[key]) return kept[key];
+  const atlas: Atlas = { own: new Map(), place: new Map(), above: new Map() };
+  const seen = new Set(notes.map((n) => n.path));
+  const find = (target: string) => {
+    const n = ctx.lookup(target);
+    return n && seen.has(n.path) ? n : null;
+  };
+  const maps = notes.filter((n) => n.map && !n.drawing);
+  const link = (place: NoteMeta | null, map: NoteMeta) => {
+    if (!place || place.map || place.path === map.path) return;
+    if (!atlas.own.has(place.path)) atlas.own.set(place.path, map);
+    if (!atlas.place.has(map.path)) atlas.place.set(map.path, place);
+  };
+  // What is written wins over what the names say.
+  for (const n of notes) if (n.mapLink) {
+    const map = find(n.mapLink);
+    if (map?.map) link(n, map);
+  }
+  for (const m of maps) if (m.map!.of) link(find(m.map!.of), m);
+  const byName = new Map(notes.filter((n) => !n.map && !n.drawing).map((n) => [placeName(n.title), n]));
+  for (const m of maps) if (!m.map!.of && !atlas.place.has(m.path)) link(byName.get(placeName(m.title)) ?? null, m);
+  const straight: [up: NoteMeta, down: NoteMeta][] = [];
+  const put = (up: NoteMeta, down: NoteMeta) => {
+    const list = atlas.above.get(down.path) ?? [];
+    if (!list.includes(up)) atlas.above.set(down.path, [...list, up]);
+  };
+  for (const m of maps) {
+    for (const p of m.map!.pins) {
+      if (p.gm && player) continue;
+      const to = find(p.to);
+      const inner = to && (to.map ? to : atlas.own.get(to.path));
+      if (!inner || inner.path === m.path) continue;
+      if (to.map) straight.push([m, inner]);
+      else put(m, inner);
+    }
+  }
+  // A pin straight to a map may be a way back someone made by hand: not a way in when that map
+  // already lies above this one. Maps with the most pins are taken as the wider ones.
+  const isAbove = (map: NoteMeta, below: NoteMeta) => {
+    const seenUp = new Set<string>();
+    const queue = [below];
+    for (let n = queue.pop(); n; n = queue.pop()) {
+      if (n.path === map.path) return true;
+      if (seenUp.has(n.path)) continue;
+      seenUp.add(n.path);
+      queue.push(...(atlas.above.get(n.path) ?? []));
+    }
+    return false;
+  };
+  straight.sort((a, b) => b[0].map!.pins.length - a[0].map!.pins.length);
+  for (const [up, down] of straight) if (!isAbove(down, up)) put(up, down);
+  return (kept[key] = atlas);
+}
+
+/** The map of a place, if it has one the viewer may see. */
+export const ownMap = (note: NoteMeta, ctx: MapContext, player: boolean): NoteMeta | null => atlasOf(ctx, player).own.get(note.path) ?? null;
+/** The place a map shows. */
+export const mapPlace = (map: NoteMeta, ctx: MapContext, player: boolean): NoteMeta | null => atlasOf(ctx, player).place.get(map.path) ?? null;
+
+/** The maps above this one, widest first. With several, the way through the most maps. */
+export function mapTrail(map: NoteMeta, ctx: MapContext, player: boolean): NoteMeta[] {
+  const { above } = atlasOf(ctx, player);
+  const done = new Map<string, NoteMeta[]>();
+  const walk = (m: NoteMeta): NoteMeta[] => {
+    const known = done.get(m.path);
+    if (known) return known;
+    done.set(m.path, []); // places that pin each other end here
+    let best: NoteMeta[] = [];
+    for (const up of above.get(m.path) ?? []) {
+      const way = [...walk(up), up];
+      if (way.length > best.length && !way.includes(m) && !way.includes(map)) best = way;
+    }
+    done.set(m.path, best);
+    return best;
+  };
+  return walk(map);
+}
+
+function trailHtml(self: NoteMeta | undefined, ctx: MapContext, player: boolean): string {
+  if (!self) return '';
+  const ups = mapTrail(self, ctx, player).flatMap((m) => {
+    const href = ctx.noteHref(m.path);
+    return href ? [`<a href="${escapeHtml(href)}">${escapeHtml(m.title)}</a>`] : [];
+  });
+  return ups.length ? `<nav class="wa-map-trail" aria-label="Maps around this one">${ups.join('<i aria-hidden="true">›</i>')}<i aria-hidden="true">›</i><span aria-current="page">${escapeHtml(self.title)}</span></nav>` : '';
 }
 
 export const plain = (s: string) =>
@@ -215,7 +357,7 @@ const marker = (glyph: string | null) =>
 const titleCase = (s: string) => s.trim().replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const NOT_A_CATEGORY = new Set(['article', 'map', 'default', 'note', 'page', 'stub']);
 
-export function renderMap(data: Frontmatter, ctx: MapContext, opts: { player: boolean }): string {
+export function renderMap(data: Frontmatter, ctx: MapContext, opts: { player: boolean; self?: NoteMeta }): string {
   if (String(data.type ?? '').toLowerCase() !== 'map') return '';
   const target = imageTarget(data.image);
   const url = target ? ctx.env.resolveFile(target) : null;
@@ -244,6 +386,8 @@ interface DrawPin extends Partial<MapPin> {
 
 interface FigureOpts {
   player: boolean;
+  /** The note the map is on, to know the maps around it. */
+  self?: NoteMeta;
   bounds?: 'auto' | null;
   height?: string | null;
   layers?: { name: string; url: string }[];
@@ -272,13 +416,15 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
     const tag = note?.tags.find((g) => glyphFor(g)) ?? null;
     const cat = note?.type === 'map' ? 'Map' : titleCase(p.type || noteType || tag || (note ? categoryOf(note).kind : 'Place'));
     const glyph = note?.type === 'map' ? 'map' : glyphFor(p.type, noteType, tag, label);
-    return [{ p, i, label, note, href, missing: !!t && !href, cat, glyph }];
+    const own = note ? ownMap(note, ctx, opts.player) : null;
+    const into = own && own.path !== opts.self?.path ? ctx.noteHref(own.path) : null;
+    return [{ p, i, label, note, href, missing: !!t && !href, cat, glyph, into }];
   });
   const catSlug = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   const pinHtml = pins
-    .map(({ p, i, label, note, href, missing, cat, glyph }) => {
-      const cls = ['wa-pin', p.gm && 'wa-pin-gm', missing && 'wa-pin-missing', note?.type === 'map' && 'wa-pin-submap'].filter(Boolean).join(' ');
+    .map(({ p, i, label, note, href, missing, cat, glyph, into }) => {
+      const cls = ['wa-pin', p.gm && 'wa-pin-gm', missing && 'wa-pin-missing', (into || note?.map || note?.type === 'map') && 'wa-pin-submap'].filter(Boolean).join(' ');
       const img = note ? ctx.fileUrl(note.image ?? note.banner) : null;
       const summary = note ? (note.summary ? plain(note.summary) : note.excerpt) : null;
       const pos = p.x != null && p.y != null ? `left:${p.x}%;top:${p.y}%` : 'left:-999px;top:-999px';
@@ -291,6 +437,7 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
         `data-i="${i}"`,
         `data-label="${escapeHtml(label)}"`,
         note ? `data-kind="${escapeHtml(note.type === 'map' ? 'Map · click to explore' : categoryOf(note).kind)}"` : '',
+        into ? `data-map="${escapeHtml(into)}"` : '',
         summary ? `data-summary="${escapeHtml(summary)}"` : '',
         img ? `data-img="${escapeHtml(img)}"` : '',
         p.gm ? 'data-gm="1"' : '',
@@ -330,17 +477,20 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
     const [cx, cy] = centroid(r.points);
     const hidden = !!fog && opts.player && !isRevealed(cx, cy, fog);
     const summary = note ? (note.summary ? plain(note.summary) : note.excerpt) : null;
-    return [{ r, label, note, href, cx, cy, hidden, summary }];
+    const own = note ? ownMap(note, ctx, opts.player) : null;
+    const into = own && own.path !== opts.self?.path ? ctx.noteHref(own.path) : note?.map ? href : null;
+    return [{ r, label, note, href, cx, cy, hidden, summary, into }];
   });
   const regionSvg = regions.length
     ? `<svg class="wa-map-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions
-        .map(({ r, label, note, href, summary }) =>
+        .map(({ r, label, note, href, summary, into }) =>
           [
             `<polygon class="wa-region${r.gm ? ' wa-region-gm' : ''}" points="${r.points.map((p) => p.join(',')).join(' ')}"`,
             r.color ? ` style="--region-color:${r.color}"` : '',
             ` data-src="${r.src}" data-label="${escapeHtml(label || 'Region')}"`,
             note ? ` data-kind="${escapeHtml(categoryOf(note).kind)} · region"` : ' data-kind="Region"',
             href ? ` data-href="${escapeHtml(href)}"` : '',
+            into ? ` data-map="${escapeHtml(into)}"` : '',
             summary ? ` data-summary="${escapeHtml(summary)}"` : '',
             r.gm ? ' data-gm="1"' : '',
             '/>',
@@ -367,7 +517,7 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
     : '';
 
   const height = opts.height && /^\d+(\.\d+)?(px|vh|em|rem)$/.test(opts.height) ? ` style="--map-h:${opts.height}"` : '';
-  return `<figure class="wa-map"${opts.movable ? ' data-own="1"' : ''}${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
+  return `${trailHtml(opts.self, ctx, opts.player)}<figure class="wa-map"${opts.movable ? ' data-own="1"' : ''}${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
 <div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${regionSvg}${fogSvg}${pinHtml}</div></div>
 <div class="wa-map-tools" role="toolbar" aria-label="Map controls"><button type="button" data-act="in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-act="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-act="reset" aria-label="Reset view" title="Reset view">⟲</button><button type="button" data-act="full" aria-label="Full screen" title="Full screen">⛶</button></div>
 ${layers}<div class="wa-map-popup" hidden></div>
@@ -439,7 +589,7 @@ const GM_MARKER_RE = /^(gm|dm|secret|hidden|private)\b/i;
  * named gm/dm/secret/hidden/private are GM-only. Real-world tile maps (no
  * `image:`) need the plugin and are left out.
  */
-export function renderLeaflet(source: string, ctx: MapContext, opts: { player: boolean }): string {
+export function renderLeaflet(source: string, ctx: MapContext, opts: { player: boolean; self?: NoteMeta }): string {
   const cfg = parseLeafletBlock(source);
   // `image: [[A.png]], [[B.png]]` or a list of images: the first is shown, the rest are layers.
   const images = (cfg.image ?? []).flatMap((v) => {
@@ -492,7 +642,7 @@ export function renderLeaflet(source: string, ctx: MapContext, opts: { player: b
     }
     pins.push(pin);
   }
-  return renderMapFigure(url, pins, ctx, { player: opts.player, bounds: bounds ? null : 'auto', height: (cfg.height ?? [])[0] ?? null, layers });
+  return renderMapFigure(url, pins, ctx, { ...opts, bounds: bounds ? null : 'auto', height: (cfg.height ?? [])[0] ?? null, layers });
 }
 
 const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;

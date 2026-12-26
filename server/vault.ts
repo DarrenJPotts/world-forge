@@ -11,6 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { recapSection } from '../shared/sessions';
+import { linkTarget, mapInfo } from '../shared/maps';
 import { parseCanvas, renameInCanvas } from '../shared/canvas';
 import { calendarNote, noteDay, readCalendar } from '../shared/calendar';
 import { searchNotes, type SearchHit } from '../shared/search';
@@ -366,6 +367,9 @@ export class Vault {
           };
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);
           if (recapRaw) meta.recap = { gm: stripHidden(recapRaw, { secrets: false }).trim(), player: stripHidden(recapRaw, { secrets: true }).trim() };
+          const map = mapInfo(data, body, stripHidden(body, { secrets: true }));
+          if (map) meta.map = map;
+          else if (typeof data.map === 'string' && /\[\[/.test(data.map)) meta.mapLink = linkTarget(data.map);
           if (meta.type === 'calendar') meta.calendar = readCalendar(data) ?? undefined;
           if (meta.type === 'quest') meta.quest = questInfo(data, body);
           const combat = combatStats(data.stats, body);

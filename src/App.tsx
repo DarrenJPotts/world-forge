@@ -487,7 +487,7 @@ export default function App() {
       },
       resolveFile: (target) => {
         const p = resolver.file(target);
-        return p ? api.fileUrl(p) : null;
+        return p && !(playerView && /\.canvas$/i.test(p)) ? api.fileUrl(p) : null;
       },
       missingHref: playerView ? undefined : (target) => newHref(target),
       toggleTasks: !playerView,

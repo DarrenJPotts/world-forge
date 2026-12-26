@@ -20,6 +20,10 @@ export interface NoteMeta {
   day?: import('./calendar').Day | null;
   /** For `type: calendar`: the calendar itself. */
   calendar?: import('./calendar').Calendar;
+  /** For a map (`type: map`, or a note with a Leaflet map): the place it shows (`map_of`) and what its pins link to. */
+  map?: { of?: string; pins: { to: string; gm?: true }[] };
+  /** For a place: its own map, when written in the note (`map: "[[…]]"`). */
+  mapLink?: string;
   /** For eras and long events: the year it ends (frontmatter `end`). */
   endYear: number | null;
   /** Opt-in: only notes with `publish: true` reach the player site. */

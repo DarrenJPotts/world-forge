@@ -544,3 +544,10 @@ a.wa-cal-item { color: var(--link); }
 .wa-cal-item.holiday { background: none; padding-left: 0; font-weight: 600; color: var(--gold-pale); }
 .wa-cal-holidays { columns: 2 260px; margin: 0 0 30px; padding: 0; list-style: none; font: 16px/1.8 var(--wa-serif); }
 .wa-cal-holidays li > span:first-child { display: inline-block; min-width: 110px; color: var(--ink-soft); }
+
+/* Maps within maps */
+.wa-map-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 10px; font: 600 14px/1.5 var(--wa-heading); letter-spacing: 0.03em; }
+.wa-map-trail i { font-style: normal; color: var(--ink-soft); }
+.wa-map-trail span { color: var(--ink-soft); }
+.wa-map-link { margin: 0 0 18px; text-align: center; font: 600 15px/1.5 var(--wa-heading); }
+.wa-popup-map { padding: 5px 0; }

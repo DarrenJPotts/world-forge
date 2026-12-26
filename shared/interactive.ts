@@ -466,7 +466,9 @@ function initMap(fig: HTMLElement) {
       `<span class="wa-popup-body">${d.kind ? `<span class="wa-kicker">${esc(d.kind)}</span>` : ''}<strong>${esc(d.label ?? '')}</strong>${
         d.gm ? '<span class="wa-popup-gm">GM-only pin</span>' : ''
       }${d.summary ? `<span class="wa-popup-text">${esc(d.summary)}</span>` : ''}${
-        href ? `<a class="wa-popup-link" href="${esc(href)}">${pin.classList.contains('wa-pin-submap') ? 'Open this map' : 'Read the article'} →</a>` : ''
+        d.map ? `<a class="wa-popup-link wa-popup-map" href="${esc(d.map)}">Go into its map →</a>` : ''
+      }${
+        href && href !== d.map ? `<a class="wa-popup-link" href="${esc(href)}">${!d.map && pin.classList.contains('wa-pin-submap') ? 'Open this map' : 'Read the article'} →</a>` : ''
       }</span><button type="button" class="wa-popup-close" aria-label="Close">×</button>`;
     popup.hidden = false;
     pins.forEach((p) => p.classList.toggle('active', p === pin));
@@ -581,7 +583,14 @@ function initMap(fig: HTMLElement) {
     { passive: false },
   );
   viewport.addEventListener('dblclick', (e) => {
-    if ((e.target as HTMLElement).closest('.wa-pin')) return;
+    // A place with a map of its own: double-click goes straight in.
+    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region');
+    if (pin && (pin.dataset.map || pin.classList.contains('wa-pin-submap'))) {
+      openPopup(pin);
+      popup.querySelector<HTMLAnchorElement>('.wa-popup-link')?.click();
+      return;
+    }
+    if (pin?.classList.contains('wa-pin')) return;
     const r = viewport.getBoundingClientRect();
     zoomAt(2, e.clientX - r.left, e.clientY - r.top, true);
   });

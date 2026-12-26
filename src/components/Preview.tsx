@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { renderArticlePage, renderHomePage, type Category, type PageContext } from '../../shared/layout';
 import { initInteractive, revealSection } from '../../shared/interactive';
-import { addRegion, editFog, type MapPin, type MapRegion } from '../../shared/maps';
-import type { NoteMeta } from '../../shared/types';
+import { addRegion, editFog, ownMap as mapOfPlace, type MapPin, type MapRegion } from '../../shared/maps';
+import { categoryOf, type NoteMeta } from '../../shared/types';
+import { api, noteHref } from '../api';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { calendarNote, daysIn, formatDay, type Calendar, type Day } from '../../shared/calendar';
 import { toggleTask } from '../../shared/markdown';
@@ -10,6 +11,9 @@ import { dragsFile, pictureIn, uploadPicture } from '../uploadPicture';
 import { isHandout } from '../../shared/handout';
 import { HandoutBar } from './Handout';
 import { StartFight } from './FightPage';
+
+/** Notes about somewhere, which could have a map. */
+const isPlace = (n: NoteMeta) => /^(location|settlement|building|place|region|city|town|village|dungeon|country)$/.test(n.type ?? '') || (!n.type && /location|place|settlement/i.test(categoryOf(n).label));
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
@@ -189,6 +193,24 @@ export function Preview(props: {
       setUploadError(`Could not add the picture: ${(e as Error).message}`);
     }
   };
+  /** A map note for this place, beside it: the pin of the place on other maps then leads into it. */
+  const addMap = async (file: File) => {
+    setUploadError('');
+    try {
+      const link = await uploadPicture(file, meta.path, props.files);
+      const taken = new Set(props.files.map((f) => f.toLowerCase()));
+      const base = `${meta.path.replace(/\.md$/i, '')} Map`;
+      let path = `${base}.md`;
+      for (let i = 2; taken.has(path.toLowerCase()); i++) path = `${base} ${i}.md`;
+      const name = meta.path.split('/').pop()!.replace(/\.md$/i, '');
+      const unique = props.files.filter((f) => f.toLowerCase().endsWith(`/${name}.md`.toLowerCase()) || f.toLowerCase() === `${name}.md`.toLowerCase()).length < 2;
+      await api.create(path, `---\ntype: map\nimage: "${link}"\nmap_of: "[[${unique ? name : `${meta.path.replace(/\.md$/i, '')}|${name}`}]]"\n${meta.publish ? 'publish: true\n' : ''}---\n`);
+      await props.onUploaded();
+      window.location.hash = noteHref(path);
+    } catch (e) {
+      setUploadError(`Could not make the map: ${(e as Error).message}`);
+    }
+  };
   // The banner when dropped on the top of the page, the picture anywhere else.
   const dropField = (el: EventTarget | null) => ((el as HTMLElement | null)?.closest?.('.wa-hero') && fields.some((f) => f.key === 'banner') ? 'banner' : fields[0].key);
   // A pasted picture goes to the page under the pointer.
@@ -296,6 +318,12 @@ export function Preview(props: {
                 <button onClick={(e) => (e.stopPropagation(), setDating(true))} title="Place this article on the timeline">
                   {meta.year !== null ? `Timeline: ${meta.date ?? meta.year}` : '+ Add to timeline'}
                 </button>
+              )}
+              {!meta.map && !handout && !isHome && isPlace(meta) && !mapOfPlace(meta, ctx, false) && (
+                <label className="gm-file" title="Choose the map’s picture. It gets a page of its own, and this place’s pin on other maps leads into it." onClick={(e) => e.stopPropagation()}>
+                  + Add its map
+                  <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addMap(f); }} />
+                </label>
               )}
               <button onClick={(e) => (e.stopPropagation(), props.onExport())} title="Save this article as a journal to import into Foundry">Export to Foundry</button>
               {meta.chronology && <span className="muted small">Chronology: {meta.chronology.events.length} events on the timeline.</span>}

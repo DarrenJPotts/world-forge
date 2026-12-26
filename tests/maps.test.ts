@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { glyphFor, movePin, readPins, renderLeaflet, renderMap, type MapContext } from '../shared/maps';
+import { glyphFor, mapInfo, mapPlace, mapTrail, movePin, ownMap, readPins, renderLeaflet, renderMap, type MapContext } from '../shared/maps';
 import type { NoteMeta } from '../shared/types';
 
 const ctx: MapContext = {
@@ -102,4 +102,35 @@ test('fog and region edits write tidy frontmatter', () => {
   raw = addRegion(raw, { name: 'Wold', points: [[1, 2], [3, 4], [5, 6]] });
   assert.match(raw, /regions:\n  - \{name: Wold, points: \[\[1, 2\], \[3, 4\], \[5, 6\]\]\}/);
   assert.ok(raw.endsWith('---\nBody'));
+});
+
+test('maps lead into each other, and back up', () => {
+  const note = (path: string, o: Partial<NoteMeta> = {}) => ({ path, title: path.replace(/^.*\//, '').replace(/\.md$/, ''), type: null, tags: [], aliases: [], summary: null, excerpt: null, image: null, banner: null, drawing: false, ...o }) as unknown as NoteMeta;
+  const leaflet = '```leaflet\nid: a\nimage: [[r.png]]\nmarker: default, 1, 2, [[Oldford]], Oldford\nmarker: gm, 3, 4, [[Lair]], Lair\n```';
+  const notes = [
+    note('World.md', { type: 'map', map: mapInfo({ type: 'map', pins: [{ x: 1, y: 1, link: '[[The Reach]]' }] }, '', '')! }),
+    note('The Reach.md', { type: 'location' }),
+    note('Reach Map.md', { map: mapInfo({}, leaflet, leaflet)! }),
+    note('Oldford.md', { type: 'settlement' }),
+    note('Streets.md', { type: 'map', map: mapInfo({ type: 'map', map_of: '[[Oldford]]', pins: [{ x: 5, y: 5, link: '[[World]]' }] }, '', '')! }),
+    note('Lair.md', { type: 'location', mapLink: 'Depths' }),
+    note('Depths.md', { type: 'map', map: { pins: [] } }),
+  ];
+  const at = (t: string) => notes.find((n) => n.title === t)!;
+  const c: MapContext = { ...ctx, notes, lookup: (t) => notes.find((n) => n.title === t) ?? null, noteHref: (p) => `#${p}` };
+  assert.equal(ownMap(at('The Reach'), c, true), at('Reach Map'));
+  assert.equal(ownMap(at('Oldford'), c, true), at('Streets'));
+  assert.equal(mapPlace(at('Streets'), c, true), at('Oldford'));
+  assert.deepEqual(mapTrail(at('Streets'), c, true).map((n) => n.title), ['World', 'Reach Map']);
+  // The GM's own marker shows the GM the way, never the players.
+  assert.deepEqual(mapTrail(at('Depths'), c, false).map((n) => n.title), ['World', 'Reach Map']);
+  assert.deepEqual(mapTrail(at('Depths'), c, true), []);
+
+  const html = renderLeaflet(leaflet.split('\n').slice(1, -1).join('\n'), c, { player: true, self: at('Reach Map') });
+  assert.match(html, /data-map="#Streets.md"/);
+  assert.match(html, /wa-map-trail[^]*#World.md[^]*aria-current="page">Reach Map/);
+  assert.doesNotMatch(html, /Lair/);
+  // A map players can't see leaves an ordinary pin.
+  const hidden = { ...c, notes: notes.filter((n) => n.title !== 'Streets') };
+  assert.doesNotMatch(renderLeaflet(leaflet.split('\n').slice(1, -1).join('\n'), hidden, { player: true, self: at('Reach Map') }), /data-map/);
 });

@@ -4,7 +4,7 @@
  */
 import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown } from './markdown';
 import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render';
-import { renderLeaflet, renderMap } from './maps';
+import { mapPlace, ownMap, renderLeaflet, renderMap } from './maps';
 import { hasStats, renderStatBlock, renderStatFence } from './statblock';
 import { basename } from './resolver';
 import { calendarNote, formatDay, readCalendar } from './calendar';
@@ -98,12 +98,12 @@ export function findCategoryCover(
 type Crumb = { label: string; href: string };
 
 /** The page's render env, plus native drawing of Obsidian Leaflet maps. */
-function articleEnv(ctx: PageContext, player: boolean, title = 'Stat block'): RenderEnv {
+function articleEnv(ctx: PageContext, player: boolean, title = 'Stat block', self?: NoteMeta): RenderEnv {
   const env: RenderEnv = {
     ...ctx.env,
     dice: true,
     viewer: player ? ctx.viewer ?? null : null,
-    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player }) : lang === 'statblock' ? renderStatFence(source, title, env, player) : null),
+    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player, self }) : lang === 'statblock' ? renderStatFence(source, title, env, player) : null),
   };
   return env;
 }
@@ -223,7 +223,7 @@ export function renderHandout(meta: NoteMeta, raw: string, ctx: PageContext): st
 
 export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
   if (isHandout(meta.type)) return renderHandoutPage(meta, raw, ctx, opts);
-  const env = articleEnv(ctx, opts.player, meta.title);
+  const env = articleEnv(ctx, opts.player, meta.title, meta);
   const a = renderArticle(raw, env, { player: opts.player, name: meta.title });
   // Players only get a stat block that says `public: true`.
   const stats = hasStats(a.data.stats) && (!opts.player || a.data.stats.public === true) ? renderStatBlock(meta.title, a.data.stats, env) : '';
@@ -243,7 +243,12 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
     : '';
   const lead = a.summary ? `<p class="wa-lead">${a.summary}</p>` : '';
   const cal = meta.type === 'calendar' ? readCalendar(a.data) : null;
-  const map = isMap ? renderMap(a.data, ctx, { player: opts.player }) : cal ? renderCalendar(cal, { ...ctx, notes: ctx.notes ?? [] }, { player: opts.player }) : '';
+  const map = isMap ? renderMap(a.data, ctx, { player: opts.player, self: meta }) : cal ? renderCalendar(cal, { ...ctx, notes: ctx.notes ?? [] }, { player: opts.player }) : '';
+
+  // Between a place and its map.
+  const other = meta.map ? mapPlace(meta, ctx, opts.player) : ownMap(meta, ctx, opts.player);
+  const otherHref = other && ctx.noteHref(other.path);
+  const mapLink = otherHref ? `<p class="wa-map-link"><a href="${escapeHtml(otherHref)}">${meta.map ? `Read about ${escapeHtml(other!.title)}` : 'See its map'}</a></p>` : '';
 
   const portrait = !isMap && a.imageUrl ? `<img class="wa-portrait" src="${escapeHtml(a.imageUrl)}" alt="">` : '';
   // Relations written on other notes ("Alder lists me as his child") join the infobox.
@@ -273,7 +278,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${map}${stats}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${mentions}</div>
+<div class="wa-main">${quote}${lead}${mapLink}${map}${stats}<div class="wa-body wa-dropcap">${markDropcap(a.html)}</div>${family}${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;

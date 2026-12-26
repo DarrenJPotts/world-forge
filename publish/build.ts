@@ -185,7 +185,8 @@ async function buildEdition(vault: Vault, index: Awaited<ReturnType<Vault['index
     },
     resolveFile: (target) => {
       const p = resolver.file(target);
-      return p && !p.toLowerCase().endsWith('.md') ? assetUrl(p) : null;
+      // Whiteboards are the game master's own, even when a published note links to one.
+      return p && !/\.(md|canvas)$/i.test(p) ? assetUrl(p) : null;
     },
   };
 

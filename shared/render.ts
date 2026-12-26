@@ -4,7 +4,7 @@ import { dropEmptySections, escapeHtml, renderInline, renderMarkdown, splitFront
 const RESERVED = new Set([
   'type', 'tags', 'aliases', 'publish', 'gm', 'summary', 'title', 'home', 'image', 'banner', 'cover',
   'cssclasses', 'cssclass', 'order', 'position', 'quote', 'quote_author', 'quote-author', 'pins',
-  'year', 'excalidraw-plugin', 'recap', 'reveal_to', 'timeline', 'stats', 'place', 'image_aspect', 'fog', 'revealed', 'regions', 'layers',
+  'year', 'excalidraw-plugin', 'recap', 'reveal_to', 'timeline', 'stats', 'place', 'image_aspect', 'fog', 'revealed', 'regions', 'layers', 'map_of',
 ]);
 
 /** A calendar note's own keys are drawn as a calendar (calendarView.ts). */
