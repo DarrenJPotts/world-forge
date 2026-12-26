@@ -65,3 +65,9 @@ test('tabs for notes that no longer exist are dropped, but never the one in view
   const t = pruneMissing({ ...three(), active: 'a' }, () => false);
   assert.deepEqual(show(t), [`*${A}`, C]);
 });
+
+test('tabs for folders that no longer exist are dropped too', () => {
+  const folder = (id: string, path: string) => ({ id, hash: `#/folder/${encodeURIComponent(path)}` });
+  const t = { tabs: [folder('a', '04 - NPCs'), folder('b', 'Gone/Sub'), folder('c', 'Also gone')], active: 'c' };
+  assert.deepEqual(pruneMissing(t, (p, isFolder) => isFolder && p === '04 - NPCs').tabs.map((x) => x.id), ['a', 'c']);
+});

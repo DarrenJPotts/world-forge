@@ -101,12 +101,13 @@ export function restore(saved: Tabs, current: Tabs): Tabs {
   return t;
 }
 
-/** Drop tabs for notes that no longer exist (deleted or renamed), except the one in view. */
-export function pruneMissing(t: Tabs, exists: (path: string) => boolean): Tabs {
+/** Drop tabs for notes and folders that no longer exist (deleted or renamed), except the one in view. */
+export function pruneMissing(t: Tabs, exists: (path: string, isFolder: boolean) => boolean): Tabs {
   const tabs = t.tabs.filter((tab) => {
-    if (tab.id === t.active || !tab.hash.startsWith('#/note/')) return true;
+    const m = /^#\/(note|folder)\/(.+)$/.exec(tab.hash);
+    if (tab.id === t.active || !m) return true;
     try {
-      return exists(decodeURIComponent(tab.hash.slice(7)));
+      return exists(decodeURIComponent(m[2]), m[1] === 'folder');
     } catch {
       return true;
     }

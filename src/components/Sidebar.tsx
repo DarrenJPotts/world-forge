@@ -1,131 +1,46 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { noteHref } from '../api';
-import { categoryTree, nodeOfNote, type Category, type CategoryNode } from '../../shared/layout';
+import { folderHref, noteHref } from '../api';
+import { categoryTree, nodeOfFolder, nodeOfNote, type Category, type CategoryNode } from '../../shared/layout';
 import type { NoteMeta } from '../../shared/types';
 import { folderState, rulesFrom, type Override, type VisibilityInfo, type VisibilityRules } from '../../shared/visibility';
 
-interface Folder {
-  name: string;
-  path: string;
-  folders: Map<string, Folder>;
-  notes: NoteMeta[];
-}
-
-function buildTree(notes: NoteMeta[]): Folder {
-  const root: Folder = { name: '', path: '', folders: new Map(), notes: [] };
-  for (const n of notes) {
-    const parts = n.path.split('/');
-    parts.pop();
-    let cur = root;
-    for (const p of parts) {
-      let next = cur.folders.get(p);
-      if (!next) {
-        next = { name: p, path: cur.path ? `${cur.path}/${p}` : p, folders: new Map(), notes: [] };
-        cur.folders.set(p, next);
-      }
-      cur = next;
-    }
-    cur.notes.push(n);
-  }
-  return root;
-}
-
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
 /**
- * Which category groups are expanded: remembered, and opened to show where you are.
- * `slug` is the category to show; `page` changes with every page you open.
+ * Which rows of a tree are open: remembered, and opened to show where you are. `target` is
+ * the slash-separated path of the entry to show; `page` changes with every page you open.
  */
-function useExpanded(slug: string | null, page: string | null) {
+function useExpanded(storageKey: string, target: string | null, page: string | null) {
   const [open, setOpen] = useState<Set<string>>(() => {
     try {
-      return new Set(JSON.parse(localStorage.getItem('wf.openCategories') ?? '[]') as string[]);
+      return new Set(JSON.parse(localStorage.getItem(storageKey) ?? '[]') as string[]);
     } catch {
       return new Set();
     }
   });
   const save = (next: Set<string>) => {
     setOpen(next);
-    localStorage.setItem('wf.openCategories', JSON.stringify([...next]));
+    localStorage.setItem(storageKey, JSON.stringify([...next]));
   };
-  // Navigating into a section opens its parents once; you can still close them.
+  // Going to a page opens its parents once; you can still close them.
   useEffect(() => {
-    if (!slug) return;
-    const parts = slug.split('/');
+    if (!target) return;
+    const parts = target.split('/');
     const parents = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
-    setOpen((prev) => {
-      if (parents.every((p) => prev.has(p))) return prev;
-      const next = new Set(prev);
-      parents.forEach((p) => next.add(p));
-      localStorage.setItem('wf.openCategories', JSON.stringify([...next]));
-      return next;
-    });
-  }, [slug, page]);
-  const toggle = (slugPath: string) => {
+    if (!parents.every((p) => open.has(p))) save(new Set([...open, ...parents]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, page]);
+  const toggle = (path: string) => {
     const next = new Set(open);
-    if (next.has(slugPath)) next.delete(slugPath);
-    else next.add(slugPath);
+    if (next.has(path)) next.delete(path);
+    else next.add(path);
     save(next);
   };
   return { open, toggle };
-}
-
-/** One row of the category tree: an arrow to expand or collapse it, and the name to open it. */
-function CategoryLink(props: { node: CategoryNode; currentHash: string | null; /** The category of the open note. */ noteSlug: string | null; depth: number; open: Set<string>; toggle: (slugPath: string) => void; onNewIn?: (folder?: string, type?: string) => void }) {
-  const { node, currentHash, noteSlug, depth, open, toggle, onNewIn } = props;
-  const href = `#/category/${node.slugPath}`;
-  const hasChildren = node.children.length > 0;
-  const expanded = hasChildren && open.has(node.slugPath);
-  const current = currentHash === href ? 'page' : noteSlug === node.slugPath ? 'true' : undefined;
-  return (
-    <>
-      <div className={`cat-row ${current ? 'current' : ''}`} style={{ paddingLeft: 4 + depth * 14 }}>
-        {hasChildren ? (
-          <button
-            type="button"
-            className={`cat-toggle ${expanded ? 'open' : ''}`}
-            aria-expanded={expanded}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.label}`}
-            onClick={() => toggle(node.slugPath)}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-          </button>
-        ) : (
-          <span className="cat-toggle-spacer" />
-        )}
-        <a href={href} className="cat-link" aria-current={current}>
-          <span className="cat-name">{node.label}</span>
-          <span className="count">{node.total}</span>
-        </a>
-        {onNewIn && (node.folder || node.type) && (
-          <button
-            type="button"
-            className="row-add"
-            title={node.folder ? `New article or folder in “${node.label}”` : `New article in “${node.label}”`}
-            aria-label={`New in ${node.label}`}
-            onClick={() => (node.folder ? onNewIn(node.folder) : onNewIn(undefined, node.type!))}
-          >
-            {PLUS}
-          </button>
-        )}
-      </div>
-      {expanded && (
-        <div className="cat-children" role="group">
-          {node.children.map((c) => (
-            <CategoryLink key={c.slugPath} node={c} currentHash={currentHash} noteSlug={noteSlug} depth={depth + 1} open={open} toggle={toggle} onNewIn={onNewIn} />
-          ))}
-        </div>
-      )}
-    </>
-  );
 }
 
 // Eye toggles (player visibility) for folders and notes in the Files tab.
 interface VisibilityCtx {
   rules: VisibilityRules;
   set: (path: string, state: Override | null) => void;
-  rename: (path: string, isFolder: boolean) => void;
-  newIn: (folder: string) => void;
 }
 const Visibility = createContext<VisibilityCtx | null>(null);
 
@@ -193,57 +108,101 @@ function NoteEye({ note }: { note: NoteMeta }) {
   );
 }
 
-function NoteLink({ note, current, eye }: { note: NoteMeta; current: boolean; eye?: boolean }) {
+/** A tree in the sidebar: World's categories, or Files' folders with their notes. */
+interface Tree {
+  hrefOf: (node: CategoryNode) => string;
+  open: Set<string>;
+  toggle: (path: string) => void;
+  /** The row to highlight, and whether it is the open page itself or only holds it. */
+  here: string | null;
+  hereIsPage: boolean;
+  /** Files: list the notes too, with the eyes and the right-click menu for folders. */
+  files: boolean;
+  currentPath: string | null;
+  onNewIn?: (folder?: string, type?: string) => void;
+}
+
+const indent = (depth: number) => ({ paddingLeft: 4 + depth * 14 });
+
+/** One category or folder: the arrow expands or collapses it, the name opens its page. */
+function TreeRow({ node, depth, tree }: { node: CategoryNode; depth: number; tree: Tree }) {
+  const v = useContext(Visibility);
   const openMenu = useContext(RowMenu);
-  const status = note.gm ? 'gm' : note.publish ? 'public' : 'private';
-  const statusLabel = note.gm ? 'GM only' : note.publish ? 'Published' : 'Private';
-  const link = (
-    <a href={noteHref(note.path)} className={`note-link ${current ? 'current' : ''}`} aria-current={current ? 'page' : undefined} onContextMenu={openMenu ? (e) => openMenu(e, note.path, false) : undefined}>
-      <span className={`dot ${status}`} title={statusLabel} aria-label={statusLabel} />
-      <span className="note-title">{note.title}</span>
-    </a>
-  );
-  if (!eye) return link;
+  const notes = tree.files ? node.notes : [];
+  const canOpen = node.children.length + notes.length > 0;
+  const expanded = canOpen && tree.open.has(node.slugPath);
+  const current = tree.here === node.slugPath;
+  const hidden = tree.files && v && node.folder && folderState(node.folder, v.rules).state === 'hidden';
+  const { onNewIn } = tree;
   return (
-    <div className="note-row">
-      {link}
-      <NoteEye note={note} />
+    <div className={hidden ? 'vis-hidden' : undefined}>
+      <div
+        className={`cat-row ${current ? 'current' : ''}`}
+        style={indent(depth)}
+        onContextMenu={tree.files && openMenu && node.folder ? (e) => openMenu(e, node.folder!, true) : undefined}
+      >
+        {canOpen ? (
+          <button
+            type="button"
+            className={`cat-toggle ${expanded ? 'open' : ''}`}
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.label}`}
+            onClick={() => tree.toggle(node.slugPath)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+          </button>
+        ) : (
+          <span className="cat-toggle-spacer" />
+        )}
+        <a href={tree.hrefOf(node)} className="cat-link" title={node.label} aria-current={current ? (tree.hereIsPage ? 'page' : 'true') : undefined}>
+          <span className="cat-name">{node.label}</span>
+          <span className="count">{node.total}</span>
+        </a>
+        {onNewIn && (node.folder || node.type) && (
+          <button
+            type="button"
+            className="row-add"
+            title={node.folder ? `New article or folder in “${node.label}”` : `New article in “${node.label}”`}
+            aria-label={`New in ${node.label}`}
+            onClick={() => (node.folder ? onNewIn(node.folder) : onNewIn(undefined, node.type!))}
+          >
+            {PLUS}
+          </button>
+        )}
+        {tree.files && node.folder && <FolderEye path={node.folder} />}
+      </div>
+      {expanded && (
+        <div className="cat-children" role="group">
+          <TreeRows nodes={node.children} notes={notes} depth={depth + 1} tree={tree} />
+        </div>
+      )}
     </div>
   );
 }
 
-function FolderView({ folder, currentPath, depth }: { folder: Folder; currentPath: string | null; depth: number }) {
-  const v = useContext(Visibility);
-  const openMenu = useContext(RowMenu);
-  const folders = [...folder.folders.values()].sort((a, b) => collator.compare(a.name, b.name));
-  const notes = [...folder.notes].sort((a, b) => collator.compare(a.title, b.title));
+/** Subfolders first, then notes. */
+function TreeRows({ nodes, notes, depth, tree }: { nodes: CategoryNode[]; notes: NoteMeta[]; depth: number; tree: Tree }) {
   return (
     <>
-      {folders.map((f) => (
-        <details key={f.name} open={depth === 0 && !f.name.startsWith('_')} className={v && folderState(f.path, v.rules).state === 'hidden' ? 'vis-hidden' : undefined}>
-          <summary onContextMenu={openMenu ? (e) => openMenu(e, f.path, true) : undefined}>
-            <span className="folder-name">{f.name}</span>
-            {v && (
-              <button type="button" className="folder-rename" title={`Rename or move “${f.name}” (links update automatically)`} aria-label={`Rename ${f.name}`} onClick={(e) => (stop(e), v.rename(f.path, true))}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
-              </button>
-            )}
-            {v && (
-              <button type="button" className="row-add" title={`New article or folder in “${f.name}”`} aria-label={`New in ${f.name}`} onClick={(e) => (stop(e), v.newIn(f.path))}>
-                {PLUS}
-              </button>
-            )}
-            <FolderEye path={f.path} />
-          </summary>
-          <div className="folder-children">
-            <FolderView folder={f} currentPath={currentPath} depth={depth + 1} />
-          </div>
-        </details>
-      ))}
-      {notes.map((n) => (
-        <NoteLink key={n.path} note={n} current={n.path === currentPath} eye />
-      ))}
+      {nodes.map((c) => <TreeRow key={c.slugPath} node={c} depth={depth} tree={tree} />)}
+      {notes.map((n) => <NoteRow key={n.path} note={n} depth={depth} current={n.path === tree.currentPath} />)}
     </>
+  );
+}
+
+/** One note, lined up with the folders around it: its dot sits where a folder has its arrow. */
+function NoteRow({ note, current, depth }: { note: NoteMeta; current: boolean; depth: number }) {
+  const openMenu = useContext(RowMenu);
+  const status = note.gm ? 'gm' : note.publish ? 'public' : 'private';
+  const statusLabel = note.gm ? 'GM only' : note.publish ? 'Published' : 'Private';
+  return (
+    <div className={`cat-row ${current ? 'current' : ''}`} style={indent(depth)} onContextMenu={openMenu ? (e) => openMenu(e, note.path, false) : undefined}>
+      <a href={noteHref(note.path)} className="cat-link cat-note" title={note.title} aria-current={current ? 'page' : undefined}>
+        <span className="cat-dot"><span className={`dot ${status}`} title={statusLabel} aria-label={statusLabel} /></span>
+        <span className="cat-name">{note.title}</span>
+      </a>
+      <NoteEye note={note} />
+    </div>
   );
 }
 
@@ -252,6 +211,8 @@ export function Sidebar(props: {
   visible: boolean;
   vaultName: string;
   notes: NoteMeta[];
+  /** The vault's folders, for the Files tab. */
+  folders: CategoryNode;
   categories: Category[];
   /** Off in Player view, as on the published site. */
   subfolders: boolean;
@@ -300,16 +261,37 @@ export function Sidebar(props: {
   }, [menu]);
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'world' | 'files'>(() => (localStorage.getItem('wf.tab') as 'world' | 'files') || 'world');
-  const tree = useMemo(() => buildTree(props.notes), [props.notes]);
   const visCtx = useMemo<VisibilityCtx | null>(
-    () => (props.visibility && props.onNewIn ? { rules: rulesFrom(props.visibility), set: props.onVisibility, rename: props.onRename, newIn: props.onNewIn } : null),
-    [props.visibility, props.onVisibility, props.onRename, props.onNewIn],
+    () => (props.visibility && props.onNewIn ? { rules: rulesFrom(props.visibility), set: props.onVisibility } : null),
+    [props.visibility, props.onVisibility, props.onNewIn],
   );
   const trees = useMemo(() => props.categories.map((c) => categoryTree(c, props.subfolders)), [props.categories, props.subfolders]);
-  // The World tab lists categories, not notes, so an open note is shown by its category.
-  const noteSlug = useMemo(() => (props.currentPath ? nodeOfNote(trees, props.currentPath)?.slugPath ?? null : null), [trees, props.currentPath]);
-  const page = props.currentPath ?? props.currentHash;
-  const expanded = useExpanded(noteSlug ?? props.currentHash?.match(/^#\/category\/(.+)$/)?.[1] ?? null, page);
+  // Where you are, in each tree. World lists categories, not notes, so an open note is shown by
+  // its category; a folder's page and a category's page show each other's row where they match.
+  const { currentPath, currentHash, folders } = props;
+  const here = useMemo(() => {
+    const route = /^#\/(category|folder)\/(.+)$/.exec(currentHash ?? '');
+    const at = route ? decodeURIComponent(route[2]) : null;
+    if (currentPath) return { world: nodeOfNote(trees, currentPath)?.slugPath ?? null, files: null, page: null };
+    if (!route || !at) return { world: null, files: null, page: null };
+    if (route[1] === 'folder') return { world: nodeOfFolder(trees, at)?.slugPath ?? null, files: nodeOfFolder([folders], at)?.slugPath ?? null, page: 'files' };
+    const find = (nodes: CategoryNode[]): CategoryNode | null => nodes.reduce<CategoryNode | null>((hit, n) => hit ?? (n.slugPath === at ? n : find(n.children)), null);
+    return { world: at, files: find(trees)?.folder ?? null, page: 'world' };
+  }, [trees, folders, currentPath, currentHash]);
+  const page = currentPath ?? currentHash;
+  const world = useExpanded('wf.openCategories', here.world, page);
+  const files = useExpanded('wf.openFolders', currentPath ?? here.files, page);
+  const isFiles = tab === 'files';
+  const tree: Tree = {
+    hrefOf: isFiles ? (n) => folderHref(n.slugPath) : (n) => `#/category/${n.slugPath}`,
+    open: isFiles ? files.open : world.open,
+    toggle: isFiles ? files.toggle : world.toggle,
+    here: isFiles ? here.files : here.world,
+    hereIsPage: here.page === tab,
+    files: isFiles,
+    currentPath,
+    onNewIn: props.onNewIn,
+  };
 
   const switchTab = (t: 'world' | 'files') => {
     setTab(t);
@@ -336,7 +318,6 @@ export function Sidebar(props: {
     const box = treeRef.current;
     const row = box?.querySelector<HTMLElement>('.current');
     if (!box || !row) return;
-    for (let d = row.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     const b = box.getBoundingClientRect();
     const r = row.getBoundingClientRect();
     if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
@@ -367,10 +348,11 @@ export function Sidebar(props: {
         </div>
       )}
       <RowMenu.Provider value={openMenu}>
+      <Visibility.Provider value={visCtx}>
       <div className="tree" ref={treeRef}>
         {results ? (
-          results.length ? results.map((n) => <NoteLink key={n.path} note={n} current={n.path === props.currentPath} />) : <div className="muted pad">No matches</div>
-        ) : tab === 'world' ? (
+          results.length ? results.map((n) => <NoteRow key={n.path} note={n} depth={0} current={n.path === currentPath} />) : <div className="muted pad">No matches</div>
+        ) : (
           <div className="world-nav">
             {props.homePath ? navLink(noteHref(props.homePath), 'Home') : null}
             {navLink('#/world', 'World overview')}
@@ -378,15 +360,12 @@ export function Sidebar(props: {
             {navLink('#/sessions', 'Session log')}
             {navLink('#/graph', 'Relationships')}
             {props.subfolders && navLink('#/health', 'Vault health')}
-            <div className="nav-heading">Categories</div>
-            {trees.map((t) => <CategoryLink key={t.slugPath} node={t} currentHash={props.currentHash} noteSlug={noteSlug} depth={0} open={expanded.open} toggle={expanded.toggle} onNewIn={props.onNewIn} />)}
+            <div className="nav-heading">{isFiles ? 'Folders' : 'Categories'}</div>
+            <TreeRows key={tab} nodes={isFiles ? folders.children : trees} notes={isFiles ? folders.notes : []} depth={0} tree={tree} />
           </div>
-        ) : (
-          <Visibility.Provider value={visCtx}>
-            <FolderView folder={tree} currentPath={props.currentPath} depth={0} />
-          </Visibility.Provider>
         )}
       </div>
+      </Visibility.Provider>
       </RowMenu.Provider>
       {menu && (
         <div className="tab-menu" style={{ left: menu.x, top: menu.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>

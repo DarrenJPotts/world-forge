@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, newHref, noteHref } from './api';
+import { api, newHref, folderHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
-import { categorize, findCategoryCover, findCategoryNode, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
+import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
 import { relationIndex } from '../shared/relations';
 import { sessionList } from '../shared/sessions';
 import { samePlayer } from '../shared/markdown';
@@ -61,6 +61,7 @@ type Route =
   | { kind: 'note'; path: string }
   | { kind: 'new'; title: string }
   | { kind: 'category'; slug: string }
+  | { kind: 'folder'; path: string }
   | { kind: 'timeline' }
   | { kind: 'world' }
   | { kind: 'health' }
@@ -72,6 +73,7 @@ function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/note/')) return { kind: 'note', path: decodeURIComponent(h.slice(7)) };
   if (h.startsWith('#/new/')) return { kind: 'new', title: decodeURIComponent(h.slice(6)) };
   if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
+  if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
   if (h === '#/timeline') return { kind: 'timeline' };
   if (h === '#/world') return { kind: 'world' };
   if (h === '#/health') return { kind: 'health' };
@@ -80,7 +82,7 @@ function parseHash(h = window.location.hash): Route {
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
+type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -281,7 +283,7 @@ export default function App() {
     [refreshIndex],
   );
 
-  // Hash routing: #/note/<path>, #/new/<title>, #/category/<slug>, #/timeline, #/world
+  // Hash routing: #/note/<path>, #/new/<title>, #/category/<slug>, #/folder/<path>, #/timeline, #/world
   useEffect(() => {
     let lastHash = '';
     const onHash = () => {
@@ -295,6 +297,7 @@ export default function App() {
       if (r) setTabs((t) => navigate(t, window.location.hash));
       if (r?.kind === 'note') openPath(r.path);
       else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
+      else if (r?.kind === 'folder') flush().then(() => setView({ kind: 'folder', path: r.path }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
       else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health' }));
@@ -490,10 +493,19 @@ export default function App() {
   const recent = useMemo(() => [...visibleNotes].filter((n) => n !== homeMeta).sort((a, b) => b.mtime - a.mtime).slice(0, 8), [visibleNotes, homeMeta]);
   const homeData = useMemo(() => ({ categories, recent }), [categories, recent]);
 
-  const categoryNode = useMemo(
-    () => (view.kind === 'category' && ctx ? findCategoryNode(categories, view.slug, ctx.subfolders) : null),
-    [view, categories, ctx],
-  );
+  // The Files tab's tree, and each folder's own page.
+  const folders = useMemo(() => folderTree(playerView ? visibleNotes : index?.notes ?? []), [index, playerView, visibleNotes]);
+  const categoryNodes = useMemo(() => allCategoryNodes(categories), [categories]);
+  // The category or folder in view.
+  const categoryNode = useMemo(() => {
+    if (view.kind === 'folder') return nodeOfFolder([folders], view.path);
+    return view.kind === 'category' && ctx ? findCategoryNode(categories, view.slug, ctx.subfolders) : null;
+  }, [view, categories, ctx, folders]);
+  // Folder pages share their cover with the category page for the same folder.
+  const coverSlug = useCallback((node: { slugPath: string; folder: string | null }) => {
+    if (node.slugPath !== node.folder) return node.slugPath;
+    return categoryNodes.find((c) => c.folder === node.folder)?.slugPath ?? null;
+  }, [categoryNodes]);
   // ---- Tabs ----
   // Bring back last time's tabs for this vault once it's known, keeping the page now in view.
   useEffect(() => {
@@ -510,7 +522,8 @@ export default function App() {
   useEffect(() => {
     if (!index) return;
     const paths = new Set(index.notes.map((n) => n.path.toLowerCase()));
-    setTabs((t) => pruneMissing(t, (p) => paths.has(p.toLowerCase())));
+    const dirs = new Set([...paths].flatMap((p) => p.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'))));
+    setTabs((t) => pruneMissing(t, (p, isFolder) => (isFolder ? dirs : paths).has(p.toLowerCase())));
   }, [index]);
 
   const showHash = (hash: string) => {
@@ -814,6 +827,10 @@ export default function App() {
         const node = ctx ? findCategoryNode(categories, route.slug, ctx.subfolders) : null;
         return { title: node?.label ?? route.slug, detail: 'Category' };
       }
+      if (route?.kind === 'folder') {
+        const cut = route.path.lastIndexOf('/');
+        return { title: route.path.slice(cut + 1), detail: cut > 0 ? route.path.slice(0, cut) : 'Folder' };
+      }
       if (route) return { title: PAGE_TITLES[route.kind] ?? route.kind, detail: 'Page' };
       return { title: hash };
     },
@@ -827,10 +844,11 @@ export default function App() {
     if (tab) document.title = `${tabTitle(tab.hash).title} — Worldforge`;
   }, [tabs, tabTitle]);
 
-  const coverChosen = categoryNode ? index?.categoryImages[categoryNode.slugPath] ?? null : null;
+  const coverKey = categoryNode ? coverSlug(categoryNode) : null;
+  const coverChosen = coverKey ? index?.categoryImages[coverKey] ?? null : null;
   const coverPath =
     categoryNode && index
-      ? findCategoryCover(categoryNode.slugPath, categoryNode.folder, { chosen: index.categoryImages, files: index.files, notes: index.notes, visible: isVisible })
+      ? findCategoryCover(coverKey ?? '', categoryNode.folder, { chosen: index.categoryImages, files: index.files, notes: index.notes, visible: isVisible })
       : null;
   const [coverPicker, setCoverPicker] = useState(false);
   const setCover = async (slugPath: string, image: string | null) => {
@@ -849,9 +867,14 @@ export default function App() {
     if (view.kind === 'graph') return renderRelationsPage(ctx);
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
     if (view.kind === 'world') return renderHomePage(null, ctx, { player: playerView, categories, recent }).html;
+    if (view.kind === 'folder') {
+      const node = nodeOfFolder([folders], view.path);
+      if (!node) return `<div class="wa-article"><div class="wa-layout no-sidebar"><p class="wa-empty">${playerView ? 'Nothing in this folder is visible to players.' : 'This folder has no notes, or no longer exists.'}</p></div></div>`;
+      return renderCategoryPage(node, { ...ctx, categoryHref: folderHref, categoryImage: (path, folder) => ctx.categoryImage?.(coverSlug({ slugPath: path, folder }) ?? '', folder) ?? null });
+    }
     const node = findCategoryNode(categories, view.slug, ctx.subfolders);
     return node ? renderCategoryPage(node, ctx) : `<div class="wa-article"><div class="wa-layout no-sidebar"><p class="wa-empty">No articles in this category${playerView ? ' are visible to players' : ''}.</p></div></div>`;
-  }, [ctx, view, visibleNotes, categories, playerView, recent, index]);
+  }, [ctx, view, visibleNotes, categories, playerView, recent, index, folders, coverSlug]);
 
   const noteTitles = useMemo(() => [...new Set((index?.notes ?? []).filter((n) => !n.drawing).map((n) => n.title))].sort(), [index]);
 
@@ -894,7 +917,11 @@ export default function App() {
     await refreshIndex();
     setHealthKey((k) => k + 1);
     const current = docRef.current?.path;
-    if (current) {
+    if (view.kind !== 'note') {
+      // On another page: stay there, following a renamed folder. The note behind it is read again when opened.
+      setDoc(null);
+      if (view.kind === 'folder' && (view.path + '/').toLowerCase().startsWith(from.toLowerCase() + '/')) window.location.hash = folderHref(to + view.path.slice(from.length));
+    } else if (current) {
       const next = renames.get(current) ?? current;
       // Reopen the current note: it may have moved, or had its links rewritten.
       if (next !== current) window.location.hash = noteHref(next);
@@ -924,7 +951,11 @@ export default function App() {
     if (cur && inside(cur.path)) {
       lastSent.current.delete(cur.path.toLowerCase());
       setDoc(null);
-      window.location.hash = homeHash();
+      if (view.kind === 'note') window.location.hash = homeHash();
+    }
+    if (isFolder && view.kind === 'folder' && inside(view.path + '/')) {
+      const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      window.location.hash = parent ? folderHref(parent) : homeHash();
     }
     await refreshIndex();
     setHealthKey((k) => k + 1);
@@ -967,6 +998,7 @@ export default function App() {
         visible={sidebarOpen}
         vaultName={info?.name ?? 'Vault'}
         notes={index?.notes ?? []}
+        folders={folders}
         categories={categories}
         subfolders={!playerView}
         visibility={index?.visibility ?? null}
@@ -1048,7 +1080,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -1132,7 +1164,7 @@ export default function App() {
           </div>
         ) : !showingNote && pageHtml ? (
           <div className="workspace mode-read page-with-tools">
-            {view.kind === 'category' && !playerView && categoryNode && (
+            {(view.kind === 'category' || view.kind === 'folder') && !playerView && categoryNode && (
               <div className="page-tools">
                 {!categoryNode.folder && categoryNode.type && <button onClick={() => setNewNote({ title: '', type: categoryNode.type! })}>+ New article here</button>}
                 {categoryNode.folder && (
@@ -1141,7 +1173,7 @@ export default function App() {
                     <button onClick={() => setNewNote({ title: '', folder: categoryNode.folder!, kind: 'folder' })}>+ New folder</button>
                   </>
                 )}
-                <button onClick={() => setCoverPicker(true)}>{coverPath ? 'Change cover image' : '+ Cover image'}</button>
+                {coverKey && <button onClick={() => setCoverPicker(true)}>{coverPath ? 'Change cover image' : '+ Cover image'}</button>}
                 <span className="muted small">
                   {coverChosen
                     ? 'Shown on this section’s tile and banner, and to players for top-level categories.'
@@ -1149,14 +1181,14 @@ export default function App() {
                       ? `Using ${coverPath} automatically.`
                       : 'Or put a cover.png in the folder, or give its folder note an image.'}
                 </span>
-                {coverPicker && (
+                {coverPicker && coverKey && (
                   <ImagePicker
                     title={`Cover image for “${categoryNode.label}”`}
                     files={index?.files ?? []}
                     notePath={categoryNode.folder ? `${categoryNode.folder}/_.md` : null}
                     current={{ '': coverChosen }}
-                    onPick={(p) => setCover(categoryNode.slugPath, p)}
-                    onRemove={() => setCover(categoryNode.slugPath, null)}
+                    onPick={(p) => setCover(coverKey, p)}
+                    onRemove={() => setCover(coverKey, null)}
                     onUploaded={refreshIndex}
                     onClose={() => setCoverPicker(false)}
                   />
