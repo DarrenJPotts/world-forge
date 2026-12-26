@@ -16,7 +16,9 @@ export function RenameDialog(props: {
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const slash = props.path.lastIndexOf('/');
-  const [name, setName] = useState(() => (slash >= 0 ? props.path.slice(slash + 1) : props.path).replace(props.isFolder ? /$^/ : /\.md$/i, ''));
+  // The ending stays as it is: .md for a note, .canvas for a whiteboard.
+  const ext = props.isFolder ? '' : /\.canvas$/i.exec(props.path)?.[0] ?? '.md';
+  const [name, setName] = useState(() => (slash >= 0 ? props.path.slice(slash + 1) : props.path).replace(props.isFolder ? /$^/ : /\.(md|canvas)$/i, ''));
   const [folder, setFolder] = useState(slash >= 0 ? props.path.slice(0, slash) : '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,10 +28,10 @@ export function RenameDialog(props: {
   }, []);
 
   const target = useMemo(() => {
-    const clean = name.trim().replace(/\.md$/i, '');
+    const clean = name.trim().replace(/\.(md|canvas)$/i, '');
     const dir = folder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-    return clean ? [dir, props.isFolder ? clean : `${clean}.md`].filter(Boolean).join('/') : '';
-  }, [name, folder, props.isFolder]);
+    return clean ? [dir, clean + ext].filter(Boolean).join('/') : '';
+  }, [name, folder, ext]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,7 +64,7 @@ export function RenameDialog(props: {
           </datalist>
         </label>
         <p className="muted small">
-          Links to {props.isFolder ? 'everything in this folder' : 'this note'} are updated across the vault. New path: <code>{target || '…'}</code>
+          Links to {props.isFolder ? 'everything in this folder' : ext === '.md' ? 'this note' : 'this board'} are updated across the vault. New path: <code>{target || '…'}</code>
         </p>
         {error && <p className="form-error">{error}</p>}
         <div className="dialog-actions">

@@ -400,6 +400,7 @@ export function Sidebar(props: {
               ['#/planner', 'Planner'],
               ['#/fight', 'Fights'],
               ['#/quests', 'Quests'],
+              ['#/boards', 'Whiteboards'],
             ])}
             {navGroup('world', 'World', [
               ...(props.homePath ? [[noteHref(props.homePath), 'Home'] as [string, string]] : []),

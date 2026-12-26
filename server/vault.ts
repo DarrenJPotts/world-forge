@@ -11,6 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { recapSection } from '../shared/sessions';
+import { parseCanvas, renameInCanvas } from '../shared/canvas';
 import { calendarNote, noteDay, readCalendar } from '../shared/calendar';
 import { searchNotes, type SearchHit } from '../shared/search';
 import { bracketToLink, buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
@@ -444,6 +445,47 @@ export class Vault {
     }
   }
 
+  private resolveBoard(rel: string): string {
+    if (!/\.canvas$/i.test(rel)) throw new HttpError(400, 'Only .canvas whiteboards can be opened here');
+    return this.resolve(rel);
+  }
+
+  /** A whiteboard, with its time of change and what Obsidian puts before this vault's paths when it is opened a folder up. */
+  async readBoard(rel: string): Promise<{ text: string; mtime: number; prefix: string }> {
+    const abs = this.resolveBoard(rel);
+    try {
+      const [text, stat] = await Promise.all([fsp.readFile(abs, 'utf8'), fsp.stat(abs)]);
+      let prefix = '';
+      let dir = this.root;
+      for (let i = 0; i < 3 && !fs.existsSync(path.join(dir, '.obsidian')); i++) {
+        prefix = `${path.basename(dir)}/${prefix}`;
+        dir = path.dirname(dir);
+      }
+      return { text, mtime: stat.mtimeMs, prefix: fs.existsSync(path.join(dir, '.obsidian')) ? prefix : '' };
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      throw new HttpError(404, `Whiteboard not found: ${rel}`);
+    }
+  }
+
+  /** Saves a whiteboard. `base` is the time of change it was read with (0: a new board): a newer file is never overwritten. */
+  async writeBoard(rel: string, text: string, base: number): Promise<number> {
+    const abs = this.resolveBoard(rel);
+    try {
+      parseCanvas(text);
+    } catch {
+      throw new HttpError(400, 'Not a whiteboard');
+    }
+    const now = await fsp.stat(abs).then((s) => s.mtimeMs, () => null);
+    if (!base && now !== null) throw new HttpError(409, `There is already a whiteboard at ${rel}`);
+    if (base && now === null) throw new HttpError(404, `Whiteboard not found: ${rel}`);
+    if (base && Math.abs(now! - base) > 1) throw new HttpError(409, 'The whiteboard was changed in another program');
+    await fsp.mkdir(path.dirname(abs), { recursive: true });
+    await fsp.writeFile(abs, text, base ? 'utf8' : { encoding: 'utf8', flag: 'wx' });
+    this.cache = null;
+    return (await fsp.stat(abs)).mtimeMs;
+  }
+
   async write(rel: string, content: string): Promise<void> {
     const abs = this.resolveNote(rel);
     await fsp.mkdir(path.dirname(abs), { recursive: true });
@@ -499,6 +541,14 @@ export class Vault {
       if (changed) {
         await fsp.writeFile(abs, text, 'utf8');
         updated.push(renames.get(n.path) ?? n.path);
+      }
+    }
+    for (const file of idx.files.filter((f) => /\.canvas$/i.test(f))) {
+      const abs = path.join(this.root, file);
+      const next = renameInCanvas(await fsp.readFile(abs, 'utf8'), resolver, renames, count);
+      if (next !== null) {
+        await fsp.writeFile(abs, next, 'utf8');
+        updated.push(renames.get(file) ?? file);
       }
     }
     // Move file by file: on Windows a watched folder can't be renamed as a whole.

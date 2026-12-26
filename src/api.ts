@@ -16,6 +16,8 @@ const writeInit = (method: string, body: string): RequestInit => ({
   body,
 });
 
+export const boardHref = (path: string) => `#/board/${encodeURIComponent(path)}`;
+
 export const api = {
   info: (): Promise<VaultInfo> => req('/api/info').then((r) => r.json()),
   /** The desktop app's update status; null outside the desktop app. */
@@ -27,6 +29,9 @@ export const api = {
   read: (path: string) => req(`/api/note${q(path)}`).then((r) => r.text()),
   save: (path: string, text: string) => req(`/api/note${q(path)}`, writeInit('PUT', text)).then(() => undefined),
   create: (path: string, text: string) => req(`/api/note${q(path)}`, writeInit('POST', text)).then(() => undefined),
+  board: (path: string): Promise<{ text: string; mtime: number; prefix: string }> => req(`/api/board${q(path)}`).then((r) => r.json()),
+  /** `base`: the time of change the board was read with; 0 makes a new one. */
+  saveBoard: (path: string, text: string, base: number, leaving = false): Promise<{ mtime: number }> => req(`/api/board${q(path)}&base=${base}`, { ...writeInit('PUT', text), keepalive: leaving && text.length < 60_000 }).then((r) => r.json()),
   fileUrl: (path: string) => `/api/file${q(path)}`,
   upload: (file: File, note: string | null): Promise<string> =>
     req(`/api/upload?name=${encodeURIComponent(file.name || 'pasted.png')}${note ? `&note=${encodeURIComponent(note)}` : ''}`, {

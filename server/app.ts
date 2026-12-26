@@ -109,6 +109,14 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.status(201).end();
   });
 
+  // Whiteboards (.canvas files): ?base= is the time of change the board was read with.
+  app.get('/api/board', async (req, res) => {
+    res.json(await vault.readBoard(pathParam(req)));
+  });
+  app.put('/api/board', express.text({ type: () => true, limit: '20mb' }), async (req, res) => {
+    res.json({ mtime: await vault.writeBoard(pathParam(req), typeof req.body === 'string' ? req.body : '', Number(req.query.base) || 0) });
+  });
+
   // Eye toggles: { path, state: 'hidden' | 'shown' | null } for a folder or note.
   app.put('/api/visibility', express.json({ limit: '10kb' }), async (req, res) => {
     const { path: rel, state } = (req.body ?? {}) as { path?: unknown; state?: unknown };

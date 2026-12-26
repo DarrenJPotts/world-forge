@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, newHref, folderHref, handoutHref, noteHref } from './api';
+import { api, boardHref, newHref, folderHref, handoutHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
 import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
@@ -15,6 +15,9 @@ import { ImagePicker } from './components/ImagePicker';
 import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
+import { BoardsPage } from './components/BoardsPage';
+import { Whiteboard } from './components/Whiteboard';
+import { boardName } from '../shared/canvas';
 import { CalendarPage } from './components/CalendarPage';
 import { SessionPage } from './components/SessionPage';
 import { DetailsForm } from './components/DetailsForm';
@@ -72,7 +75,7 @@ interface Doc {
 
 /** The game master's pages for running the campaign. Players never see them. */
 const noteHrefOf = (n: NoteMeta | null) => (n ? noteHref(n.path) : null);
-const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', calendar: 'Calendar' } as const;
+const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', calendar: 'Calendar', boards: 'Whiteboards' } as const;
 type Tool = keyof typeof TOOLS;
 
 type Route =
@@ -82,6 +85,7 @@ type Route =
   | { kind: 'category'; slug: string }
   | { kind: 'folder'; path: string }
   | { kind: 'handout'; path: string }
+  | { kind: 'board'; path: string }
   | { kind: 'timeline' }
   | { kind: 'world' }
   | { kind: 'health'; tab?: string }
@@ -95,6 +99,7 @@ function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
   if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
   if (h.startsWith('#/handout/')) return { kind: 'handout', path: decodeURIComponent(h.slice(10)) };
+  if (h.startsWith('#/board/')) return { kind: 'board', path: decodeURIComponent(h.slice(8)) };
   const tool = h.slice(2);
   if (h.startsWith('#/') && Object.hasOwn(TOOLS, tool)) return { kind: 'tool', tool: tool as Tool };
   if (h === '#/timeline') return { kind: 'timeline' };
@@ -105,7 +110,7 @@ function parseHash(h = window.location.hash): Route {
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'tool'; tool: Tool } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health'; tab?: string } | { kind: 'graph' } | { kind: 'sessions' };
+type View = { kind: 'note' } | { kind: 'tool'; tool: Tool } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'board'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health'; tab?: string } | { kind: 'graph' } | { kind: 'sessions' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -268,7 +273,9 @@ export default function App() {
     let lost = false;
     es.onmessage = (e) => {
       try {
-        queue((JSON.parse(e.data) as { paths?: string[] }).paths ?? null);
+        const paths = (JSON.parse(e.data) as { paths?: string[] }).paths ?? null;
+        queue(paths);
+        window.dispatchEvent(new CustomEvent('wf-files', { detail: paths }));
       } catch {
         queue(null);
       }
@@ -327,6 +334,7 @@ export default function App() {
       else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
       else if (r?.kind === 'folder') flush().then(() => setView({ kind: 'folder', path: r.path }));
       else if (r?.kind === 'handout') flush().then(() => setView({ kind: 'handout', path: r.path }));
+      else if (r?.kind === 'board') flush().then(() => setView({ kind: 'board', path: r.path }));
       else if (r?.kind === 'tool') flush().then(() => setView({ kind: 'tool', tool: r.tool }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
@@ -471,6 +479,8 @@ export default function App() {
       resolveNote: (target) => {
         const p = resolver.note(target);
         if (p) return isVisible(byPath.get(p)) ? { href: noteHref(p), title: byPath.get(p)?.title ?? p } : null;
+        const board = playerView || !/\.canvas$/i.test(target) ? null : resolver.file(target);
+        if (board) return { href: boardHref(board), title: boardName(board) };
         // A link to a folder opens its page. The player site has no folder pages.
         const folder = playerView || resolver.file(target) ? null : resolver.folder(target);
         return folder ? { href: folderHref(folder), title: folder.slice(folder.lastIndexOf('/') + 1) } : null;
@@ -890,6 +900,7 @@ export default function App() {
         return { title: route.path.slice(cut + 1), detail: cut > 0 ? route.path.slice(0, cut) : 'Folder' };
       }
       if (route?.kind === 'handout') return { title: route.path.split('/').pop()!.replace(/\.md$/i, ''), detail: 'Shown to players' };
+      if (route?.kind === 'board') return { title: boardName(route.path), detail: 'Whiteboard' };
       if (route?.kind === 'tool') return { title: TOOLS[route.tool], detail: 'Page' };
       if (route) return { title: PAGE_TITLES[route.kind] ?? route.kind, detail: 'Page' };
       return { title: hash };
@@ -922,7 +933,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'handout' || view.kind === 'tool') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage(ctx);
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
@@ -980,6 +991,7 @@ export default function App() {
     if (view.kind !== 'note') {
       // On another page: stay there, following a renamed folder. The note behind it is read again when opened.
       setDoc(null);
+      if (view.kind === 'board' && renames.has(view.path)) window.location.hash = boardHref(renames.get(view.path)!);
       if (view.kind === 'folder' && (view.path + '/').toLowerCase().startsWith(from.toLowerCase() + '/')) window.location.hash = folderHref(to + view.path.slice(from.length));
     } else if (current) {
       const next = renames.get(current) ?? current;
@@ -1013,6 +1025,7 @@ export default function App() {
       setDoc(null);
       if (view.kind === 'note') window.location.hash = homeHash();
     }
+    if (view.kind === 'board' && inside(view.path)) window.location.hash = '#/boards';
     if (isFolder && view.kind === 'folder' && inside(view.path + '/')) {
       const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
       window.location.hash = parent ? folderHref(parent) : homeHash();
@@ -1031,6 +1044,7 @@ export default function App() {
       await refreshIndex();
       setHealthKey((k) => k + 1);
       if (!trashed.isFolder && /\.md$/i.test(r.path)) window.location.hash = noteHref(r.path);
+      else if (/\.canvas$/i.test(r.path)) window.location.hash = boardHref(r.path);
     } catch (e) {
       setTrashed(null);
       setNotice(`Could not undo: ${(e as Error).message} It is still in the vault’s .trash folder.`);
@@ -1174,7 +1188,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -1252,7 +1266,13 @@ export default function App() {
           </div>
         )}
 
-        {view.kind === 'tool' && playerView ? (
+        {view.kind === 'board' && !playerView && ctx && index ? (
+          <div className="workspace mode-read">
+            <ErrorBoundary key={view.path} what="Whiteboard">
+              <Whiteboard {...toolProps(ctx, index)} path={view.path} onRename={() => startRename(view.path, false)} onDelete={() => startDelete(view.path, false)} />
+            </ErrorBoundary>
+          </div>
+        ) : (view.kind === 'tool' || view.kind === 'board') && playerView ? (
           <div className="empty">Only you see this page. Turn off Player view to use it.</div>
         ) : view.kind === 'tool' && ctx && index ? (
           <div className="workspace mode-read tool-scroll">
@@ -1260,6 +1280,7 @@ export default function App() {
             {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} onExport={(items) => startExport(items[0].name, items)} />}
             {view.tool === 'session' && <SessionPage {...toolProps(ctx, index)} />}
             {view.tool === 'calendar' && <CalendarPage {...toolProps(ctx, index)} />}
+            {view.tool === 'boards' && <BoardsPage {...toolProps(ctx, index)} />}
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
@@ -1399,6 +1420,8 @@ export default function App() {
             { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
             { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
             { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
+            { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
+            ...index.files.filter((f) => /\.canvas$/i.test(f)).map((f) => ({ label: boardName(f), detail: 'Whiteboard', href: boardHref(f), keys: f })),
           ]}
           onClose={() => {
             setSwitcher(false);
