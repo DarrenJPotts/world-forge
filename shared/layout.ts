@@ -312,14 +312,53 @@ export function categoryTree(cat: Category, subfolders = true): CategoryNode {
     }
     node.notes.push(n);
   }
-  const finish = (node: CategoryNode): number => {
-    node.children.sort((a, b) => collator.compare(a.label, b.label));
-    node.notes.sort((a, b) => collator.compare(a.title, b.title));
-    node.total = node.notes.length + node.children.reduce((sum, c) => sum + finish(c), 0);
-    return node.total;
-  };
-  finish(root);
+  finishTree(root);
   return root;
+}
+
+/** Sorts a finished tree and adds up its totals. */
+function finishTree(node: CategoryNode): number {
+  node.children.sort((a, b) => collator.compare(a.label, b.label));
+  node.notes.sort((a, b) => collator.compare(a.title, b.title));
+  node.total = node.notes.length + node.children.reduce((sum, c) => sum + finishTree(c), 0);
+  return node.total;
+}
+
+/**
+ * The vault's folders in the same shape as a category tree, so both are drawn and opened alike.
+ * A node's slug path is its folder path; the root ("") holds the notes outside any folder.
+ */
+export function folderTree(notes: NoteMeta[]): CategoryNode {
+  const root: CategoryNode = { slugPath: '', label: '', notes: [], children: [], total: 0, trail: [], folder: null, type: null };
+  const byPath = new Map([['', root]]);
+  for (const n of notes) {
+    let node = root;
+    for (const label of n.path.split('/').slice(0, -1)) {
+      const path = node.slugPath ? `${node.slugPath}/${label}` : label;
+      let child = byPath.get(path);
+      if (!child) {
+        child = { slugPath: path, label, notes: [], children: [], total: 0, trail: [...node.trail, { label, slugPath: path }], folder: path, type: null };
+        byPath.set(path, child);
+        node.children.push(child);
+      }
+      node = child;
+    }
+    node.notes.push(n);
+  }
+  finishTree(root);
+  return root;
+}
+
+/** The node for a folder (any case) in a folder tree or a list of category trees: the fullest, if several stand for it. */
+export function nodeOfFolder(trees: CategoryNode[], folder: string): CategoryNode | null {
+  const want = folder.toLowerCase();
+  let best: CategoryNode | null = null;
+  const walk = (node: CategoryNode) => {
+    if (node.folder?.toLowerCase() === want && node.total > (best?.total ?? -1)) best = node;
+    node.children.forEach(walk);
+  };
+  trees.forEach(walk);
+  return best;
 }
 
 /** Finds the (sub)category node for a slug path. */

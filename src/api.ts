@@ -76,6 +76,7 @@ export const api = {
 };
 
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
+export const folderHref = (path: string) => `#/folder/${encodeURIComponent(path)}`;
 export const newHref = (title: string) => `#/new/${encodeURIComponent(title)}`;
 
 export interface AssistantChat {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categorize, categoryTree, nodeOfNote, usualFolder } from '../shared/layout';
+import { categorize, categoryTree, folderTree, nodeOfFolder, nodeOfNote, usualFolder } from '../shared/layout';
 import type { NoteMeta } from '../shared/types';
 
 const note = (path: string, type: string | null = null) => ({ path, type, title: path.split('/').pop()!.replace(/\.md$/, '') }) as NoteMeta;
@@ -70,4 +70,25 @@ test('the category that shows an open note in the sidebar', () => {
   // Also listed under Quests, but its folder is the more exact place.
   assert.equal(nodeOfNote(trees, '02 - Sessions/Session 26/The Hunt for Fum.md')?.folder, '02 - Sessions/Session 26');
   assert.equal(nodeOfNote(trees, 'Nowhere.md'), null);
+});
+
+test('the Files tree has every folder and note, in the shape of a category tree', () => {
+  const root = folderTree([
+    note('Home.md'),
+    note('02 - Sessions/Session 10/Prep.md'),
+    note('02 - Sessions/Session 9/Prep.md', 'quest'),
+    note('02 - Sessions/Log.md'),
+    note('_templates/NPC.md'),
+  ]);
+  assert.deepEqual(root.notes.map((n) => n.title), ['Home']);
+  assert.equal(root.total, 5);
+  const sessions = root.children.find((c) => c.label === '02 - Sessions')!;
+  assert.equal(sessions.total, 3);
+  assert.deepEqual(sessions.children.map((c) => c.slugPath), ['02 - Sessions/Session 9', '02 - Sessions/Session 10']);
+  assert.deepEqual(sessions.children[0].trail.map((t) => t.label), ['02 - Sessions', 'Session 9']);
+  // A folder is found whatever its case, in this tree or among the categories.
+  assert.equal(nodeOfFolder([root], '02 - sessions/session 9')?.folder, '02 - Sessions/Session 9');
+  const cats = categorize([note('02 - Sessions/Session 10/Prep.md'), note('02 - Sessions/Log.md')]).map((c) => categoryTree(c));
+  assert.equal(nodeOfFolder(cats, '02 - Sessions/Session 10')?.trail.length, 2);
+  assert.equal(nodeOfFolder(cats, 'Nowhere'), null);
 });
