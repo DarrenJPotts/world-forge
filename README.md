@@ -231,12 +231,71 @@ reward: 500 gold   # wanted posters
 image: "[[Old Tom.png]]"
 ```
 
+The text box beside the sheet edits the words without opening the note. **Creases** adds fold lines, **Border** an ink frame, and **Envelope** seals the letter in an envelope the players click open, on the player site and in the *Show on screen* window (`folds: true`, `border: true`, `envelope: true`, and `to: Ada Moss` for the name on the front).
+
+- **Send to Foundry** puts the sheet on every player's screen in Foundry and in the journal, when [Foundry is connected](#foundry-and-the-table-companion).
 - **Show on screen** opens just the sheet in a window of its own. Drag it to the players' screen and press **F** for full screen. Click to zoom in, **Esc** to close. It updates as you edit the note.
 - **Save picture** makes a PNG for Foundry or Discord, with nothing behind torn and burnt edges. **Copy picture** puts it on the clipboard.
 - **Print or PDF** prints only the sheet. Pick *Save as PDF* as the printer for a file.
 - **Runes and ogham** turn the text into a script the players have to work out. Only you see what it says, under the sheet. On the player site the plain words are left out of the page, its card and the search. The note's title is still shown, so keep it vague.
 - **GM Notes**, `:::secret` blocks and `%% comments %%` never appear on the sheet. You see them under it.
 - New handouts are private. Use **Show to players** in the right-hand panel to put one on the player site.
+
+### Running the game
+
+The **Run the game** group in the sidebar has the pages for prep and for the table. Fights and boards are kept in the vault, in `.worldforge/table`, so they are there tomorrow and every open window shows the same thing. None of it goes on the player site.
+
+- **Campaign**: every session, newest first, with its recap and scenes, who was there (`attended:`) and who died (`deaths:`), beside the party, active quests and house rules (notes with `type: rule`).
+- **Planner**: a board with your prep, the party, quests, the fight, maps, jottings and any other note side by side. Drag a panel's title to move it and its corner to resize it. Links open inside the panel.
+- **Fights**: initiative cards, hit points and conditions. Everyone draws a card from 1 to 10 each round, and a creature with Ferocity 2 draws two. Click a card, then another, to swap them.
+- **Quests**: a board by status. Dragging a card changes `status:` in its note, and `- [ ] tick boxes` in the note show as progress. Quests can have `quest_giver`, `location` and `reward`.
+
+Prepare a fight as a note with `type: encounter` and press **Start this fight** on it:
+
+```yaml
+type: encounter
+foes:
+  - "[[Marsh Troll]]"       # numbers come from the troll's note
+  - "[[Grey Wolf]] x3"
+  - 2 Guards (12 HP)
+```
+
+The party is every character note with `player: Name` or `party: true`. If none has either, it is the notes in a Party folder, or in the Characters folder when NPCs have a folder of their own. `party: false`, or `status: Dead` or `Retired`, leaves someone out.
+
+### Dice, tables and stat blocks
+
+- Dice in a note, like `2d6+3`, are buttons that roll. The **Dice** button on the planner opens the tray for any other roll.
+- A table whose first heading is a die (`| d6 | Tavern |`) rolls a row when you click the die. Rows can cover a range, like `2-4`, and a row that links to another table on the page (`[[#Rumours]]`) rolls on that one too.
+- `stats:` in the frontmatter draws a Dragonbane stat block, with attacks to roll on and hit points to count down. Players only see it if it has `public: true`:
+
+```yaml
+stats:
+  ferocity: 2
+  size: Large
+  movement: 12
+  armour: 3
+  hp: 48
+  skills: { Awareness: 14, Sneaking: 12 }
+  attacks:
+    - Claws! | Hits everyone within 2 metres. 2D8 slashing damage.
+```
+
+### Foundry and the Table Companion
+
+Worldforge keeps the world and your prep, Foundry keeps the living characters and the fight, and the Table Companion shows players both on their phones. The **Worldforge Link** module joins them:
+
+- The party's hit points, willpower and conditions show on the campaign page, the planner and in fights. Changing hit points in a fight changes them in Foundry.
+- Handouts and recaps go to a *Worldforge* folder in Foundry's journal, which players can read.
+- **Send to Foundry** on a fight puts its foes on the open scene as hidden tokens, in the combat tracker.
+- Table Companion 0.8 has a **Handouts** tab with the same letters and recaps.
+
+To set it up:
+
+1. Copy the folder `foundry/worldforge-link` into Foundry's `Data/modules` folder and restart Foundry.
+2. Turn on **Worldforge Link** in your world under *Manage Modules*.
+3. On Worldforge's **Foundry** page, copy the address and the key into *Game Settings → Worldforge Link*.
+
+It works while the game master has the world open in a browser on the same computer as Worldforge. The browser may ask whether Foundry's page may reach devices on your network: allow it. The key stays on this computer. **Make a new key** shuts the old one out.
 
 ### Quick switcher
 
@@ -387,4 +446,5 @@ shared/    Markdown parsing, link resolution, secrets, page layouts and theme (e
 src/       React editor
 publish/   player site generator
 desktop/   the Electron desktop app (main.ts starts the server and the window)
+foundry/   the Worldforge Link module for Foundry VTT
 ```

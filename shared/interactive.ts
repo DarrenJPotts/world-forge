@@ -4,6 +4,8 @@
  * shared/maps.ts and shared/layout.ts, and is safe to call repeatedly.
  */
 
+import { rollCheck, rollDice, rowFor } from './dice';
+
 // Zoom/pan per map image survives re-renders while you type in the editor.
 const mapViews = new Map<string, { s: number; x: number; y: number }>();
 
@@ -12,7 +14,226 @@ export function initInteractive(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('.wa-tl:not([data-ready])').forEach(initTimeline);
   root.querySelectorAll<HTMLElement>('.wa-graph:not([data-ready])').forEach(initGraph);
   root.querySelectorAll<HTMLElement>('.wa-body:not([data-folds])').forEach(initFolds);
+  root.querySelectorAll<HTMLElement>('.wa-stat:not([data-ready]), .wa-stat-table:not([data-ready])').forEach(initPools);
+  // On the player site a letter arrives sealed. In the editor it lies open, to work on.
+  if ((window as { WF_AUTO_INIT?: boolean }).WF_AUTO_INIT) root.querySelectorAll<HTMLElement>('.ho-mail:not([data-ready])').forEach((m) => initMail(m));
+  watchDice();
   watchHash();
+}
+
+/** Seals a letter in its envelope, until it is clicked. `onOpen` runs once it has been opened. */
+export function initMail(mail: HTMLElement, onOpen?: () => void): void {
+  mail.dataset.ready = '1';
+  const env = mail.querySelector<HTMLButtonElement>('.ho-env');
+  const sheet = mail.querySelector<HTMLElement>('.ho-mail-sheet');
+  if (!env || !sheet) return;
+  mail.classList.add('sealed');
+  env.tabIndex = 0;
+  // Not readable (or found by a screen reader) before it is opened.
+  sheet.inert = true;
+  const open = (e: Event) => {
+    if (!mail.classList.contains('sealed') || mail.classList.contains('opening')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const done = () => {
+      mail.classList.remove('sealed', 'opening');
+      sheet.inert = false;
+      env.tabIndex = -1;
+      onOpen?.();
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+    mail.classList.add('opening');
+    setTimeout(done, 750);
+  };
+  env.addEventListener('click', open);
+}
+
+// ---------------------------------------------------------------------------
+// Dice: click "2d6+3", a skill in a stat block, or the die at the head of a table.
+// Results collect in a tray in the corner, newest first.
+// ---------------------------------------------------------------------------
+
+let diceWatched = false;
+let tray: HTMLElement | null = null;
+
+function watchDice() {
+  if (diceWatched) return;
+  diceWatched = true;
+  // Before the page's own click handlers, so a die inside a link or card doesn't also open it.
+  document.addEventListener(
+    'click',
+    (e) => {
+      const btn = (e.target as Element).closest?.<HTMLElement>('.wa-dice');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      rollButton(btn, e);
+    },
+    true,
+  );
+}
+
+/** The tray, made when first needed. */
+export function openDiceTray(): HTMLElement {
+  if (!tray) {
+    tray = document.createElement('section');
+    tray.className = 'wa-tray';
+    tray.setAttribute('aria-label', 'Dice');
+    tray.innerHTML = `<header><strong>Dice</strong><button type="button" data-close aria-label="Close the dice">×</button></header><form><input placeholder="2d6+3" aria-label="Dice to roll" autocomplete="off" spellcheck="false"><button type="submit">Roll</button></form><div class="wa-tray-quick">${[4, 6, 8, 10, 12, 20, 100].map((n) => `<button type="button" class="wa-dice" data-roll="d${n}">d${n}</button>`).join('')}</div><ol aria-live="polite"></ol>`;
+    tray.addEventListener('click', (e) => {
+      if ((e.target as Element).closest('[data-close]')) tray!.hidden = true;
+    });
+    tray.querySelector('form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = tray!.querySelector('input')!;
+      const r = rollDice(input.value);
+      if (r) addRoll(input.value.trim(), String(r.total), r.detail);
+      input.classList.toggle('bad', !r);
+      input.select();
+    });
+    watchDice();
+  }
+  // Again each time: the editor may have replaced the page's body.
+  if (!tray.isConnected) document.body.append(tray);
+  tray.hidden = false;
+  return tray;
+}
+
+function addRoll(what: string, result: string, detail = '', body?: Node, tone = '') {
+  const list = openDiceTray().querySelector('ol')!;
+  const li = document.createElement('li');
+  if (tone) li.className = tone;
+  li.innerHTML = `<span class="wa-tray-what">${esc(what)}</span><strong>${esc(result)}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}`;
+  if (body) li.append(body);
+  list.prepend(li);
+  while (list.children.length > 20) list.lastElementChild!.remove();
+  list.scrollTop = 0;
+}
+
+/** A table's name for the tray: its caption line or the heading above it. */
+function tableName(table: Element): string {
+  if (table.closest('.wa-stat')) return `${table.closest<HTMLElement>('.wa-stat')!.dataset.stat} attack`;
+  for (let el: Element | null = table; el && !el.classList.contains('wa-body'); el = el.parentElement) {
+    for (let prev = el.previousElementSibling; prev; prev = prev.previousElementSibling) {
+      if (/^H[1-6]$/.test(prev.tagName) || prev.querySelector(':scope > strong:only-child')) return prev.textContent?.trim().replace(/:$/, '') || 'Table';
+      if (prev.tagName === 'TABLE') break;
+    }
+  }
+  return 'Table';
+}
+
+function rollButton(btn: HTMLElement, e: MouseEvent) {
+  if (btn.dataset.check) {
+    const mode = e.shiftKey ? 'boon' : e.altKey ? 'bane' : null;
+    const r = rollCheck(Number(btn.dataset.check), mode);
+    const said = { dragon: 'Dragon!', success: 'Success', failure: 'Failure', demon: 'Demon!' }[r.outcome];
+    addRoll(`${btn.dataset.name} ${btn.dataset.check}${mode ? ` (${mode})` : ''}`, `${r.value} · ${said}`, mode ? r.rolls.join(' and ') : '', undefined, r.outcome);
+    return;
+  }
+  const table = btn.dataset.table ? btn.closest('table') : null;
+  if (table) return rollTable(table, btn.dataset.roll!);
+  const r = rollDice(btn.dataset.roll!);
+  if (r) addRoll(btn.textContent!.trim(), String(r.total), r.detail);
+}
+
+/** Rolls on a table, then on any table on the same page that the result links to ("[[#Casualties]]"). */
+function rollTable(table: Element, expr: string, depth = 0) {
+  const r = rollDice(expr);
+  if (!r) return;
+  const rows = [...table.querySelectorAll<HTMLElement>('tbody > tr')];
+  const row = rows[rowFor(r.total, rows.map((x) => x.children[0]?.textContent ?? ''))] as HTMLTableRowElement | undefined;
+  table.querySelectorAll('.wa-rolled').forEach((x) => x.classList.remove('wa-rolled'));
+  const body = document.createElement('div');
+  body.className = 'wa-tray-row';
+  if (row) {
+    row.classList.add('wa-rolled');
+    [...row.cells].slice(1).forEach((c) => {
+      const p = document.createElement('p');
+      p.append(...[...c.cloneNode(true).childNodes]);
+      if (p.textContent?.trim() || p.querySelector('img')) body.append(p);
+    });
+  } else body.textContent = 'No row for this roll.';
+  addRoll(tableName(table), String(r.total), r.detail, body);
+  if (!row || depth > 4) return;
+  for (const a of row.querySelectorAll<HTMLElement>('a[data-toc]')) {
+    const next = tableUnder(table.closest('.wa-body'), a.dataset.toc!);
+    const die = next?.querySelector<HTMLElement>('.wa-dice[data-table]');
+    if (next && die && next !== table) rollTable(next, die.dataset.roll!, depth + 1);
+  }
+}
+
+/** The first rollable table in a heading's section. */
+function tableUnder(body: Element | null, id: string): Element | null {
+  const h = body?.querySelector(`#${CSS.escape(id)}`);
+  if (!h) return null;
+  for (let el = h.nextElementSibling; el; el = el.nextElementSibling) {
+    if (levelOf(el) && levelOf(el) <= levelOf(h)) return null;
+    const hit = el.matches('.wa-roll-table') ? el : el.querySelector('.wa-roll-table');
+    if (hit) return hit;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Stat blocks: HP and WP with − and + to keep count in a fight. Remembered in this
+// browser, never written to the note.
+// ---------------------------------------------------------------------------
+
+const POOLS_KEY = 'wf.pools';
+
+function initPools(block: HTMLElement) {
+  block.dataset.ready = '1';
+  // Players on the published site have no use for a monster's running count.
+  if ((window as { WF_AUTO_INIT?: boolean }).WF_AUTO_INIT || block.closest('.preview-pane.player')) return;
+  const cells: [string, HTMLElement][] = block.matches('table')
+    ? [...block.querySelectorAll('tr')].flatMap((tr): [string, HTMLElement][] => {
+        const name = tr.children[0]?.textContent?.trim().toUpperCase() ?? '';
+        return (name === 'HP' || name === 'WP') && tr.children[1] ? [[name, tr.children[1] as HTMLElement]] : [];
+      })
+    : [...block.querySelectorAll<HTMLElement>('[data-pool]')].map((d) => [d.dataset.pool!, d.querySelector('dd')!]);
+  const page = `${block.closest<HTMLElement>('[data-page]')?.dataset.page ?? foldPage()}#${block.dataset.stat ?? 'table'}`;
+  const read = (): Record<string, number> => {
+    try {
+      return JSON.parse(localStorage.getItem(POOLS_KEY) ?? '{}') ?? {};
+    } catch {
+      return {};
+    }
+  };
+  for (const [name, cell] of cells) {
+    const max = Number(/\d+/.exec(cell.textContent ?? '')?.[0]);
+    if (!max) continue;
+    const key = `${page}:${name}`;
+    const box = document.createElement('span');
+    box.className = 'wa-pool';
+    box.innerHTML = '<button type="button" data-by="-1" aria-label="Lose 1">−</button><output></output><button type="button" data-by="1" aria-label="Gain 1">+</button>';
+    const show = (n: number) => {
+      box.querySelector('output')!.textContent = `${n} / ${max}`;
+      box.classList.toggle('low', n <= max / 2);
+      box.classList.toggle('out', n <= 0);
+    };
+    box.title = `${name} left. Shift+click: 5 at a time. Double-click the number to reset.`;
+    show(read()[key] ?? max);
+    const set = (n: number) => {
+      const all = read();
+      const next = Math.max(0, Math.min(max, n));
+      if (next === max) delete all[key];
+      else all[key] = next;
+      try {
+        localStorage.setItem(POOLS_KEY, JSON.stringify(all));
+      } catch {
+        // Storage blocked: the count lasts until the page is redrawn.
+      }
+      show(next);
+    };
+    box.addEventListener('click', (e) => {
+      const by = Number((e.target as HTMLElement).dataset.by);
+      e.preventDefault();
+      e.stopPropagation();
+      if (by) set((read()[key] ?? max) + by * (e.shiftKey ? 5 : 1));
+    });
+    box.querySelector('output')!.addEventListener('dblclick', () => set(max));
+    cell.append(' ', box);
+  }
 }
 
 // ---------------------------------------------------------------------------

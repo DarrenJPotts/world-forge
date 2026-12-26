@@ -133,7 +133,7 @@
 .ho-note .ho-head { margin-bottom: 0.5em; }
 
 /* On a narrow screen: smaller margins and headings instead of a shrunken page */
-.ho-page { container-type: inline-size; }
+.ho-page { container-type: inline-size; overflow-x: clip; }
 @container (max-width: 640px) {
   .ho .ho-ink { min-height: 0; padding-left: 8%; padding-right: 8%; }
   .ho-wanted .ho-heading { font-size: 15cqw; }
@@ -143,3 +143,44 @@
   .ho-decree .ho-ink::before { inset: 14px; }
   .ho-newspaper .ho-body { columns: 1; }
 }
+
+/* Creases: a fold catches the light on one side and falls into shadow on the other */
+.ho-folds { position: absolute; inset: 0; background:
+  linear-gradient(90deg, transparent calc(50% - 46px), rgba(70, 42, 14, 0.13) calc(50% - 1px), rgba(255, 250, 230, 0.6) 50%, rgba(255, 250, 230, 0.14) calc(50% + 5px), transparent calc(50% + 40px)),
+  linear-gradient(transparent calc(33.3% - 40px), rgba(70, 42, 14, 0.15) calc(33.3% - 1px), rgba(255, 250, 230, 0.6) 33.3%, rgba(255, 250, 230, 0.14) calc(33.3% + 5px), transparent calc(33.3% + 40px)),
+  linear-gradient(transparent calc(66.6% - 40px), rgba(255, 250, 230, 0.16) calc(66.6% - 5px), rgba(255, 250, 230, 0.55) calc(66.6% - 1px), rgba(70, 42, 14, 0.17) 66.6%, transparent calc(66.6% + 46px)); }
+
+/* Border: two lines with stepped corners, and a diamond at the middle of the top and bottom */
+.ho-border { position: absolute; inset: 26px; pointer-events: none; border: 26px solid transparent; opacity: 0.8;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90' viewBox='0 0 90 90'%3E%3Cg fill='none' stroke='%236b4420'%3E%3Cpath stroke-width='1.6' d='M16 3H74V9A7 7 0 0 0 81 16H87V74H81A7 7 0 0 0 74 81V87H16V81A7 7 0 0 0 9 74H3V16H9A7 7 0 0 0 16 9Z'/%3E%3Cpath stroke-width='.8' d='M20 7H70V9A11 11 0 0 0 81 20H83V70H81A11 11 0 0 0 70 81V83H20V81A11 11 0 0 0 9 70H7V20H9A11 11 0 0 0 20 9Z'/%3E%3C/g%3E%3Cg fill='%236b4420'%3E%3Ccircle cx='6' cy='6' r='2'/%3E%3Ccircle cx='84' cy='6' r='2'/%3E%3Ccircle cx='6' cy='84' r='2'/%3E%3Ccircle cx='84' cy='84' r='2'/%3E%3C/g%3E%3C/svg%3E") 26 / 26px stretch; }
+.ho-border::before, .ho-border::after { content: ''; position: absolute; left: 50%; width: 13px; height: 13px; border: 1.5px solid #6b4420; background: radial-gradient(circle, #6b4420 24%, var(--page) 30%); }
+.ho-border::before { top: -21px; transform: translate(-50%, -50%) rotate(45deg); }
+.ho-border::after { bottom: -21px; transform: translate(-50%, 50%) rotate(45deg); }
+.ho-decree .ho-border { display: none; }
+
+/* The envelope: behind an opened letter, or closed over it until it is clicked */
+.ho-mail { position: relative; width: 720px; max-width: 100%; margin: 0 auto; }
+.ho-mail:has(.ho-note) { width: 460px; }
+.ho-mail:has(.ho-journal) { width: 620px; }
+.ho-mail-sheet { position: relative; z-index: 1; transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.35s; }
+.ho-env { --env: #e3d0a6; --env-dark: #c9b182; --env-line: rgba(95, 62, 22, 0.42); position: absolute; z-index: 0; top: 34px; left: 50%; display: block; width: min(560px, 88%); aspect-ratio: 1.55; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: #2f2013; cursor: default; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5)); perspective: 1200px; transform: translate(-1%, -24%) rotate(4deg) scale(0.62); transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.25, 1); }
+.ho-env > span { position: absolute; inset: 0; }
+.ho-env-in { border-radius: 4px; background: linear-gradient(#a58c5c, #bfa676 40%); }
+.ho-env-front { border-radius: 4px; clip-path: polygon(0 0, 50% 58%, 100% 0, 100% 100%, 0 100%); background:
+  linear-gradient(to top right, transparent calc(50% - 1px), var(--env-line) 50%, transparent calc(50% + 1px)) left bottom / 50% 48% no-repeat,
+  linear-gradient(to top left, transparent calc(50% - 1px), var(--env-line) 50%, transparent calc(50% + 1px)) right bottom / 50% 48% no-repeat,
+  linear-gradient(var(--env), var(--env-dark)); }
+.ho-env-flap { transform-origin: 50% 0; clip-path: polygon(0 0, 100% 0, 53% 61%, 50% 63%, 47% 61%); background: linear-gradient(#eddcb5, #d2ba8a 62%); transition: transform 0.45s ease-in; transform: rotateX(180deg); }
+.ho-env-to { position: absolute; right: 8%; bottom: 7%; left: 8%; font: 700 clamp(24px, 6cqw, 44px)/1 'Tangerine', 'Segoe Script', cursive; text-align: center; }
+.ho-env .ho-seal { inset: auto; top: 62%; left: 50%; width: 104px; height: 100px; transform: translate(-50%, -50%); opacity: 0; transition: opacity 0.2s; }
+.ho-env .ho-seal > span { position: static; }
+.ho-mail.sealed .ho-env { z-index: 2; cursor: pointer; transform: translate(-50%, 0) rotate(-1.5deg); }
+.ho-mail.sealed:not(.opening) .ho-env:hover { transform: translate(-50%, -6px) rotate(0deg) scale(1.015); }
+.ho-mail.sealed .ho-env:focus-visible { outline: 3px solid #dcb05a; outline-offset: 8px; }
+.ho-mail.sealed .ho-env-flap { z-index: 1; transform: rotateX(0deg); }
+.ho-mail.sealed .ho-env .ho-seal { z-index: 2; opacity: 1; }
+.ho-mail.sealed .ho-mail-sheet { opacity: 0; transform: translateY(60px) scale(0.72); pointer-events: none; }
+.ho-mail.opening .ho-env-flap { transform: rotateX(180deg); }
+.ho-mail.opening .ho-env .ho-seal { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .ho-mail-sheet, .ho-env, .ho-env > span { transition: none !important; } }
+@media print { .ho-env { display: none; } }

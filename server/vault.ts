@@ -9,6 +9,7 @@ import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
 import { handoutSettings, isHandout } from '../shared/handout';
 import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
+import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { recapSection } from '../shared/sessions';
 import { buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
@@ -19,6 +20,8 @@ const IGNORED_DIRS = new Set(['node_modules', '.git', '.obsidian', '.trash']);
 /** Whether a changed file (vault-relative) matters to the editor: not inside an ignored folder. */
 export function watchedChange(rel: string): boolean {
   const parts = rel.replace(/\\/g, '/').split('/');
+  // Fights and boards tell the windows themselves (see server/table.ts), many times a minute.
+  if (parts[0] === '.worldforge' && parts[1] === 'table') return false;
   return !!rel && !parts.some((p) => IGNORED_DIRS.has(p));
 }
 
@@ -360,6 +363,18 @@ export class Vault {
           };
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);
           if (recapRaw) meta.recap = { gm: stripHidden(recapRaw, { secrets: false }).trim(), player: stripHidden(recapRaw, { secrets: true }).trim() };
+          if (meta.type === 'quest') meta.quest = questInfo(data, body);
+          const combat = combatStats(data.stats, body);
+          if (combat) meta.combat = combat;
+          if (meta.type === 'encounter') meta.foes = foeLines(data.foes);
+          const player = str(data.player ?? data.played_by);
+          if (player) meta.player = player.replace(/^\[\[|\]\]$/g, '');
+          const attended = toStringList(data.attended ?? data.present).map(linkText);
+          if (attended.length) meta.attended = attended;
+          const deaths = toStringList(data.deaths).map(linkText);
+          if (deaths.length) meta.deaths = deaths;
+          if (typeof data.party === 'boolean') meta.party = data.party;
+          else if (/^(dead|deceased|died|killed|retired|left)\b/i.test(str(data.status) ?? '')) meta.party = false;
           const revealTo = toStringList(data.reveal_to ?? data.revealTo);
           if (revealTo.length) meta.revealTo = revealTo;
           const named = new Set(revealTo);

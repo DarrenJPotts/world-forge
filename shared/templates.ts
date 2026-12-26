@@ -114,6 +114,18 @@ export const BUILTIN_TEMPLATES: ArticleTemplate[] = [
     ['vehicle_type', 'owner', 'crew', 'home_port'],
     [['Description', 'Appearance and capabilities.'], ['History', 'Notable voyages.']],
     'Hidden cargo, mutinies brewing.'),
+  {
+    id: 'encounter',
+    name: 'Encounter',
+    folder: 'Encounters',
+    content: `---\ntype: encounter\npublish: false\nlocation:\nfoes:\n  - 3 Bandits (10 HP)\n---\n\n%% List who is in the fight under foes: above, one on each line: "[[Creature]] x3" takes its numbers from that note, "2 Guards (12 HP)" gives them here. Then press Start this fight. %%\n\n## The ground\n\n%% Where it happens, cover, light, things to climb, break or fall off. %%\n\n## What they want\n\n%% How they fight, and when they run. %%\n\n## Loot\n\n- \n`,
+  },
+  {
+    id: 'rule',
+    name: 'House rule',
+    folder: 'House Rules',
+    content: '---\ntype: rule\npublish: true\nsummary:\n---\n\n%% How it works at your table, short enough to look up mid-game. %%\n',
+  },
   { id: 'handout', name: 'Handout (letter, poster, book page…)', folder: 'Handouts', content: newHandout('letter') },
   {
     id: 'map',

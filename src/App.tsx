@@ -23,6 +23,12 @@ import { RenameDialog } from './components/RenameDialog';
 import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
 import { HandoutShow } from './components/Handout';
+import { CampaignPage } from './components/CampaignPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { FightPage } from './components/FightPage';
+import { FoundryPage } from './components/FoundryPage';
+import { PlannerPage } from './components/PlannerPage';
+import { QuestsPage } from './components/QuestsPage';
 import { planRename } from '../shared/rename';
 import { syncScroll } from './components/scrollSync';
 import type { LiveLookups } from './components/livePreview';
@@ -58,7 +64,12 @@ interface Doc {
   saved: string;
 }
 
+/** The game master's pages for running the campaign. Players never see them. */
+const TOOLS = { campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', foundry: 'Foundry' } as const;
+type Tool = keyof typeof TOOLS;
+
 type Route =
+  | { kind: 'tool'; tool: Tool }
   | { kind: 'note'; path: string }
   | { kind: 'new'; title: string }
   | { kind: 'category'; slug: string }
@@ -77,6 +88,8 @@ function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/category/')) return { kind: 'category', slug: decodeURIComponent(h.slice(11)) };
   if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
   if (h.startsWith('#/handout/')) return { kind: 'handout', path: decodeURIComponent(h.slice(10)) };
+  const tool = h.slice(2);
+  if (h.startsWith('#/') && Object.hasOwn(TOOLS, tool)) return { kind: 'tool', tool: tool as Tool };
   if (h === '#/timeline') return { kind: 'timeline' };
   if (h === '#/world') return { kind: 'world' };
   if (h === '#/health') return { kind: 'health' };
@@ -85,7 +98,7 @@ function parseHash(h = window.location.hash): Route {
   return null;
 }
 
-type View = { kind: 'note' } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
+type View = { kind: 'note' } | { kind: 'tool'; tool: Tool } | { kind: 'category'; slug: string } | { kind: 'folder'; path: string } | { kind: 'handout'; path: string } | { kind: 'timeline' } | { kind: 'world' } | { kind: 'health' } | { kind: 'graph' } | { kind: 'sessions' };
 
 function findHome(notes: NoteMeta[]): NoteMeta | undefined {
   const rootNotes = notes.filter((n) => !n.path.includes('/'));
@@ -252,12 +265,16 @@ export default function App() {
         queue(null);
       }
     };
+    es.addEventListener('table', (e) => window.dispatchEvent(new CustomEvent('wf-table', { detail: JSON.parse((e as MessageEvent<string>).data) })));
     es.onerror = () => {
       lost = true;
     };
     // After a dropped connection (the server restarted, the laptop slept) catch up on what was missed.
     es.onopen = () => {
-      if (lost) queue(null);
+      if (lost) {
+        queue(null);
+        window.dispatchEvent(new CustomEvent('wf-table', { detail: null }));
+      }
       lost = false;
     };
     return () => {
@@ -302,6 +319,7 @@ export default function App() {
       else if (r?.kind === 'category') flush().then(() => setView({ kind: 'category', slug: r.slug }));
       else if (r?.kind === 'folder') flush().then(() => setView({ kind: 'folder', path: r.path }));
       else if (r?.kind === 'handout') flush().then(() => setView({ kind: 'handout', path: r.path }));
+      else if (r?.kind === 'tool') flush().then(() => setView({ kind: 'tool', tool: r.tool }));
       else if (r?.kind === 'timeline') flush().then(() => setView({ kind: 'timeline' }));
       else if (r?.kind === 'world') flush().then(() => setView({ kind: 'world' }));
       else if (r?.kind === 'health') flush().then(() => setView({ kind: 'health' }));
@@ -836,6 +854,7 @@ export default function App() {
         return { title: route.path.slice(cut + 1), detail: cut > 0 ? route.path.slice(0, cut) : 'Folder' };
       }
       if (route?.kind === 'handout') return { title: route.path.split('/').pop()!.replace(/\.md$/i, ''), detail: 'Shown to players' };
+      if (route?.kind === 'tool') return { title: TOOLS[route.tool], detail: 'Page' };
       if (route) return { title: PAGE_TITLES[route.kind] ?? route.kind, detail: 'Page' };
       return { title: hash };
     },
@@ -867,7 +886,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'handout') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'handout' || view.kind === 'tool') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage(ctx);
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
@@ -994,6 +1013,14 @@ export default function App() {
   const onAddPin = (pin: MapPin) => setDoc((d) => (d ? { ...d, text: addPin(d.text, pin) } : d));
   const onMovePin = (src: number, x: number, y: number) => setDoc((d) => (d ? { ...d, text: movePin(d.text, src, x, y) } : d));
 
+  const toolProps = (c: PageContext, i: VaultIndex) => ({
+    ctx: c,
+    notes: i.notes.filter((n) => !n.path.toLowerCase().startsWith(templatesPrefix)),
+    onNew: (o: { title?: string; type?: string; folder?: string }) => setNewNote({ title: '', ...o }),
+    onError: setError,
+  });
+  const campaignTitle = ctx?.worldTitle ?? 'Campaign';
+
   const dirty = !!doc && doc.text !== doc.saved;
   const showingNote = view.kind === 'note';
   // Only the handout, over everything else: nothing of the app may show on the players' screen.
@@ -1010,7 +1037,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen ? '' : ' links-closed'}`}>
+    <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen && view.kind !== 'tool' ? '' : ' links-closed'}`}>
       {!EMBED && <Sidebar
         visible={sidebarOpen}
         vaultName={info?.name ?? 'Vault'}
@@ -1097,7 +1124,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'graph' ? 'Relationships' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -1133,7 +1160,7 @@ export default function App() {
                 ))}
               </div>
             )}
-            {!assistant && !EMBED && (
+            {!assistant && !EMBED && view.kind !== 'tool' && (
               <button
                 type="button"
                 className={`panel-toggle links-toggle${linksOpen ? ' on' : ''}`}
@@ -1175,7 +1202,19 @@ export default function App() {
           </div>
         )}
 
-        {view.kind === 'health' ? (
+        {view.kind === 'tool' && playerView ? (
+          <div className="empty">Only you see this page. Turn off Player view to use it.</div>
+        ) : view.kind === 'tool' && ctx && index ? (
+          <div className="workspace mode-read tool-scroll">
+            <ErrorBoundary key={view.tool} what={TOOLS[view.tool]}>
+            {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} />}
+            {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
+            {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
+            {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
+            {view.tool === 'foundry' && <FoundryPage onError={setError} />}
+            </ErrorBoundary>
+          </div>
+        ) : view.kind === 'health' ? (
           <div className="workspace mode-read health-scroll">
             <HealthPage refreshKey={healthKey} onChanged={refreshIndex} onRename={(p) => startRename(p, false)} onBeforeChange={flush} />
           </div>
@@ -1298,6 +1337,11 @@ export default function App() {
             { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
             { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
             { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
+            { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
+            { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
+            { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
+            { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
+            { label: 'Foundry', detail: 'Page', href: '#/foundry', keys: 'vtt link companion' },
           ]}
           onClose={() => {
             setSwitcher(false);

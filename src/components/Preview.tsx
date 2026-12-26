@@ -7,6 +7,7 @@ import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { toggleTask } from '../../shared/markdown';
 import { isHandout } from '../../shared/handout';
 import { HandoutBar } from './Handout';
+import { StartFight } from './FightPage';
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
@@ -194,7 +195,7 @@ export function Preview(props: {
   };
 
   return (
-    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''} ${drawing ? 'region-mode' : ''} ${fogMode ? 'fog-mode' : ''}`} ref={ref} onClickCapture={editing ? onClick : undefined} onClick={editing ? undefined : onClick}>
+    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''} ${drawing ? 'region-mode' : ''} ${fogMode ? 'fog-mode' : ''} ${handout && !playerView ? 'handout-pane' : ''}`} ref={ref} onClickCapture={editing ? onClick : undefined} onClick={editing ? undefined : onClick}>
       {(playerView && !props.visible) || page.error || !playerView ? (
         <div className="preview-notices">
           {playerView && !props.visible && (
@@ -207,6 +208,8 @@ export function Preview(props: {
             <HandoutBar
               meta={meta}
               data={page.data}
+              text={text}
+              onEdit={props.onEdit}
               sheet={() => ref.current?.querySelector<HTMLElement>('.ho') ?? null}
               onSetField={props.onSetField}
               onPresent={props.onPresent}
@@ -215,6 +218,7 @@ export function Preview(props: {
           )}
           {!playerView && !handout && (
             <div className="gm-bar">
+              {meta.type === 'encounter' && <StartFight note={meta} />}
               <button onClick={(e) => (e.stopPropagation(), setPicking(true))} title="Choose or upload a picture for this article">
                 {fieldValue(fields[0].key) ? 'Change image' : '+ Add image'}
               </button>

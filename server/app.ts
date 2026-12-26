@@ -6,6 +6,7 @@ import type { WorldforgeConfig } from './config';
 import { HttpError, Vault } from './vault';
 import type { DesktopStatus, VaultInfo } from '../shared/types';
 import { mountAssistant } from './assistant';
+import { LINK_PATH, mountTable } from './table';
 
 /**
  * The Worldforge API for one vault. With staticDir (the built editor, from `vite build`)
@@ -22,7 +23,7 @@ export interface DesktopHooks {
   setOnTop(win: number, on: boolean): boolean;
 }
 
-export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks } = {}): Express {
+export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks; dataDir?: string } = {}): Express {
   const vault = new Vault(config.vault, { publish: config.site, watch: opts.watch });
   const app = express();
 
@@ -33,8 +34,9 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
   app.use((req, res, next) => {
     if (!LOCAL_HOST_RE.test(req.headers.host ?? '')) return void res.status(403).send('Forbidden host');
     // The assistant's MCP address for Codex is protected by a secret per-message token instead.
-    const mcp = req.path.startsWith('/api/assistant/mcp/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !mcp && req.get('X-Worldforge') !== '1') {
+    // The Foundry module's address is protected by its key.
+    const keyed = req.path.startsWith('/api/assistant/mcp/') || req.path.startsWith(`${LINK_PATH}/`);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !keyed && req.get('X-Worldforge') !== '1') {
       return void res.status(403).send('Missing X-Worldforge header');
     }
     next();
@@ -84,9 +86,13 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     const send = (paths: string[]) => res.write(`data: ${JSON.stringify({ paths })}\n\n`);
     const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
     vault.events.on('change', send);
+    // Fights, planner boards and Foundry's news, for every open window.
+    const sendTable = (state: unknown) => res.write(`event: table\ndata: ${JSON.stringify(state)}\n\n`);
+    vault.events.on('table', sendTable);
     req.on('close', () => {
       clearInterval(ping);
       vault.events.off('change', send);
+      vault.events.off('table', sendTable);
     });
   });
 
@@ -168,6 +174,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
   });
 
   mountAssistant(app, vault);
+  mountTable(app, vault, { dataDir: opts.dataDir });
 
   app.get('/api/file', (req, res, next) => {
     const abs = vault.resolve(pathParam(req));
@@ -201,7 +208,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
  * Start the API on 127.0.0.1. With fallback, a busy port gives way to a free one.
  * Resolves with the port it listens on.
  */
-export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean; desktop?: DesktopHooks } = {}): Promise<{ port: number; close: () => void }> {
+export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean; desktop?: DesktopHooks; dataDir?: string } = {}): Promise<{ port: number; close: () => void }> {
   const app = createApp(config, opts);
   const listen = (port: number) =>
     new Promise<{ port: number; close: () => void }>((resolve, reject) => {
