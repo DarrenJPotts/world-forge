@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
-import { api, noteHref } from '../api';
-import { renderArticlePage } from '../../shared/layout';
-import { initInteractive, openDiceTray } from '../../shared/interactive';
-import { toggleTask } from '../../shared/markdown';
+import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import { noteHref } from '../api';
+import { openDiceTray } from '../../shared/interactive';
 import { sessionList } from '../../shared/sessions';
 import { isArchived, type NoteMeta } from '../../shared/types';
 import { planner, useShared, type Board, type BoardPanel, type PanelKind } from '../table';
 import { FightPage } from './FightPage';
+import { NotePanel } from './NotePanel';
 import { QuestsPage } from './QuestsPage';
-import { PartyList, editNote, type TableProps } from './tableParts';
+import { PartyList, type TableProps } from './tableParts';
 
 const id = () => Math.random().toString(36).slice(2, 10);
 const KINDS: Record<Exclude<PanelKind, 'note'>, { name: string; w: number; h: number }> = {
@@ -135,7 +134,11 @@ export function PlannerPage(props: TableProps) {
               onDrop={(e) => drag && (e.preventDefault(), drop(p.id))}
             >
               {p.kind === 'note' ? (
-                <NotePanel {...props} path={p.path!} onDrag={setDrag} pid={p.id} onClose={() => edit((b) => ({ ...b, panels: b.panels.filter((x) => x.id !== p.id) }))} />
+                <NotePanel
+                  {...props}
+                  path={p.path!}
+                  head={({ note: at, path, back }) => <PanelHead name={at?.title ?? 'Missing note'} href={at ? noteHref(path) : undefined} pid={p.id} onDrag={setDrag} onBack={back} onClose={() => edit((b) => ({ ...b, panels: b.panels.filter((x) => x.id !== p.id) }))} />}
+                />
               ) : (
                 <>
                   <PanelHead name={name} pid={p.id} onDrag={setDrag} onClose={() => edit((b) => ({ ...b, panels: b.panels.filter((x) => x.id !== p.id) }))} />
@@ -167,60 +170,5 @@ function PanelHead(props: { name: string; pid: string; onDrag: (id: string | nul
       {props.href && <a href={props.href} title="Open its page" aria-label={`Open the page of ${props.name}`} draggable={false}>↗</a>}
       <button type="button" className="quiet" onClick={props.onClose} aria-label={`Take ${props.name} off the board`} title="Take off the board">×</button>
     </header>
-  );
-}
-
-/** A note on the board. Links to other notes open in the same panel, with a way back. */
-function NotePanel(props: TableProps & { path: string; pid: string; onDrag: (id: string | null) => void; onClose: () => void }) {
-  const [trail, setTrail] = useState<string[]>([]);
-  const path = trail[trail.length - 1] ?? props.path;
-  const meta = props.notes.find((n) => n.path === path) ?? null;
-  const [doc, setDoc] = useState<{ path: string; text: string } | null>(null);
-  const body = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let stale = false;
-    if (meta) api.read(path).then((text) => stale || setDoc({ path, text }), () => undefined);
-    return () => void (stale = true);
-    // Read again whenever the file changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, meta?.mtime]);
-  const html = useMemo(() => (meta && doc?.path === path ? renderArticlePage(meta, doc.text, props.ctx, { player: false, mentions: [] }).html : ''), [meta, doc, path, props.ctx]);
-  useEffect(() => {
-    if (body.current && html) initInteractive(body.current);
-  }, [html]);
-  useEffect(() => {
-    if (body.current) body.current.scrollTop = 0;
-  }, [path]);
-
-  const onClick = (e: MouseEvent) => {
-    const el = e.target as HTMLElement;
-    const box = el.closest<HTMLInputElement>('input.task-check');
-    if (box) {
-      e.preventDefault();
-      const n = Number(box.dataset.task);
-      void editNote(path, (raw) => toggleTask(raw, n)).catch((err) => props.onError(`Could not save: ${(err as Error).message}`));
-      return;
-    }
-    const a = el.closest<HTMLAnchorElement>('a[href]');
-    const href = a?.getAttribute('href') ?? '';
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (href.startsWith('#/note/')) {
-      e.preventDefault();
-      setTrail((t) => [...t, decodeURIComponent(href.slice(7).split('#')[0])]);
-    } else if (a.dataset.toc) {
-      e.preventDefault();
-      body.current?.querySelector(`#${CSS.escape(a.dataset.toc)}`)?.scrollIntoView({ block: 'start' });
-    }
-  };
-
-  return (
-    <>
-      <PanelHead name={meta?.title ?? 'Missing note'} href={meta ? noteHref(path) : undefined} pid={props.pid} onDrag={props.onDrag} onClose={props.onClose} onBack={trail.length ? () => setTrail((t) => t.slice(0, -1)) : undefined} />
-      {meta ? (
-        <div className="tb-panel-body tb-note mode-split" ref={body} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
-      ) : (
-        <div className="tb-panel-body"><p className="muted">This note was moved or deleted.</p></div>
-      )}
-    </>
   );
 }

@@ -395,6 +395,7 @@ export function Sidebar(props: {
           <div className="world-nav">
             {pinRows.length > 0 && <Group id="pinned" title="Pinned">{pinRows}</Group>}
             {gm && navGroup('run', 'Run the game', [
+              ['#/session', 'Run session'],
               ['#/campaign', 'Campaign'],
               ['#/planner', 'Planner'],
               ['#/fight', 'Fights'],

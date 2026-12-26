@@ -99,6 +99,19 @@ export function openDiceTray(): HTMLElement {
   return tray;
 }
 
+/** Keeps the tray inside `host` in place of floating. Returns what puts it back. */
+export function dockDiceTray(host: HTMLElement): () => void {
+  const wasOpen = !!tray?.isConnected && !tray.hidden;
+  const el = openDiceTray();
+  el.classList.add('docked');
+  host.append(el);
+  return () => {
+    el.classList.remove('docked');
+    el.hidden = !wasOpen;
+    document.body.append(el);
+  };
+}
+
 function addRoll(what: string, result: string, detail = '', body?: Node, tone = '') {
   const list = openDiceTray().querySelector('ol')!;
   const li = document.createElement('li');

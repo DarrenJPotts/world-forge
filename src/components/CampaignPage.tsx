@@ -5,6 +5,7 @@ import { setFrontmatterField } from '../../shared/frontmatter';
 import { sessionList } from '../../shared/sessions';
 import { isArchived, type NoteMeta } from '../../shared/types';
 import type { ExportItem } from '../journalExport';
+import { session as sessionStore } from '../table';
 import { boardForSession, openBoard } from './PlannerPage';
 import { editNote, PartyList, type TableProps } from './tableParts';
 
@@ -57,6 +58,7 @@ export function CampaignPage(props: TableProps & { title: string; onExport: (ite
                   <div className="tb-actions">
                     {metas.slice(1).map((n) => <a key={n.path} href={noteHref(n.path)}>{n.title}</a>)}
                     {!s.recap && writing !== s.key && metas[0] && i < 2 && <button type="button" onClick={() => setWriting(s.key)}>Write recap</button>}
+                    {i === 0 && <button type="button" onClick={() => (sessionStore.set((v) => ({ ...v, open: null })), (window.location.hash = '#/session'))}>Run this session</button>}
                     {i === 0 && <button type="button" onClick={() => (openBoard(boardForSession(notes, s.key)), (window.location.hash = '#/planner'))}>Plan on a board</button>}
                     {s.recap?.player && (
                       <button type="button" title="The players’ recap, as a journal for Foundry" onClick={() => props.onExport([{ key: `recap:${s.key}`, name: `Session ${s.number}${s.title ? `: ${s.title}` : ''}`, text: s.recap!.player }])}>Export recap</button>

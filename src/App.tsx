@@ -14,6 +14,7 @@ import { ImagePicker } from './components/ImagePicker';
 import type { DesktopStatus, NoteMeta, VaultIndex, VaultInfo } from '../shared/types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
+import { SessionPage } from './components/SessionPage';
 import { DetailsForm } from './components/DetailsForm';
 import { Preview, PagePane } from './components/Preview';
 import { LinksPanel } from './components/LinksPanel';
@@ -68,7 +69,7 @@ interface Doc {
 }
 
 /** The game master's pages for running the campaign. Players never see them. */
-const TOOLS = { campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests' } as const;
+const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests' } as const;
 type Tool = keyof typeof TOOLS;
 
 type Route =
@@ -1252,6 +1253,7 @@ export default function App() {
           <div className="workspace mode-read tool-scroll">
             <ErrorBoundary key={view.tool} what={TOOLS[view.tool]}>
             {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} onExport={(items) => startExport(items[0].name, items)} />}
+            {view.tool === 'session' && <SessionPage {...toolProps(ctx, index)} />}
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
@@ -1385,6 +1387,7 @@ export default function App() {
             { label: 'Session log', detail: 'Page', href: '#/sessions', keys: 'recaps sessions' },
             { label: 'Relationships', detail: 'Page', href: '#/graph', keys: 'graph family' },
             { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
+            { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
             { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
             { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
             { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },

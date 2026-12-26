@@ -110,6 +110,27 @@ export function carryOver(previous: string, fresh: string): string {
   return `${next.fm.trimEnd()}\n\n${join(out).trim()}\n`;
 }
 
+const isNotes = named(/^session notes?\b/i);
+
+/** Adds lines jotted at the table to the note's Session Notes, one bullet each, making that section if it has none. */
+export function addSessionNotes(raw: string, jotted: string): string {
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const bullets = jotted.split(/\r?\n/).filter((l) => l.trim()).map((l) => (/^\s*([-*+]|\d+[.)])\s/.test(l) ? l.trimEnd() : `- ${l.trim()}`));
+  if (!bullets.length) return raw;
+  const { fm, list } = parse(raw);
+  let i = list.findIndex((s) => s.level > 0 && isNotes(s.title));
+  if (i < 0) {
+    if (list.length === 1 && !list[0].text.join('').trim()) list[0].text = [];
+    else list[list.length - 1].text = [...list[list.length - 1].text.join('\n').trimEnd().split('\n'), ''];
+    i = list.push({ level: 1, title: 'Session Notes', heading: '# Session Notes', text: [''] }) - 1;
+  }
+  // Under the heading itself, before any smaller headings in it. An empty bullet waiting there is used up.
+  const old = list[i].text.join('\n').replace(/\n[-*+][ \t]*\s*$/, '\n').trimEnd();
+  const last = i === list.length - 1;
+  list[i].text = [...(old ? old.split('\n') : ['']), ...(old && !/^\s*[-*+]\s/.test(old.split('\n').pop()!) ? [''] : []), ...bullets, ...(last ? [] : [''])];
+  return (fm + join(list) + (last ? '\n' : '')).replace(/\n/g, eol);
+}
+
 /** The session number in a note's path, innermost name first ("Session 26 - New Roads/0. Prep.md" is 26). */
 export function sessionNumber(path: string): number | null {
   for (const part of path.split('/').reverse()) {

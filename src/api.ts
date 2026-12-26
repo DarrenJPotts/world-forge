@@ -1,6 +1,7 @@
 import type { DesktopStatus, VaultIndex, VaultInfo } from '../shared/types';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { HealthReport } from '../shared/health';
+import type { SearchHit } from '../shared/search';
 
 async function req(url: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(url, init);
@@ -41,6 +42,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
       body: JSON.stringify({ slugPath, image }),
     }).then(() => undefined),
+  search: (q: string): Promise<SearchHit[]> => req(`/api/search?q=${encodeURIComponent(q)}`).then((r) => r.json()),
   health: (): Promise<HealthReport & { ignored: string[] }> => req('/api/health').then((r) => r.json()),
   linkMention: (path: string, phrase: string, target: string): Promise<boolean> =>
     req('/api/link-mention', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify({ path, phrase, target }) })

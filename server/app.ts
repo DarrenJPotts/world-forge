@@ -134,6 +134,10 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.status(204).end();
   });
 
+  app.get('/api/search', async (req, res) => {
+    res.json(await vault.search(String(req.query.q ?? '').slice(0, 200)));
+  });
+
   app.get('/api/health', async (_req, res) => {
     res.json(await vault.health());
   });

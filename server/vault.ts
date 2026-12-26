@@ -11,6 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { recapSection } from '../shared/sessions';
+import { searchNotes, type SearchHit } from '../shared/search';
 import { bracketToLink, buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
@@ -513,6 +514,23 @@ export class Vault {
     this.cache = null;
     this.events.emit('renamed', { renames, from, to });
     return { moved: renames.size, updated };
+  }
+
+  /** Text of notes already read for a search, until they change. */
+  private texts = new Map<string, { mtime: number; body: string }>();
+
+  async search(query: string): Promise<SearchHit[]> {
+    const { notes } = await this.index();
+    const live = notes.filter((n) => !n.drawing);
+    for (let i = 0; i < live.length; i += 64)
+      await Promise.all(
+        live.slice(i, i + 64).map(async (n) => {
+          if (this.texts.get(n.path)?.mtime === n.mtime) return;
+          const raw = await fsp.readFile(path.join(this.root, n.path), 'utf8').catch(() => '');
+          this.texts.set(n.path, { mtime: n.mtime, body: splitFrontmatter(raw).body });
+        }),
+      );
+    return searchNotes(live.map((n) => ({ path: n.path, title: n.title, aliases: n.aliases, body: this.texts.get(n.path)?.body ?? '' })), query);
   }
 
   // ---- Vault health -----------------------------------------------------------

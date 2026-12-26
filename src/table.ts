@@ -1,5 +1,5 @@
 /**
- * State shared by every window: fights, planner boards and pinned notes. Changes show
+ * State shared by every window: fights, planner boards, quick notes and pinned notes. Changes show
  * here at once, are saved shortly after, and reach the other windows through the app's event
  * stream (App.tsx passes them on as `wf-table` events).
  */
@@ -105,6 +105,13 @@ export interface Pins {
 
 export const pins = new Shared<Pins>('pins', { paths: [] });
 export const togglePin = (path: string) => pins.set((p) => ({ paths: p.paths.includes(path) ? p.paths.filter((x) => x !== path) : [...p.paths, path] }));
+
+/** The session screen: which session (null for the latest), and the quick notes of each. */
+export interface SessionState {
+  open: string | null;
+  jots: Record<string, { text: string }>;
+}
+export const session = new Shared<SessionState>('session', { open: null, jots: {} });
 
 export const fights = new Shared<Fights>('fight', { list: [], open: null });
 export const planner = new Shared<Planner>('planner', { boards: [], open: null });
