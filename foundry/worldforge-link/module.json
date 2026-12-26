@@ -1,8 +1,0 @@
-{
-  "id": "worldforge-link",
-  "title": "Worldforge Link",
-  "description": "Connects your world to Worldforge on the game master's computer: handouts, recaps and prepared fights come in, the party's hit points and the running fight go out.",
-  "version": "0.1.0",
-  "compatibility": { "minimum": "13", "verified": "14.370" },
-  "esmodules": ["link.mjs"]
-}

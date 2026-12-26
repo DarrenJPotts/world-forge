@@ -1,25 +1,22 @@
 import { useMemo, useState } from 'react';
 import { noteHref } from '../api';
 import { linkText, questsByState } from '../../shared/campaign';
-import { renderMarkdown } from '../../shared/markdown';
 import { sessionList } from '../../shared/sessions';
 import { isArchived, type NoteMeta } from '../../shared/types';
-import { foundry, toFoundry, useShared } from '../table';
+import type { ExportItem } from '../journalExport';
 import { boardForSession, openBoard } from './PlannerPage';
 import { PartyList, type TableProps } from './tableParts';
 
 const RULE_RE = /\b(house ?rules?|homebrew|rules)\b/i;
 
 /** The campaign at a glance: its sessions down the middle, the party, quests and house rules beside them. */
-export function CampaignPage(props: TableProps & { title: string }) {
+export function CampaignPage(props: TableProps & { title: string; onExport: (items: ExportItem[]) => void }) {
   const { notes, ctx } = props;
-  const live = useShared(foundry);
   const sessions = useMemo(() => sessionList(notes.filter((n) => !isArchived(n.path))), [notes]);
   const byPath = useMemo(() => new Map(notes.map((n) => [n.path, n])), [notes]);
   const quests = questsByState(notes).filter((g) => g.id === 'active').flatMap((g) => g.quests);
   const rules = notes.filter((n) => !isArchived(n.path) && (n.type === 'rule' || RULE_RE.test(n.title))).sort((a, b) => a.title.localeCompare(b.title));
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [sent, setSent] = useState<string | null>(null);
 
   const next = sessions[0] ?? null;
   const names = (paths: NoteMeta | string[] | undefined) => (Array.isArray(paths) ? paths : []);
@@ -59,22 +56,8 @@ export function CampaignPage(props: TableProps & { title: string }) {
                   <div className="tb-actions">
                     {metas.slice(1).map((n) => <a key={n.path} href={noteHref(n.path)}>{n.title}</a>)}
                     {i === 0 && <button type="button" onClick={() => (openBoard(boardForSession(notes, s.key)), (window.location.hash = '#/planner'))}>Plan on a board</button>}
-                    {live.connected && s.recap?.player && (
-                      <button
-                        type="button"
-                        title="Puts the players’ recap in Foundry’s journal, where the companion app shows it too"
-                        onClick={async () => {
-                          setSent(null);
-                          try {
-                            await toFoundry({ do: 'journal', key: `recap:${s.key}`, name: `Session ${s.number}: ${s.title}`, html: renderMarkdown(linkText(s.recap!.player.replace(/!\[\[[^\]]*\]\]/g, '')), { resolveNote: () => null, resolveFile: () => null }), show: false });
-                            setSent(s.key);
-                          } catch (e) {
-                            props.onError((e as Error).message);
-                          }
-                        }}
-                      >
-                        {sent === s.key ? 'Sent' : 'Send recap to Foundry'}
-                      </button>
+                    {s.recap?.player && (
+                      <button type="button" title="The players’ recap, as a journal for Foundry" onClick={() => props.onExport([{ key: `recap:${s.key}`, name: `Session ${s.number}${s.title ? `: ${s.title}` : ''}`, text: s.recap!.player }])}>Export recap</button>
                     )}
                   </div>
                 </div>

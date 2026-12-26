@@ -50,6 +50,8 @@ export function Preview(props: {
   onSetField: (key: string, value: string | number | boolean | null) => void;
   /** Shows this handout on its own, for the players. */
   onPresent: () => void;
+  /** Offers this note as a journal for Foundry. */
+  onExport: () => void;
   onUploaded: () => Promise<void> | void;
 }) {
   const { text, meta, ctx, playerView, mentions, isHome, home } = props;
@@ -213,6 +215,7 @@ export function Preview(props: {
               sheet={() => ref.current?.querySelector<HTMLElement>('.ho') ?? null}
               onSetField={props.onSetField}
               onPresent={props.onPresent}
+              onExport={props.onExport}
               imageButton={<button type="button" onClick={() => setPicking(true)}>{fieldValue('image') ? 'Change image' : '+ Add image'}</button>}
             />
           )}
@@ -227,6 +230,7 @@ export function Preview(props: {
                   {meta.year !== null ? `Timeline: ${meta.date ?? meta.year}` : '+ Add to timeline'}
                 </button>
               )}
+              <button onClick={(e) => (e.stopPropagation(), props.onExport())} title="Save this article as a journal to import into Foundry">Export to Foundry</button>
               {meta.chronology && <span className="muted small">Chronology: {meta.chronology.events.length} events on the timeline.</span>}
               {isMap && (
                 <button className={pinMode ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setPinMode(!pinMode))}>

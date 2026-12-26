@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, newHref, folderHref, handoutHref, noteHref } from './api';
 import { createResolver } from '../shared/resolver';
 import type { RenderEnv } from '../shared/markdown';
-import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type PageContext } from '../shared/layout';
+import { allCategoryNodes, categorize, findCategoryCover, findCategoryNode, folderTree, nodeOfFolder, renderCategoryPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
 import { relationIndex } from '../shared/relations';
 import { sessionList } from '../shared/sessions';
 import { samePlayer } from '../shared/markdown';
@@ -23,10 +23,11 @@ import { RenameDialog } from './components/RenameDialog';
 import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
 import { HandoutShow } from './components/Handout';
+import { ExportDialog } from './components/ExportDialog';
+import { itemOf, type ExportItem } from './journalExport';
 import { CampaignPage } from './components/CampaignPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FightPage } from './components/FightPage';
-import { FoundryPage } from './components/FoundryPage';
 import { PlannerPage } from './components/PlannerPage';
 import { QuestsPage } from './components/QuestsPage';
 import { planRename } from '../shared/rename';
@@ -65,7 +66,7 @@ interface Doc {
 }
 
 /** The game master's pages for running the campaign. Players never see them. */
-const TOOLS = { campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', foundry: 'Foundry' } as const;
+const TOOLS = { campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests' } as const;
 type Tool = keyof typeof TOOLS;
 
 type Route =
@@ -137,6 +138,7 @@ export default function App() {
   // In player view: one player's edition (their shared secrets and revealed notes), or everyone's.
   const [viewAs, setViewAs] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState(false);
+  const [exporting, setExporting] = useState<{ name: string; items: ExportItem[] } | null>(null);
   const [newNote, setNewNote] = useState<{ title: string; folder?: string; kind?: 'note' | 'folder'; type?: string; handoutText?: string } | null>(null);
   const [renaming, setRenaming] = useState<{ path: string; isFolder: boolean } | null>(null);
   const [deleting, setDeleting] = useState<{ path: string; isFolder: boolean } | null>(null);
@@ -1020,6 +1022,12 @@ export default function App() {
     onError: setError,
   });
   const campaignTitle = ctx?.worldTitle ?? 'Campaign';
+  // What is typed is saved first, so the export has it.
+  const startExport = (name: string, items: ExportItem[]) => void flush().then(() => setExporting({ name, items }));
+  const exportFolder = (node: CategoryNode) => {
+    const all = (n: CategoryNode): NoteMeta[] => [...n.notes, ...n.children.flatMap(all)];
+    startExport(node.label, all(node).filter((n) => !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix)).map(itemOf));
+  };
 
   const dirty = !!doc && doc.text !== doc.saved;
   const showingNote = view.kind === 'note';
@@ -1207,11 +1215,10 @@ export default function App() {
         ) : view.kind === 'tool' && ctx && index ? (
           <div className="workspace mode-read tool-scroll">
             <ErrorBoundary key={view.tool} what={TOOLS[view.tool]}>
-            {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} />}
+            {view.tool === 'campaign' && <CampaignPage {...toolProps(ctx, index)} title={campaignTitle} onExport={(items) => startExport(items[0].name, items)} />}
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
-            {view.tool === 'foundry' && <FoundryPage onError={setError} />}
             </ErrorBoundary>
           </div>
         ) : view.kind === 'health' ? (
@@ -1229,6 +1236,7 @@ export default function App() {
                     <button onClick={() => setNewNote({ title: '', folder: categoryNode.folder!, kind: 'folder' })}>+ New folder</button>
                   </>
                 )}
+                {categoryNode.total > 0 && <button onClick={() => exportFolder(categoryNode)} title="Save everything in here as one journal to import into Foundry">Export to Foundry</button>}
                 {coverKey && <button onClick={() => setCoverPicker(true)}>{coverPath ? 'Change cover image' : '+ Cover image'}</button>}
                 <span className="muted small">
                   {coverChosen
@@ -1285,6 +1293,7 @@ export default function App() {
                 files={index?.files ?? []}
                 onSetField={(key, value) => setDoc((d) => (d ? { ...d, text: setFrontmatterField(d.text, key, value) } : d))}
                 onPresent={() => void flush().then(() => openFloat(handoutHref(meta.path)))}
+                onExport={() => startExport(meta.title, [itemOf(meta)])}
                 onUploaded={refreshIndex}
                 onAddPin={onAddPin}
                 onMovePin={onMovePin}
@@ -1328,6 +1337,8 @@ export default function App() {
         <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
       )}
 
+      {exporting && ctx && <ExportDialog name={exporting.name} items={exporting.items} ctx={ctx} onClose={() => setExporting(null)} />}
+
       {switcher && index && (
         <QuickSwitcher
           notes={index.notes}
@@ -1341,7 +1352,6 @@ export default function App() {
             { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
             { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
             { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
-            { label: 'Foundry', detail: 'Page', href: '#/foundry', keys: 'vtt link companion' },
           ]}
           onClose={() => {
             setSwitcher(false);

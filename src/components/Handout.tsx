@@ -5,8 +5,7 @@ import { initMail } from '../../shared/interactive';
 import { HANDOUT_EDGES, HANDOUT_FONTS, HANDOUT_SCRIPTS, HANDOUT_STYLES, SEAL_COLOURS, handoutSettings, setSheetText, sheetText } from '../../shared/handout';
 import type { Frontmatter } from '../../shared/markdown';
 import type { NoteMeta } from '../../shared/types';
-import { copyHandoutPng, handoutPng, printHandout, saveHandoutPng } from '../handoutImage';
-import { foundry, toFoundry, useShared } from '../table';
+import { copyHandoutPng, printHandout, saveHandoutPng } from '../handoutImage';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -32,24 +31,12 @@ export function HandoutBar(props: {
   sheet: () => HTMLElement | null;
   onSetField: (key: string, value: string | number | boolean | null) => void;
   onPresent: () => void;
+  onExport: () => void;
   imageButton: ReactNode;
 }) {
   const s = handoutSettings(props.data);
   const [status, setStatus] = useState<string | null>(null);
   const set = props.onSetField;
-  const { connected } = useShared(foundry);
-  const send = async (sheet: HTMLElement) => {
-    // The companion app takes pictures up to 4 MB.
-    let blob = await handoutPng(sheet);
-    for (const scale of [1.5, 1]) if (blob.size > 3_900_000) blob = await handoutPng(sheet, scale);
-    const data = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result as string);
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(blob);
-    });
-    await toFoundry({ do: 'picture', key: props.meta.path, name: props.meta.title, data, show: true });
-  };
   const run = async (busy: string, done: string | null, job: (sheet: HTMLElement) => Promise<unknown> | void) => {
     const sheet = props.sheet();
     if (!sheet) return;
@@ -87,10 +74,10 @@ export function HandoutBar(props: {
     <div className="handout-bar" onClick={(e) => e.stopPropagation()}>
       <div className="handout-actions">
         <button type="button" className="primary" onClick={props.onPresent} title="Open just the handout in its own window, to put on the players’ screen">Show on screen</button>
-        <button type="button" onClick={() => void run('Making the picture…', null, (el) => saveHandoutPng(el, props.meta.title))} title="Save as a picture, for Foundry, Discord or anything else">Save picture</button>
+        <button type="button" onClick={() => void run('Making the picture…', null, (el) => saveHandoutPng(el, props.meta.title))} title="Save as a picture, for Discord or anything else">Save picture</button>
         <button type="button" onClick={() => void run('Making the picture…', 'Copied. Paste it anywhere.', copyHandoutPng)} title="Copy as a picture">Copy picture</button>
         <button type="button" onClick={() => void run('Opening the print window…', null, (el) => printHandout(el, props.meta.title))} title="Print it, or save it as a PDF">Print or PDF</button>
-        {connected && <button type="button" onClick={() => void run('Sending…', 'On the players’ screens in Foundry.', send)} title="Show it to every player in Foundry, and keep it in the journal">Send to Foundry</button>}
+        <button type="button" onClick={props.onExport} title="Save it as a journal to import into Foundry">Export to Foundry</button>
         {props.imageButton}
         {status && <span className="muted small" role="status">{status}</span>}
       </div>

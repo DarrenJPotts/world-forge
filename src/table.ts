@@ -1,11 +1,10 @@
 /**
- * State shared by every window: fights, planner boards and what Foundry reports. Changes show
+ * State shared by every window: fights and planner boards. Changes show
  * here at once, are saved shortly after, and reach the other windows through the app's event
  * stream (App.tsx passes them on as `wf-table` events).
  */
 import { useSyncExternalStore } from 'react';
 import { newEncounter, type Encounter } from '../shared/campaign';
-import type { FoundryRequest, FoundryResult, FoundryStatus } from '../shared/foundry';
 
 const ME = Math.random().toString(36).slice(2);
 const headers = { 'Content-Type': 'application/json', 'X-Worldforge': '1' };
@@ -17,7 +16,7 @@ class Shared<T extends object> {
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<() => void>();
-  constructor(private name: string, private empty: T, private saves = true) {
+  constructor(private name: string, private empty: T) {
     this.value = empty;
   }
   subscribe = (f: () => void) => {
@@ -32,7 +31,7 @@ class Shared<T extends object> {
     this.listeners.forEach((f) => f());
   }
   async load() {
-    const v = await fetch(this.saves ? `/api/table/${this.name}` : `/api/${this.name}`).then((r) => (r.ok ? r.json() : null), () => null);
+    const v = await fetch(`/api/table/${this.name}`).then((r) => (r.ok ? r.json() : null), () => null);
     // Something changed here while it loaded: that is newer.
     if (this.dirty) return;
     this.loaded = true;
@@ -44,7 +43,7 @@ class Shared<T extends object> {
     window.addEventListener('wf-table', (e) => {
       const d = (e as CustomEvent<{ name: string; value: T; by: string } | null>).detail;
       if (!d) return void this.load(); // the connection was lost for a while
-      if (d.name !== this.name || (this.saves && d.by === ME) || this.dirty) return;
+      if (d.name !== this.name || d.by === ME || this.dirty) return;
       this.loaded = true;
       this.put({ ...this.value, ...d.value });
     });
@@ -55,7 +54,6 @@ class Shared<T extends object> {
     const next = change(this.value);
     if (next === this.value) return;
     this.put(next);
-    if (!this.saves) return;
     this.dirty = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.save(), 200);
@@ -102,16 +100,9 @@ export interface Planner {
 
 export const fights = new Shared<Fights>('fight', { list: [], open: null });
 export const planner = new Shared<Planner>('planner', { boards: [], open: null });
-export const foundry = new Shared<FoundryStatus>('foundry', { connected: false, game: null }, false);
 
 export function useShared<T extends object>(s: Shared<T>): T {
   return useSyncExternalStore(s.subscribe, s.get);
-}
-
-export async function toFoundry(command: FoundryRequest): Promise<FoundryResult> {
-  const res = await fetch('/api/foundry/send', { method: 'POST', headers, body: JSON.stringify(command) });
-  if (!res.ok) throw new Error((await res.text()) || res.statusText);
-  return res.json();
 }
 
 /** The fight being run, made when there is none. */

@@ -95,7 +95,7 @@ export function renderStatBlock(title: string, stats: Rec, env: RenderEnv): stri
   for (const [name, v] of known) rows.push(`<div${name === 'HP' || name === 'WP' ? ` data-pool="${name}"` : ''}><dt>${name}</dt><dd>${renderInline(v, env)}</dd></div>`);
   const skills = skillsOf(get(/^skills?$/i));
   const named = (label: string, list: { name: string; text: string }[]) =>
-    list.length ? `<h4>${label}</h4>${list.map((t) => `<p>${t.name ? `<b>${renderInline(t.name.replace(/[.:]$/, ''), env)}.</b> ` : ''}${renderInline(t.text, env)}</p>`).join('')}` : '';
+    list.length ? `<h4>${label}</h4>${list.map((t) => `<p>${t.name ? `<b>${renderInline(t.name.replace(/[.:]$/, ''), env)}${/[!?]\W*$/.test(t.name) ? '' : '.'}</b> ` : ''}${renderInline(t.text, env)}</p>`).join('')}` : '';
   const attacks = entriesOf(get(/^attacks?$/i));
   const attackHtml = !attacks.length
     ? ''

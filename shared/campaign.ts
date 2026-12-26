@@ -176,8 +176,6 @@ export interface Combatant {
   side: 'party' | 'foe';
   /** The note it came from. */
   path?: string;
-  /** The Foundry actor whose numbers it follows. */
-  actor?: string;
   hp: number | null;
   max: number | null;
   wp?: number | null;
