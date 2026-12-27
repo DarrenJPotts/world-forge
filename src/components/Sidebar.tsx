@@ -412,6 +412,7 @@ export function Sidebar(props: {
               ['#/make/species', 'Species'],
               ['#/make/language', 'Languages'],
               ['#/names', 'Names'],
+              ['#/guide', 'What’s missing'],
             ])}
             {gm && navGroup('make', 'Make', [
               ['#/make/path', 'Heroic paths'],

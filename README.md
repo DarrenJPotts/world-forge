@@ -322,6 +322,10 @@ Join them up with a note's details (`culture`, `religion`, `species`, `languages
 
 **Tables** (under **Make**) are for rolling on: rumours, loot, trouble on the road. Add rows by hand, from your world (rumours in your places, quests not begun, items nobody has) or from the idea lists; the die and the numbers follow.
 
+### What's missing
+
+**What's missing**, under **People and places**, asks what your world hasn't said yet: who rules a town, what a person wants, who stands in a faction's way, who follows a religion, what year something happened. The notes most linked to come first. Answer one and it's written into the note it belongs in, with a way back; put it off with **Later**, or say it doesn't matter and it isn't asked again.
+
 ### Making paths, items, quests, monsters and encounters
 
 **Heroic paths**, **Items**, **Quest builder**, **Monsters**, **Encounters** and **Handouts** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.

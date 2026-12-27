@@ -7,7 +7,7 @@ import path from 'node:path';
 import express, { type Express } from 'express';
 import { HttpError, type Vault } from './vault';
 
-const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known']);
+const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide']);
 
 /** Notes keep their place on boards, in fights and among the pins when they are renamed or moved. */
 export function renameIn(value: unknown, renames: Map<string, string>, from: string, to: string): unknown {

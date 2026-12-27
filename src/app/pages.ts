@@ -36,6 +36,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Languages', detail: 'Maker', href: '#/make/language', keys: 'language maker words dictionary conlang' },
   { label: 'Tables', detail: 'Maker', href: '#/make/table', keys: 'random table roll rumours loot treasure' },
   { label: 'Names', detail: 'Page', href: '#/names', keys: 'name generator random npc town' },
+  { label: 'What’s missing', detail: 'Page', href: '#/guide', keys: 'guide gaps questions prompts ideas empty unfinished worldbuilding' },
   { label: 'Heroic paths', detail: 'Maker', href: '#/make/path', keys: 'heroic path maker builder abilities novice journeyman master compare' },
   { label: 'Items', detail: 'Maker', href: '#/make/item', keys: 'item maker artifact arcana magic weapon card print' },
   { label: 'Quest builder', detail: 'Maker', href: '#/make/quest', keys: 'quest maker scenes adventure plan' },

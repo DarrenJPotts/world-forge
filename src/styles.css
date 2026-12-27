@@ -1246,6 +1246,19 @@ span.mk-roll { width: 22px; }
 .lr-word { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 260px) auto; gap: 6px; margin-bottom: 6px; }
 .lr-names { margin-bottom: 10px; }
 .mk-cards.lore > li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 12px; align-items: start; }
+.gd-ask { max-width: 760px; margin: 18px 0 30px; padding: 20px 24px; border-radius: 6px; background: var(--bg-2); }
+.gd-about { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.gd-about > div { min-width: 0; }
+.gd-about small { display: block; color: var(--muted); }
+.tb-page .gd-ask h2 { font-size: 22px; text-wrap: balance; }
+.tb-page .gd-ask :is(input, textarea) { width: 100%; margin: 10px 0; font: inherit; font-size: 15px; }
+.gd-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gd-buttons .tb-link { margin-left: auto; }
+.tb-page ul.gd-list { max-width: 760px; }
+.gd-list button { display: block; width: 100%; padding: 7px 10px; border: 0; background: none; text-align: left; font-size: 15px; }
+.gd-list button:hover { background: var(--bg-3); }
+.gd-done { max-width: 760px; }
+.gd-ask .form-error .tb-link { margin-left: 10px; }
 .nm-picker { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 10px; }
 .nm-picker > .mk-line { flex: 0 1 240px; }
 .tb-page ul.nm-names { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }

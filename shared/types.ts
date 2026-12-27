@@ -74,6 +74,9 @@ export interface NoteMeta {
   dead?: true;
   /** For a culture, language or species: example names and words, to make new names from (shared/names.ts). */
   names?: import('./names').NameBook;
+  /** Details with something written in them, in small letters, and how many words the note has. For the guide to what is missing. */
+  filled?: string[];
+  words?: number;
   /** For a place: what is said there. */
   rumours?: string[];
   /** Resolved note paths this note links to (GM view, secrets included). */

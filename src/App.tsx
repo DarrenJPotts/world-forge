@@ -41,6 +41,7 @@ import { PlannerPage } from './components/PlannerPage';
 import { QuestsPage } from './components/QuestsPage';
 import { FactionsPage } from './components/FactionsPage';
 import { NamesPage } from './components/NamesPage';
+import { GuidePage } from './components/GuidePage';
 import { pins as pinStore, session as sessionStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { unsaved } from './unsaved';
@@ -882,6 +883,7 @@ export default function App() {
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
             {view.tool === 'names' && <NamesPage {...toolProps(ctx, index)} />}
+            {view.tool === 'guide' && <GuidePage {...toolProps(ctx, index)} />}
             {view.tool === 'factions' && <FactionsPage {...toolProps(ctx, index)} />}
             </ErrorBoundary>
           </div>

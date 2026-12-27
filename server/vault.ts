@@ -22,7 +22,7 @@ import { linkTarget, mapInfo } from '../shared/maps';
 import { parseCanvas, renameInCanvas } from '../shared/canvas';
 import { calendarNote, noteDay, readCalendar } from '../shared/calendar';
 import { searchNotes, type SearchHit } from '../shared/search';
-import { bracketToLink, buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
+import { bracketToLink, buildHealth, linkFirstMention, proseOf, wordCount, type HealthReport } from '../shared/health';
 import { copyNote, copyPath } from '../shared/duplicate';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
@@ -384,6 +384,10 @@ export class Vault {
             unresolved: [],
             mtime: stat.mtimeMs,
           };
+          if (meta.type) {
+            meta.filled = Object.entries(data).flatMap(([k, v]) => (v == null || v === '' || (Array.isArray(v) && !v.some((x) => x != null && x !== '')) || (typeof v === 'string' && !v.trim()) ? [] : [k.toLowerCase()]));
+            meta.words = wordCount(proseOf(body));
+          }
           const arms = armsTarget(data.arms);
           if (arms) meta.arms = arms;
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);

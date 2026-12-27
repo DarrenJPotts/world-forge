@@ -24,7 +24,7 @@ export const TAB_DRAG = FLOAT ? 'application/x-worldforge-tab-float' : SIDE ? 'a
 export const FOREIGN_TAB = FLOAT ? 'application/x-worldforge-tab-none' : SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
 
 /** The game master's pages for running the campaign. Players never see them. */
-export const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', factions: 'What’s going on', calendar: 'Calendar', names: 'Names', boards: 'Whiteboards' } as const;
+export const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', factions: 'What’s going on', calendar: 'Calendar', names: 'Names', guide: 'What’s missing', boards: 'Whiteboards' } as const;
 export type Tool = keyof typeof TOOLS;
 
 export type Route =

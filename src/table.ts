@@ -106,6 +106,9 @@ export interface Pins {
 export const pins = new Shared<Pins>('pins', { paths: [] });
 export const togglePin = (path: string) => pins.set((p) => ({ paths: p.paths.includes(path) ? p.paths.filter((x) => x !== path) : [...p.paths, path] }));
 
+/** Questions in the guide that don't matter for this world: [the question, the note it is about]. */
+export const guide = new Shared<{ skip: [string, string][] }>('guide', { skip: [] });
+
 /** The session screen: which session (null for the latest), and the quick notes of each. */
 export interface SessionState {
   open: string | null;
