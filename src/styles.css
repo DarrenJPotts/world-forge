@@ -1230,6 +1230,31 @@ span.mk-roll { width: 22px; }
 .mk-form .handout-fields label:not(.check) { flex: 1 1 140px; }
 .mk-form .handout-fields select, .mk-form .handout-fields input:not([type=checkbox]) { width: 100%; }
 .mk-handout-gm { margin-top: 16px; }
+/* People, places, cultures: a suggestion under the box it goes in, lists as one box a line. */
+.mk-idea { position: relative; min-width: 0; }
+.mk-idea > .tb-link { position: absolute; top: 0; right: 0; padding: 0; font-size: 12px; }
+.mk-idea.wide { grid-column: 1 / -1; }
+.tb-page .mk-line .df-chips input { width: auto; border: 0; background: none; }
+.lr-fill { margin: 0 0 6px; }
+.lr-gm { padding: 12px 16px 2px; border-radius: 5px; background: rgba(214, 164, 82, 0.07); }
+.lr-knows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.lr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; margin-bottom: 6px; }
+.lr-roll { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 6px; align-items: start; padding: 2px; border-radius: 5px; }
+.lr-roll.hit { background: rgba(176, 64, 47, 0.28); }
+.tb-page .lr-roll .mk-roll { width: 100%; }
+.tb-page :is(.lr-row, .lr-roll) textarea { min-height: 0; }
+.lr-word { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 260px) auto; gap: 6px; margin-bottom: 6px; }
+.lr-names { margin-bottom: 10px; }
+.mk-cards.lore > li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 12px; align-items: start; }
+.nm-picker { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 10px; }
+.nm-picker > .mk-line { flex: 0 1 240px; }
+.tb-page ul.nm-names { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tb-page .nm-names button { padding: 6px 12px; font: 400 17px/1.25 var(--display); color: var(--accent-2); }
+.nm-names small { display: block; font: 12px/1.3 var(--sans); color: var(--muted); }
+.nm-try { margin-top: 12px; padding: 12px 14px; border-radius: 5px; background: var(--bg-2); }
+.tb-page ul.nm-kept { margin: 0; padding: 0; list-style: none; }
+.nm-kept li { display: flex; align-items: baseline; gap: 12px; padding: 4px 0; font: 400 18px/1.3 var(--display); color: var(--accent-2); }
+.nm-kept button { font: 13px/1.3 var(--sans); }
 
 /* Coats of arms (src/components/makers/ArmsMaker.tsx) */
 .tb-face[src*='.svg'] { border: 0; border-radius: 0; background: none; object-fit: contain; height: 48px; }

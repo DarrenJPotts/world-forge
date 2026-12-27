@@ -596,6 +596,15 @@ a.wa-cal-item { color: var(--link); }
 .wa-map-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 10px; font: 600 14px/1.5 var(--wa-heading); letter-spacing: 0.03em; }
 .wa-map-trail i { font-style: normal; color: var(--ink-soft); }
 .wa-map-trail span { color: var(--ink-soft); }
+.wa-life { margin-top: 44px; }
+.wa-life dl { display: grid; gap: 12px; margin: 0; }
+.wa-life dl > div { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); gap: 4px 18px; padding-bottom: 12px; border-bottom: 1px solid rgba(150, 166, 170, 0.2); }
+.wa-life dl > div:last-child { border-bottom: 0; }
+.wa-life dt { font: 400 17px/1.4 var(--wa-display); color: var(--ink-soft); }
+.wa-life dd { margin: 0; }
+.wa-life ul { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; }
+.wa-life small { color: var(--ink-soft); }
+@media (max-width: 560px) { .wa-life dl > div { grid-template-columns: minmax(0, 1fr); } }
 .wa-map-link { margin: 0 0 18px; text-align: center; font: 400 17px/1.5 var(--wa-display); }
 .wa-popup-map { padding: 5px 0; }
 

@@ -21,12 +21,12 @@ const GROUPS = ['organization', 'faction', 'religion'];
 /** Fields that name other articles, and the kinds suggested first. */
 const LINKS: Record<string, string[]> = {
   species: ['species'], race: ['species'], location: PLACES, region: PLACES, homeland: PLACES, home: PLACES, birthplace: PLACES, headquarters: [...PLACES, ...GROUPS], home_port: PLACES, capital: PLACES, habitat: PLACES, origin: PLACES,
-  ruler: PEOPLE, leader: PEOPLE, owner: PEOPLE, creator: PEOPLE, author: PEOPLE, quest_giver: PEOPLE, giver: PEOPLE, spouse: PEOPLE, mentor: PEOPLE, faction: GROUPS, organization: GROUPS, religion: ['religion', 'deity'], deity: ['deity', 'religion'], language: ['language'], calendar: ['calendar'], map: ['map'],
+  ruler: PEOPLE, leader: PEOPLE, owner: PEOPLE, creator: PEOPLE, author: PEOPLE, quest_giver: PEOPLE, giver: PEOPLE, spouse: PEOPLE, mentor: PEOPLE, faction: GROUPS, organization: GROUPS, religion: ['religion', 'deity'], deity: ['deity', 'religion'], culture: ['culture'], language: ['language'], calendar: ['calendar'], map: ['map'],
 };
 const LINK_LISTS: Record<string, string[]> = {
-  parents: PEOPLE, children: PEOPLE, siblings: PEOPLE, allies: [...PEOPLE, ...GROUPS], enemies: [...PEOPLE, ...GROUPS], friends: PEOPLE, rivals: PEOPLE, members: PEOPLE, participants: [...PEOPLE, ...GROUPS], belligerents: GROUPS, deities: ['deity', 'religion'], related: [], languages: ['language'], attended: PEOPLE, deaths: PEOPLE, worshippers: GROUPS, speakers: ['species'],
+  parents: PEOPLE, children: PEOPLE, siblings: PEOPLE, allies: [...PEOPLE, ...GROUPS], enemies: [...PEOPLE, ...GROUPS], friends: PEOPLE, rivals: PEOPLE, members: PEOPLE, participants: [...PEOPLE, ...GROUPS], belligerents: GROUPS, deities: ['deity', 'religion'], related: [], languages: ['language'], cultures: ['culture'], religions: ['religion', 'deity'], attended: PEOPLE, deaths: PEOPLE, worshippers: GROUPS, speakers: ['culture', 'species', 'character'],
 };
-const LONG = new Set(['summary', 'quote', 'recap', 'gm_motive', 'gm_goal', 'symptoms']);
+const LONG = new Set(['summary', 'quote', 'recap', 'gm_motive', 'gm_goal', 'gm_secret', 'gm_voice', 'gm_trouble', 'symptoms']);
 const IMAGES = new Set(['image', 'banner', 'cover', 'emblem', 'arms']);
 const NUMBERS = new Set(['year', 'end', 'session']);
 const LISTS = new Set(['tags', 'aliases', 'foes', 'reveal_to', 'domains']);

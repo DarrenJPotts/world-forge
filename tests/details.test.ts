@@ -10,7 +10,7 @@ const note = (path: string, title: string, aliases: string[] = []) => ({ path, t
 
 test('a kind of article has its own fields, then whatever else the note has', () => {
   const f = detailFields('settlement', { type: 'settlement', summary: 'x', ruler: 'Ann', motto: 'Hold fast', position: 3 });
-  assert.deepEqual(f, ['settlement_type', 'region', 'population', 'ruler', 'founded', 'demonym', 'motto']);
+  assert.deepEqual(f, ['settlement_type', 'region', 'population', 'ruler', 'trade', 'cultures', 'religions', 'founded', 'demonym', 'gm_trouble', 'motto']);
   assert.ok(detailFields('session', {}).includes('date'));
   assert.deepEqual(detailFields(null, {}), []);
 });

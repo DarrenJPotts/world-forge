@@ -12,6 +12,8 @@ import { isArms } from '../shared/arms';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { agendaOf } from '../shared/factions';
+import { rumoursIn, tiesOf } from '../shared/lore';
+import { readNameBook } from '../shared/names';
 import { pathInfo, readWalks } from '../shared/makers';
 import { noteDamage, readPlan } from '../shared/monsters';
 import { replaceIn, type ReplaceOptions } from '../shared/replace';
@@ -396,6 +398,12 @@ export class Vault {
           if (learns) meta.heroicPath = learns;
           const agenda = agendaOf(data);
           if (agenda) meta.agenda = agenda;
+          if (/^(culture|language|species)$/.test(meta.type ?? '')) meta.names = readNameBook(body);
+          if (/^(settlement|location|building)$/.test(meta.type ?? '')) {
+            const rumours = rumoursIn(body);
+            if (rumours.length) meta.rumours = rumours;
+          }
+          if (/^(dead|deceased|died|killed|slain)\b/i.test(str(data.status) ?? '')) meta.dead = true;
           const combat = combatStats(data.stats, body);
           if (combat) meta.combat = { ...combat, damage: noteDamage(data, raw) ?? undefined };
           if (meta.type === 'encounter') {
@@ -445,6 +453,11 @@ export class Vault {
         return p && p !== meta.path ? [{ kind: r.kind, path: p, gm: r.gm, ...(r.label ? { label: r.label } : {}) }] : [];
       });
       if (rels.length) meta.relations = rels;
+      const ties = tiesOf(data, meta.type, (t) => {
+        const p = resolver.note(t);
+        return p && p !== meta.path ? p : null;
+      });
+      if (ties.length) meta.ties = ties;
       const walks = readWalks(data).flatMap((w) => {
         const p = resolver.note(w.target);
         return p && p !== meta.path ? [{ path: p, tiers: w.tiers }] : [];

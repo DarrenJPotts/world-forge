@@ -306,6 +306,22 @@ Clicking a picture in the prep puts it on their screen. On a map, click a pin or
 
 A faction's note can have a goal, a track of how far along it is, and a list of what it has done. **What's going on** shows all of them, to move forward between sessions. A new session prep gets a GM-only section with what changed. They are kept in the note as `gm_goal`, `gm_progress: 3/8` and `gm_moves`, which players never see.
 
+### People, places, cultures and languages
+
+**People and places** in the sidebar has a form for each kind of thing in the world, with its finished page beside it:
+
+- **People**: what they do, where they are and what they believe, then what only you know: what they want, what they hide and how they talk. *Who they know* writes their `relations`.
+- **Places**: who rules, what they trade, what's wrong there, the shops, and what people say. Rumours go under a `GM:` heading, so players don't see them.
+- **Cultures, religions, species and languages**: customs, beliefs and rites, each as a list.
+
+Boxes with **Suggest** beside them offer something to start from, and **Fill in what's empty** does it for a whole person or place. Everything is written into the note as plain text.
+
+Join them up with a note's details (`culture`, `religion`, `species`, `languages`, `location`, `region`), and their pages say the rest: a town lists who lives there, whose people they are and what they believe; a religion lists who follows it, and where. Players only see the parts they may.
+
+**Names** makes new names that sound like others. Give a culture a few names of its own under `## Names`, or start from a ready-made set. A language's `## Words` table (`| Word | Meaning |`) supplies place names that mean something: *var*, red, and *holt*, wood, give *Varholt*.
+
+**Tables** (under **Make**) are for rolling on: rumours, loot, trouble on the road. Add rows by hand, from your world (rumours in your places, quests not begun, items nobody has) or from the idea lists; the die and the numbers follow.
+
 ### Making paths, items, quests, monsters and encounters
 
 **Heroic paths**, **Items**, **Quest builder**, **Monsters**, **Encounters** and **Handouts** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.

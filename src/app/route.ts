@@ -1,5 +1,5 @@
 /** The editor's pages and their addresses (#/...), and which pane of the app this is. */
-import type { Maker } from '../../shared/makers';
+import { MAKERS, type Maker } from '../../shared/makers';
 import type { NoteMeta } from '../../shared/types';
 
 /**
@@ -24,7 +24,7 @@ export const TAB_DRAG = FLOAT ? 'application/x-worldforge-tab-float' : SIDE ? 'a
 export const FOREIGN_TAB = FLOAT ? 'application/x-worldforge-tab-none' : SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
 
 /** The game master's pages for running the campaign. Players never see them. */
-export const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', factions: 'What’s going on', calendar: 'Calendar', boards: 'Whiteboards' } as const;
+export const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', factions: 'What’s going on', calendar: 'Calendar', names: 'Names', boards: 'Whiteboards' } as const;
 export type Tool = keyof typeof TOOLS;
 
 export type Route =
@@ -59,8 +59,8 @@ export function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
   if (h.startsWith('#/handout/')) return { kind: 'handout', path: decodeURIComponent(h.slice(10)) };
   if (h.startsWith('#/board/')) return { kind: 'board', path: decodeURIComponent(h.slice(8)) };
-  const make = /^#\/make\/(path|item|quest|creature|encounter|handout)(?:\/(.+))?$/.exec(h);
-  if (make) return { kind: 'make', maker: make[1] as Maker, path: make[2] ? decodeURIComponent(make[2]) : undefined };
+  const make = /^#\/make\/([a-z]+)(?:\/(.+))?$/.exec(h);
+  if (make && MAKERS.includes(make[1] as Maker)) return { kind: 'make', maker: make[1] as Maker, path: make[2] ? decodeURIComponent(make[2]) : undefined };
   if (h === '#/arms' || h.startsWith('#/arms/')) return { kind: 'arms', path: h.slice(7) ? decodeURIComponent(h.slice(7)) : undefined };
   const tool = h.slice(2);
   if (h.startsWith('#/') && Object.hasOwn(TOOLS, tool)) return { kind: 'tool', tool: tool as Tool };

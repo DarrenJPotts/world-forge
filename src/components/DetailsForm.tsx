@@ -58,7 +58,7 @@ export function Typed(props: { value: string; onSave: (v: string) => void; long?
 }
 
 /** Several values as chips, with a box to add another. */
-function Chips(props: { values: string[]; onSave: (v: string[]) => void; make: (typed: string) => string; hrefOf?: (value: string) => string | null; list?: string; label: string; placeholder?: string }) {
+export function Chips(props: { values: string[]; onSave: (v: string[]) => void; make: (typed: string) => string; hrefOf?: (value: string) => string | null; list?: string; label: string; placeholder?: string }) {
   const [text, setText] = useState('');
   const add = () => {
     const made = props.make(text.trim());

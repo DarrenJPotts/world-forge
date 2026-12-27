@@ -5,6 +5,7 @@ import { addRegion, editFog, ownMap as mapOfPlace, type MapPin, type MapRegion }
 import { categoryOf, FACTION_TYPE, type NoteMeta } from '../../shared/types';
 import { startArms } from '../arms';
 import { api, armsHref, makeHref, noteHref } from '../api';
+import { loreKind } from '../../shared/lore';
 import type { Maker } from '../../shared/makers';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { calendarNote, daysIn, formatDay, type Calendar, type Day } from '../../shared/calendar';
@@ -17,8 +18,8 @@ import { StartFight } from './FightPage';
 /** Notes about somewhere, which could have a map. */
 const isPlace = (n: NoteMeta) => /^(location|settlement|building|place|region|city|town|village|dungeon|country)$/.test(n.type ?? '') || (!n.type && /location|place|settlement/i.test(categoryOf(n).label));
 
-const MAKER_OPEN: Record<Maker, string> = { path: 'Open in the path maker', item: 'Open in the item maker', quest: 'Open in the quest builder', creature: 'Open in the monster maker', encounter: 'Open in the encounter builder', handout: 'Open in the handout maker' };
-const makerFor = (n: NoteMeta): Maker | null => (n.heroicPath ? 'path' : n.type === 'item' || n.type === 'quest' || n.type === 'creature' || n.type === 'encounter' || n.type === 'handout' ? n.type : n.combat?.ferocity !== undefined ? 'creature' : null);
+const MAKER_OPEN: Record<Maker, string> = { path: 'Open in the path maker', item: 'Open in the item maker', quest: 'Open in the quest builder', creature: 'Open in the monster maker', encounter: 'Open in the encounter builder', handout: 'Open in the handout maker', table: 'Open in the table maker', person: 'Open in the people maker', place: 'Open in the place maker', culture: 'Open in the culture maker', religion: 'Open in the religion maker', species: 'Open in the species maker', language: 'Open in the language maker' };
+const makerFor = (n: NoteMeta): Maker | null => (n.heroicPath ? 'path' : n.type === 'item' || n.type === 'quest' || n.type === 'creature' || n.type === 'encounter' || n.type === 'handout' || n.type === 'table' ? n.type : loreKind(n.type) ?? (n.combat?.ferocity !== undefined ? 'creature' : null));
 
 /** Where a note's coat of arms opens in the maker; null when it has none, or it is another kind of picture. */
 function armsOf(meta: NoteMeta, ctx: PageContext): string | null {

@@ -404,6 +404,15 @@ export function Sidebar(props: {
               ['#/factions', 'What’s going on'],
               ['#/boards', 'Whiteboards'],
             ])}
+            {gm && navGroup('lore', 'People and places', [
+              ['#/make/person', 'People'],
+              ['#/make/place', 'Places'],
+              ['#/make/culture', 'Cultures'],
+              ['#/make/religion', 'Religions'],
+              ['#/make/species', 'Species'],
+              ['#/make/language', 'Languages'],
+              ['#/names', 'Names'],
+            ])}
             {gm && navGroup('make', 'Make', [
               ['#/make/path', 'Heroic paths'],
               ['#/make/item', 'Items'],
@@ -411,6 +420,7 @@ export function Sidebar(props: {
               ['#/make/creature', 'Monsters'],
               ['#/make/encounter', 'Encounters'],
               ['#/make/handout', 'Handouts'],
+              ['#/make/table', 'Tables'],
               ['#/arms', 'Coats of arms'],
             ])}
             {navGroup('world', 'World', [

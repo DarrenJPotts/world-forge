@@ -12,6 +12,7 @@ import { renderCalendar } from './calendarView';
 import { crest, EMBLEM, FLOURISH, FOLDER_ICON, iconFor } from './icons';
 import { familyTree, RELATION_LABELS, type ShownRelation } from './relations';
 import { agendaOf, renderAgenda } from './factions';
+import { renderLife } from './lore';
 import { families, familyName, layoutFamily, PERSON } from './family';
 import { readScale } from './travel';
 import { isFaction, renderWeb, webData } from './web';
@@ -294,7 +295,7 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const html = `<div class="wa-article wa-type-${escapeHtml(meta.type ?? 'article')}">
 ${hero({ title, subtitle: cat.kind, bannerUrl: a.bannerUrl, crumbs })}
 <div class="wa-layout${sidebar ? '' : ' no-sidebar'}${isMap ? ' is-map' : ''}">
-<div class="wa-main">${quote}${lead}${mapLink}${scaled(map)}${stats}${agenda ? renderAgenda(agenda, env) : ''}<div class="wa-body wa-dropcap">${scaled(markDropcap(a.html))}</div>${family}${web}${mentions}</div>
+<div class="wa-main">${quote}${lead}${mapLink}${scaled(map)}${stats}${agenda ? renderAgenda(agenda, env) : ''}<div class="wa-body wa-dropcap">${scaled(markDropcap(a.html))}</div>${renderLife(meta, ctx.notes ?? [], ctx.noteHref, opts.player)}${family}${web}${mentions}</div>
 ${sidebar ? `<aside class="wa-sidebar">${sidebar}</aside>` : ''}
 </div>
 </div>`;

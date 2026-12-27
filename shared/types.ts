@@ -68,6 +68,14 @@ export interface NoteMeta {
   attended?: string[];
   deaths?: string[];
   publicChronology?: import('./chronology').Chronology | null;
+  /** What its details tie it to: where someone lives, what they believe (shared/lore.ts). */
+  ties?: import('./lore').Tie[];
+  /** `status:` says they are dead. */
+  dead?: true;
+  /** For a culture, language or species: example names and words, to make new names from (shared/names.ts). */
+  names?: import('./names').NameBook;
+  /** For a place: what is said there. */
+  rumours?: string[];
   /** Resolved note paths this note links to (GM view, secrets included). */
   links: string[];
   /** Resolved note paths linked from player-visible text only. */
@@ -139,6 +147,7 @@ export const TYPES: Record<string, { category: string; singular: string }> = {
   faction: { category: 'Organizations', singular: 'Organization' },
   organization: { category: 'Organizations', singular: 'Organization' },
   species: { category: 'Species', singular: 'Species' },
+  culture: { category: 'Cultures', singular: 'Culture' },
   creature: { category: 'Bestiary', singular: 'Creature' },
   item: { category: 'Items', singular: 'Item' },
   event: { category: 'History', singular: 'Historical event' },
@@ -159,6 +168,7 @@ export const TYPES: Record<string, { category: string; singular: string }> = {
   quest: { category: 'Quests', singular: 'Quest' },
   'heroic-path': { category: 'Heroic Paths', singular: 'Heroic path' },
   encounter: { category: 'Encounters', singular: 'Encounter' },
+  table: { category: 'Tables', singular: 'Table to roll on' },
   rule: { category: 'House Rules', singular: 'House rule' },
   calendar: { category: 'Calendars', singular: 'Calendar' },
   session: { category: 'Sessions', singular: 'Session report' },
