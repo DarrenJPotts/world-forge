@@ -31,6 +31,8 @@ export const PAGES: PageEntry[] = [
   { label: 'Heroic paths', detail: 'Maker', href: '#/make/path', keys: 'heroic path maker builder abilities novice journeyman master compare' },
   { label: 'Items', detail: 'Maker', href: '#/make/item', keys: 'item maker artifact arcana magic weapon card print' },
   { label: 'Quest builder', detail: 'Maker', href: '#/make/quest', keys: 'quest maker scenes adventure plan' },
+  { label: 'Monsters', detail: 'Maker', href: '#/make/creature', keys: 'monster maker creature bestiary beast stat block attacks ferocity compare' },
+  { label: 'Encounters', detail: 'Maker', href: '#/make/encounter', keys: 'encounter builder fight battle foes waves reinforcements danger balance' },
   { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
 ];
 

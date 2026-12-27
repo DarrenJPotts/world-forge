@@ -112,6 +112,8 @@ export interface CombatStats {
   armour?: number;
   movement?: number;
   size?: string;
+  /** What its attack does on average, each turn. */
+  damage?: number;
 }
 
 const STAT_KEYS: [keyof CombatStats, RegExp][] = [
@@ -196,6 +198,10 @@ export interface Encounter {
   name: string;
   round: number;
   combatants: Combatant[];
+  /** What the fight is about, who is still to come, and what is running out. */
+  objective?: string;
+  waves?: { when: string; foes: string[]; in: boolean }[];
+  clocks?: { name: string; done: number; max: number }[];
 }
 
 export const CONDITIONS = ['Exhausted', 'Sickly', 'Dazed', 'Angry', 'Scared', 'Disheartened', 'Prone', 'Poisoned', 'Bleeding', 'Hidden'];
@@ -273,6 +279,9 @@ export function swapTurns(e: Encounter, a: Turn, b: Turn): Encounter {
 
 export const changeHp = (e: Encounter, id: string, by: number) =>
   patch(e, id, (c) => (c.hp === null ? c : { ...c, hp: Math.max(0, Math.min(c.max ?? Infinity, c.hp + by)) }));
+
+/** The note a line of foes means: "3 Bandits" is Bandits, or else Bandit. */
+export const foeNote = (f: Pick<FoeLine, 'name' | 'count'>, find: (name: string) => NoteMeta | null) => find(f.name) ?? (f.count > 1 ? find(f.name.replace(/([^s])s$/i, '$1')) : null);
 
 /** Combatants for the lines of a prepared encounter. `find` looks a name up among the notes. */
 export function loadFoes(e: Encounter, lines: string[], find: (name: string) => NoteMeta | null): Encounter {

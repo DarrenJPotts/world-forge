@@ -51,10 +51,14 @@ export function QuestForm(props: TableProps & { path: string; title: string; mak
   const lastScene = parts.findLastIndex((p) => p.kind === 'scene');
   const steps = parts.findIndex((p) => p.kind === 'text' && p.head !== null && /^(steps|scenes|situations|stages)\b/i.test(headTitle(p.head)));
   const addAfter = lastScene >= 0 ? lastScene : steps;
+  const toCome = () => scenes.filter((s) => !s.done).map((s) => ({
+    title: headTitle(s.head),
+    lines: [...(s.text.trim() ? [...s.text.trim().split('\n'), ''] : []), ...s.blocks.filter((b) => b.text.trim()).flatMap((b) => [`**${b.label}**`, ...b.text.trim().split('\n'), '']), ...(s.leads.length ? [`**Leads to:** ${s.leads.join(', ')}`] : [])],
+  }));
   const addButtons = (
     <div key="add-scene" className="mk-adds">
       <button type="button" className="mk-add" onClick={add}>+ Scene</button>
-      {scenes.length > 0 && <ToPrep {...props} scenes={scenes} />}
+      {scenes.length > 0 && <ToPrep {...props} place={linkFor(props.path, props.notes)} scenes={toCome} what="scene" />}
     </div>
   );
 
@@ -191,8 +195,8 @@ function FlowMap({ scenes, onOpen }: { scenes: Scene[]; onOpen: (id: number) => 
   );
 }
 
-/** Copies the scenes still to come into a session prep. */
-function ToPrep({ notes, path, scenes, onError, onUploaded }: TableProps & { path: string; title: string; scenes: Scene[] }) {
+/** Copies scenes into a session prep, under the heading `place`. `what`: a scene or a fight. */
+export function ToPrep({ notes, place, scenes, what, onError, onUploaded }: TableProps & { place: string; scenes: () => { title: string; lines: string[] }[]; what: string }) {
   const [preps, setPreps] = useState<string[] | null>(null);
   const [to, setTo] = useState('');
   const [said, setSaid] = useState<{ text: string; path: string } | null>(null);
@@ -204,18 +208,14 @@ function ToPrep({ notes, path, scenes, onError, onUploaded }: TableProps & { pat
   };
   const name = (p: string) => p.split('/').slice(-2).map((x) => x.replace(/\.md$/i, '')).filter((x, i, l) => i === l.length - 1 || x !== l[i + 1]).join(' / ');
   const send = async () => {
-    const open = scenes.filter((s) => !s.done).map((s) => ({
-      title: headTitle(s.head),
-      lines: [...(s.text.trim() ? [...s.text.trim().split('\n'), ''] : []), ...s.blocks.filter((b) => b.text.trim()).flatMap((b) => [`**${b.label}**`, ...b.text.trim().split('\n'), '']), ...(s.leads.length ? [`**Leads to:** ${s.leads.join(', ')}`] : [])],
-    }));
     let added = 0;
     try {
       await editNote(to, (raw) => {
-        const r = addScenes(raw, linkFor(path, notes), open);
+        const r = addScenes(raw, place, scenes());
         added = r.added;
         return r.raw;
       });
-      setSaid({ text: added ? `Added ${added} scene${added === 1 ? '' : 's'} to` : 'They are all already in', path: to });
+      setSaid({ text: added ? `Added ${added} ${what}${added === 1 ? '' : 's'} to` : 'Already in', path: to });
       setPreps(null);
       await onUploaded();
     } catch (e) {
@@ -227,7 +227,7 @@ function ToPrep({ notes, path, scenes, onError, onUploaded }: TableProps & { pat
   return (
     <>
       <select value={to} aria-label="Session prep" onChange={(e) => setTo(e.target.value)}>{preps.map((p) => <option key={p} value={p}>{name(p)}</option>)}</select>
-      <button type="button" className="primary" onClick={() => void send()}>Add {scenes.filter((s) => !s.done).length} scenes</button>
+      <button type="button" className="primary" onClick={() => void send()}>Add {scenes().length} {what}{scenes().length === 1 ? '' : 's'}</button>
       <button type="button" className="quiet" onClick={() => setPreps(null)}>Cancel</button>
     </>
   );

@@ -16,6 +16,8 @@ export interface Making {
   parts: Part[];
   dirty: boolean;
   setField: (key: string, value: string | number | boolean | null) => void;
+  /** Changes the note's details in some other way. */
+  details: (change: (raw: string) => string, undoable?: string) => void;
   /** `undoable`: something is taken out or moved, so there is a way back. */
   edit: (change: (parts: Part[]) => Part[], undoable?: string) => void;
   /** The last thing taken out, with the way back. */
@@ -25,7 +27,7 @@ export interface Making {
 /** A note open in a maker: read as parts, saved shortly after each change, and read again when it changes elsewhere. */
 export function useMaker(path: string, maker: Maker, onError: (message: string) => void, onSaved: () => void): Making {
   const [state, setState] = useState<State | null>(null);
-  const [back, setBack] = useState<{ what: string; state: State } | null>(null);
+  const [back, setBack] = useState<{ what: string; state: State; details?: boolean } | null>(null);
   const [saved, setSaved] = useState('');
   const raw = useMemo(() => (state ? writeParts(state.base, state.parts) : null), [state]);
   const now = useRef({ raw, saved, sending: '' });
@@ -100,10 +102,14 @@ export function useMaker(path: string, maker: Maker, onError: (message: string) 
     parts: state?.parts ?? [],
     dirty,
     setField: (key, value) => setState((s) => s && { ...s, base: setFrontmatterField(s.base, key, value) }),
+    details: (change, undoable) => {
+      if (undoable && state) setBack({ what: undoable, state, details: true });
+      setState((s) => s && { ...s, base: change(s.base) });
+    },
     edit: (change, undoable) => {
       if (undoable && state) setBack({ what: undoable, state });
       setState((s) => s && { ...s, parts: change(s.parts) });
     },
-    undo: back && { what: back.what, run: () => (setState((s) => ({ base: s?.base ?? back.state.base, parts: back.state.parts })), setBack(null)) },
+    undo: back && { what: back.what, run: () => (setState((s) => (!s ? back.state : back.details ? { ...s, base: back.state.base } : { ...s, parts: back.state.parts })), setBack(null)) },
   };
 }

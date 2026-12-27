@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { api, makeHref, noteHref } from '../../api';
-import { questsByState } from '../../../shared/campaign';
+import { parseFoe, partyOf, questsByState } from '../../../shared/campaign';
 import { setFrontmatterField } from '../../../shared/frontmatter';
 import { defaultFolder, renderArticlePage } from '../../../shared/layout';
 import { NEW_NOTE, TIERS, type Maker } from '../../../shared/makers';
@@ -10,6 +10,8 @@ import { isArchived, type NoteMeta } from '../../../shared/types';
 import { PagePane } from '../Preview';
 import { editNote, type TableProps } from '../tableParts';
 import { Names } from './fields';
+import { CreatureForm, CreatureTable, numbersLine } from './CreatureMaker';
+import { EncounterForm } from './EncounterMaker';
 import { ItemCard, ItemForm, ItemThumb } from './ItemMaker';
 import { AbilityNames, PathForm, PathTable } from './PathMaker';
 import { QuestForm } from './QuestMaker';
@@ -19,6 +21,8 @@ export const MAKER_NAMES: Record<Maker, { one: string; many: string; blurb: stri
   path: { one: 'Heroic path', many: 'Heroic paths', blurb: 'What each path teaches at each tier, and who follows it.', folder: 'Heroic Paths', type: 'heroic-path' },
   item: { one: 'Item', many: 'Items', blurb: 'Relics, weapons and curiosities: their powers, what they cost, and a card to hand over.', folder: 'Items', type: 'item' },
   quest: { one: 'Quest', many: 'Quest builder', blurb: 'A quest as scenes, and what leads to what.', folder: 'Quests', type: 'quest' },
+  creature: { one: 'Creature', many: 'Monsters', blurb: 'Creatures and their numbers, traits and attacks, ready for a fight.', folder: 'Bestiary', type: 'creature' },
+  encounter: { one: 'Encounter', many: 'Encounters', blurb: 'Fights prepared ahead: who is there, who comes later, what is at stake, and roughly how hard it will be.', folder: 'Encounters', type: 'encounter' },
 };
 
 type Props = TableProps & { maker: Maker; path?: string; onRename: (path: string) => void; onNotice: (text: string) => void };
@@ -62,6 +66,8 @@ function Open(props: Props & { path: string }) {
           {maker === 'path' && <PathForm {...form} />}
           {maker === 'item' && <ItemForm {...form} />}
           {maker === 'quest' && <QuestForm {...form} title={title} />}
+          {maker === 'creature' && <CreatureForm {...form} title={title} />}
+          {maker === 'encounter' && <EncounterForm {...form} title={title} />}
         </div>
         <div className="mk-view">
           {maker === 'item' && (
@@ -88,7 +94,9 @@ function Library(props: Props) {
   const about = MAKER_NAMES[maker];
   const [compare, setCompare] = useState(false);
   const [old, setOld] = useState(false);
-  const mine = useMemo(() => notes.filter((n) => !n.drawing && (maker === 'path' ? n.heroicPath : n.type === maker)).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })), [notes, maker]);
+  // People and other things with a Ferocity fight like creatures do; the party doesn't.
+  const party = useMemo(() => new Set(partyOf(notes)), [notes]);
+  const mine = useMemo(() => notes.filter((n) => !n.drawing && (maker === 'path' ? n.heroicPath : n.type === maker || (maker === 'creature' && n.combat?.ferocity !== undefined && !!n.type && n.type !== 'session' && !party.has(n)))).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })), [notes, maker, party]);
   // Folders like Old and Archive are put away, but one press away.
   const away = (n: NoteMeta) => isArchived(n.path) || /(^|\/)old\//i.test(n.path);
   const live = mine.filter((n) => old || !away(n));
@@ -97,24 +105,29 @@ function Library(props: Props) {
   const groups: [string, NoteMeta[]][] =
     maker === 'quest'
       ? questsByState(live).filter((g) => g.quests.length).map((g) => [g.name, g.quests])
-      : [...live.reduce((m, n) => m.set(folderOf(n), [...(m.get(folderOf(n)) ?? []), n]), new Map<string, NoteMeta[]>())];
+      : maker === 'creature'
+        ? ([['Creatures', live.filter((n) => n.type === 'creature')], ['Others who fight', live.filter((n) => n.type !== 'creature')]] as [string, NoteMeta[]][]).filter(([, l]) => l.length)
+        : [...live.reduce((m, n) => m.set(folderOf(n), [...(m.get(folderOf(n)) ?? []), n]), new Map<string, NoteMeta[]>())];
 
   return (
     <div className="tb-page mk-library">
       <header className="tb-head">
         <h1>{about.many}</h1>
-        {maker === 'path' && live.length > 1 && (
+        {(maker === 'path' || maker === 'creature') && live.length > 1 && (
           <div className="segmented" role="group" aria-label="Show as">
             <button type="button" className={compare ? '' : 'active'} onClick={() => setCompare(false)}>Cards</button>
             <button type="button" className={compare ? 'active' : ''} onClick={() => setCompare(true)}>Compare</button>
           </div>
         )}
         {maker === 'quest' && <a className="button" href="#/quests">Quest board</a>}
+        {maker === 'encounter' && <a className="button" href="#/fight">Fights</a>}
       </header>
       <p className="muted">{about.blurb}</p>
       <Start {...props} mine={mine} />
       {compare && maker === 'path' ? (
         <PathTable paths={live} open={open} />
+      ) : compare && maker === 'creature' ? (
+        <CreatureTable creatures={live} open={open} />
       ) : (
         groups.map(([name, list]) => (
           <section key={name} className="mk-shelf">
@@ -138,6 +151,20 @@ function Library(props: Props) {
                         {n.summary && <p>{n.summary}</p>}
                         <small>{n.item?.owner ? `Held by ${n.item.owner}` : 'No owner'}</small>
                       </div>
+                    </>
+                  )}
+                  {maker === 'creature' && (
+                    <>
+                      <a href={open(n)}>{n.title}</a>
+                      <small>{numbersLine(n)}</small>
+                      {n.summary && <p>{n.summary}</p>}
+                    </>
+                  )}
+                  {maker === 'encounter' && (
+                    <>
+                      <a href={open(n)}>{n.title}</a>
+                      {(n.plan?.objective || n.summary) && <p>{n.plan?.objective || n.summary}</p>}
+                      <small>{n.foes?.length ? n.foes.map((f) => { const x = parseFoe(f); return x.count > 1 ? `${x.count} × ${x.name}` : x.name; }).join(', ') : 'Nobody in it yet'}</small>
                     </>
                   )}
                   {maker === 'quest' && (

@@ -1,16 +1,18 @@
 /**
- * The makers' view of a note: heroic paths, items and quests read as parts to fill in (tiers,
- * powers, scenes), and written back as the same plain Markdown.
+ * The makers' view of a note: heroic paths, items, quests, creatures and encounters read as parts
+ * to fill in (tiers, powers, scenes, stat tables), and written back as the same plain Markdown.
  *
  * Every piece keeps the lines it was read from (`src`) until it is changed, so a note opened and
  * saved comes back exactly as it was, and an edit touches only the piece it was made in.
  */
 import YAML from 'yaml';
+import { DICE_HEAD_RE } from './dice';
 import { editFrontmatter } from './frontmatter';
 import { isSecretHeading, secretFor, splitFrontmatter, type Frontmatter } from './markdown';
 import { SCENE_BOX, SCENE_BOX_RE } from './prep';
+import { isStatTable } from './statblock';
 
-export type Maker = 'path' | 'item' | 'quest';
+export type Maker = 'path' | 'item' | 'quest' | 'creature' | 'encounter';
 
 /** Text with the lines it was read from; a changed one has no `src`. */
 export interface Chunk {
@@ -49,6 +51,23 @@ export interface SceneBlock {
   text: string;
 }
 
+/** A row of a "| Stat | Value |" table. */
+export interface NumberRow {
+  id: number;
+  label: string;
+  value: string;
+  src?: string[];
+}
+
+/** A row of a creature's table of attacks: "| 1-2 | **Claws!** Hits everyone. |" */
+export interface RollRow {
+  id: number;
+  roll: string;
+  name: string;
+  text: string;
+  src?: string[];
+}
+
 export type Tier = 'passive' | 'novice' | 'journeyman' | 'master';
 
 export type Part = { id: number } & (
@@ -58,6 +77,9 @@ export type Part = { id: number } & (
   | { kind: 'abilities'; head: string; tier: Tier | null; pre: Chunk; list: Ability[] }
   | { kind: 'marks'; head: string; pre: Chunk; list: Mark[] }
   | { kind: 'scene'; head: string; done: boolean | null; text: string; blocks: SceneBlock[]; leads: string[]; src?: string[] }
+  /** Tables in a creature's note. `top` is their heading and the line under it. */
+  | { kind: 'numbers'; top: string[]; rows: NumberRow[] }
+  | { kind: 'rolls'; top: string[]; rows: RollRow[] }
 );
 export type PartOf<K extends Part['kind']> = Extract<Part, { kind: K }>;
 
@@ -319,6 +341,76 @@ export const newScene = (title: string, level = 4): PartOf<'scene'> => ({ id: ne
 export const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // ---------------------------------------------------------------------------
+// A creature's tables
+// ---------------------------------------------------------------------------
+
+const cellsOf = (line: string) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim());
+const shownCell = (c: string) => c.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, '\n');
+const cell = (t: string) => t.trim().replace(/(?<!\\)\|/g, '\\|').replace(/\s*\n\s*/g, '<br>');
+const unbold = (t: string) => t.replace(/[*_]{2}/g, '').trim();
+
+/** How many sides the die of an attack table has. */
+export const sidesOf = (p: PartOf<'rolls'>) => Number(/d(\d+)/i.exec(cellsOf(p.top[0])[0])?.[1] ?? 0) || null;
+export const withSides = (p: PartOf<'rolls'>, sides: number): PartOf<'rolls'> => ({ ...p, top: [p.top[0].replace(/\d*d\d+/i, `D${sides}`), ...p.top.slice(1)] });
+
+function readTable(lines: string[]): Part | null {
+  if (lines.length < 2 || !/^[\s|:-]+$/.test(lines[1]) || !lines[1].includes('-')) return null;
+  const top = lines.slice(0, 2);
+  const cols = cellsOf(top[0]).length;
+  const rows = lines.slice(2);
+  if (cols === 2 && isStatTable(rows.map((l) => cellsOf(l)[0])))
+    return { id: newId(), kind: 'numbers', top, rows: rows.map((l) => ({ id: newId(), label: unbold(cellsOf(l)[0]).replace(/:$/, ''), value: shownCell(cellsOf(l)[1] ?? ''), src: [l] })) };
+  if ((cols === 2 || cols === 3) && DICE_HEAD_RE.test(cellsOf(top[0])[0]))
+    return {
+      id: newId(), kind: 'rolls', top,
+      rows: rows.map((l) => {
+        const c = cellsOf(l);
+        const m = cols === 2 ? /^\*\*(.+?)\*\*\s*([\s\S]*)$/.exec(c[1] ?? '') : null;
+        return { id: newId(), roll: unbold(c[0]), name: cols === 3 ? unbold(c[1] ?? '') : m ? m[1].replace(/[.:]$/, '').trim() : '', text: shownCell(cols === 3 ? c[2] ?? '' : m ? m[2] : c[1] ?? ''), src: [l] };
+      }),
+    };
+  return null;
+}
+
+/** A section's text with its tables taken out as parts of their own. */
+function readCreature(s: Section): Part[] {
+  const out: Part[] = [];
+  let text: string[] = [];
+  let fence = false;
+  const flush = (first: boolean) => {
+    if (first ? s.head !== null || text.length : text.length) out.push({ id: newId(), kind: 'text', head: first ? s.head : null, text: textOf(text), src: first && s.head !== null ? [s.head, ...text] : text });
+    text = [];
+  };
+  for (let i = 0; i < s.lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(s.lines[i])) fence = !fence;
+    let end = i;
+    while (!fence && end < s.lines.length && /^\s*\|/.test(s.lines[end])) end++;
+    const table = end > i ? readTable(s.lines.slice(i, end)) : null;
+    if (table) {
+      flush(!out.length);
+      out.push(table);
+    } else text.push(...s.lines.slice(i, Math.max(end, i + 1)));
+    i = Math.max(end, i + 1) - 1;
+  }
+  flush(!out.length);
+  return out;
+}
+
+function tableLines(p: PartOf<'numbers'> | PartOf<'rolls'>): string[] {
+  const wide = cellsOf(p.top[0]).length === 3;
+  // Labels in bold stay in bold.
+  const bold = p.rows.some((r) => /^\s*\|?\s*\*\*/.test(r.src?.[0] ?? '')) ? '**' : '';
+  if (p.kind === 'numbers') return [...p.top, ...p.rows.flatMap((r) => r.src ?? (r.label.trim() ? [`| ${bold}${cell(r.label)}${bold} | ${cell(r.value)} |`] : []))];
+  return [
+    ...p.top,
+    ...p.rows.flatMap((r) => {
+      const name = cell(r.name);
+      return r.src ?? [wide ? `| ${bold}${cell(r.roll)}${bold} | ${name ? `**${name}**` : ''} | ${cell(r.text)} |` : `| ${bold}${cell(r.roll)}${bold} | ${name ? `**${name}${/[!?.]$/.test(name) ? '' : '.'}** ` : ''}${cell(r.text)} |`];
+    }),
+  ];
+}
+
+// ---------------------------------------------------------------------------
 // Whole notes
 // ---------------------------------------------------------------------------
 
@@ -345,6 +437,8 @@ export function readParts(raw: string, maker: Maker): Part[] {
     while (end < list.length && list[end].level > list[i].level) end++;
     return { end, lines: [...list[i].lines, ...list.slice(i + 1, end).flatMap((s) => [s.head!, ...s.lines])] };
   };
+
+  if (maker === 'creature') return list.flatMap(readCreature);
 
   let first = 0;
   if (maker === 'path') {
@@ -400,6 +494,9 @@ function partLines(p: Part): string[] {
     }
     case 'scene':
       return sceneLines(p);
+    case 'numbers':
+    case 'rolls':
+      return tableLines(p);
     default: {
       const pre = p.pre.src ?? (p.pre.text.trim() ? [...linesOf(p.pre.text), ''] : []);
       return [p.head, ...pre, ...(p.kind === 'abilities' ? p.list.flatMap(abilityLines) : p.list.flatMap(markLines))];
@@ -418,7 +515,9 @@ export function writeParts(raw: string, parts: Part[]): string {
     const add = partLines(p);
     // A new or moved heading keeps a blank line above it.
     const last = lines[lines.length - 1];
-    if (add.length && /^#/.test(add[0]) && last?.trim() && !old.includes(`${last}\n${add[0]}`)) lines.push('');
+    // Text right under a table would become a row of it.
+    if (p.kind === 'text' && !p.src && add[0]?.trim() && /^\s*\|/.test(last ?? '')) lines.push('');
+    else if (add.length && /^#/.test(add[0]) && last?.trim() && !old.includes(`${last}\n${add[0]}`)) lines.push('');
     lines.push(...add);
   }
   let next = lines.join('\n');
@@ -640,4 +739,6 @@ export const NEW_NOTE: Record<Maker, string> = {
   path: `${details('heroic-path', [])}\n**Type:**\n\n%% Who follows this path, and what they are like in a fight. %%\n\n${TIERS.map((t) => `#### ${t.name}\n`).join('\n')}`,
   item: `${details('item', ['item_type:', 'rarity:', 'owner:', 'creator:'])}\n%% What it looks like, and how it feels to hold. %%\n\n## Powers\n\n## Consequences\n\n%% What using it does to its bearer. Leave this empty for a harmless item. %%\n\n## History\n\n%% Where it has been. %%\n\n## GM Notes\n\n%% True properties and curses. Players never see this section. %%\n`,
   quest: `${details('quest', ['status: Rumour', 'quest_giver:', 'location:', 'started:', 'reward:', 'related: []'])}\n## The hook\n\n%% How the party hears of it, and why they should care. %%\n\n## Objective\n\n%% What they are asked to do, as they understand it. %%\n\n## Steps\n\n## Complications\n\n%% What goes wrong, who gets in the way, the clock that is ticking. %%\n\n## Rewards\n\n%% Pay, favours, items, knowledge, reputation. %%\n\n## Outcome\n\n%% What happened, once it is over. %%\n\n## GM Notes\n\n%% What is really going on, the twist, and what happens if the party never comes. Players never see this section. %%\n`,
+  creature: `${details('creature', ['habitat:', 'diet:', 'danger_level:', 'stats:'])}\n%% What it looks like, and how they know it is near. %%\n\n## Habitat\n\n%% Where it lives, and what lives with it. %%\n\n## Lore\n\n%% What people believe about it, right or wrong. %%\n\n## GM Notes\n\n%% How it fights, what it wants, when it runs and what it is weak to. Players never see this section. %%\n`,
+  encounter: `${details('encounter', ['location:', 'objective:', 'foes:', 'waves:', 'clocks:'])}\n## The ground\n\n%% Where it happens: cover, light, things to climb, break or fall off. %%\n\n## What they want\n\n%% How they fight, and when they run. %%\n\n## If the party wins\n\n%% What is saved, and what it cost. %%\n\n## If the party loses\n\n%% What happens then, so that the story goes on. %%\n\n## Loot\n`,
 };

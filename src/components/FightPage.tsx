@@ -5,6 +5,8 @@ import {
   type Combatant, type Turn,
 } from '../../shared/campaign';
 import { isArchived, type NoteMeta } from '../../shared/types';
+import { unsaved } from '../unsaved';
+import { waveRound } from '../../shared/monsters';
 import { editFight, fights, startFight, useShared } from '../table';
 import { Bar, type TableProps } from './tableParts';
 
@@ -17,7 +19,13 @@ export const foeFinder = (notes: NoteMeta[]) => (name: string) => {
 
 /** Puts a prepared encounter note on the table. */
 export function fightFromNote(note: NoteMeta, notes: NoteMeta[]) {
-  startFight(loadFoes(newEncounter(note.title), note.foes ?? [], foeFinder(notes)));
+  const plan = note.plan;
+  startFight({
+    ...loadFoes(newEncounter(note.title), note.foes ?? [], foeFinder(notes)),
+    ...(plan?.objective ? { objective: plan.objective } : {}),
+    ...(plan?.waves.length ? { waves: plan.waves.map((w) => ({ ...w, in: false })) } : {}),
+    ...(plan?.clocks.length ? { clocks: plan.clocks } : {}),
+  });
 }
 
 /** Runs a fight: Dragonbane's initiative cards, hit points and conditions. */
@@ -122,7 +130,7 @@ export function FightPage(props: TableProps & { compact?: boolean }) {
           <option value="">{prepared.length ? 'Start a prepared fight…' : 'No prepared fights'}</option>
           {prepared.map((n) => <option key={n.path} value={n.path}>{n.title}</option>)}
         </select>
-        {!props.compact && <button type="button" onClick={() => props.onNew({ type: 'encounter' })}>+ Prepare one</button>}
+        {!props.compact && <a className="button" href="#/make/encounter">Prepare one</a>}
         <button type="button" onClick={() => startFight(newEncounter(state.list.length ? `Fight ${state.list.length + 1}` : 'Fight'))}>+ Empty fight</button>
       </header>
 
@@ -139,6 +147,35 @@ export function FightPage(props: TableProps & { compact?: boolean }) {
             <button type="button" className="quiet" onClick={() => fights.set((f) => { const list = f.list.filter((e) => e.id !== fight.id); return { list, open: list[0]?.id ?? null }; })}>End fight</button>
           </div>
           {swapping && <p className="tb-hint" role="status">Click the card to swap with. <button type="button" onClick={() => setSwapping(null)}>Cancel</button></p>}
+          {fight.objective && <p className="tb-goal">{fight.objective}</p>}
+          {!!fight.clocks?.length && (
+            <ul className="tb-clocks">
+              {fight.clocks.map((c, i) => {
+                const set = (done: number) => editFight((e) => ({ ...e, clocks: e.clocks?.map((x, k) => (k === i ? { ...x, done } : x)) }));
+                return (
+                  <li key={i} className={c.done >= c.max ? 'full' : ''}>
+                    <span>{c.name}</span>
+                    <span className="mk-boxes" role="group" aria-label={`${c.name}: ${c.done} of ${c.max}`}>
+                      {Array.from({ length: c.max }, (_, n) => <button key={n} type="button" className={n < c.done ? 'on' : ''} aria-pressed={n < c.done} aria-label={`Step ${n + 1}`} onClick={() => set(n + 1 === c.done ? n : n + 1)} />)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {fight.waves?.some((w) => !w.in) && (
+            <ul className="tb-waves">
+              {fight.waves.map((w, i) => {
+                const round = waveRound(w);
+                return w.in ? null : (
+                  <li key={i} className={round && fight.round >= round ? 'due' : ''}>
+                    <span><b>{w.when}</b> {w.foes.map((f) => { const x = parseFoe(f); return x.count > 1 ? `${x.count} × ${x.name}` : x.name; }).join(', ')}</span>
+                    <button type="button" onClick={() => editFight((e) => { const next = loadFoes(e, w.foes, find); return { ...next, waves: e.waves?.map((x, k) => (k === i ? { ...x, in: true } : x)) }; })}>They arrive</button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <ol className="tb-turns">
             {turns.map((t) => row(byId.get(t.id)!, t))}
             {waiting.map((c) => row(c, null))}
@@ -187,6 +224,7 @@ export function StartFight({ note }: { note: NoteMeta }) {
       className="primary"
       onClick={async (e) => {
         e.stopPropagation();
+        await unsaved.flush?.();
         // The newest version of the note: its foes may just have been typed.
         const { notes } = await api.index();
         fightFromNote(notes.find((n) => n.path === note.path) ?? note, notes);

@@ -32,7 +32,7 @@ const NAMES: [string, RegExp][] = [
   ['Damage bonus', /^damage[ _]bonus$/i],
 ];
 const ATTRIBUTES = ['str', 'con', 'agl', 'int', 'wil', 'cha'];
-const nameOf = (key: string) => NAMES.find(([, re]) => re.test(key.trim()))?.[0] ?? null;
+export const nameOf = (key: string) => NAMES.find(([, re]) => re.test(key.trim()))?.[0] ?? null;
 
 /** Whether a two-column table is a stat block: two or more of its rows are named like one. */
 export function isStatTable(firstCells: string[]): boolean {
@@ -47,7 +47,7 @@ export const checkButton = (name: string, target: number) =>
   `<button type="button" class="wa-dice wa-check" data-check="${target}" data-name="${escapeHtml(name)}" title="Roll ${escapeHtml(name)}: ${target} or under on a d20 (Shift+click: boon, Alt+click: bane)">${escapeHtml(name)} ${target}</button>`;
 
 /** `skills:` as a map, a list, or "Awareness 14, Sneaking 12". */
-function skillsOf(v: unknown): [string, number][] {
+export function skillsOf(v: unknown): [string, number][] {
   if (isRec(v)) return Object.entries(v).map(([k, n]) => [k, Number(n)] as [string, number]).filter(([, n]) => Number.isFinite(n) && n > 0);
   const list = Array.isArray(v) ? v.map(text) : text(v).split(',');
   return list.flatMap((s) => {
@@ -57,7 +57,7 @@ function skillsOf(v: unknown): [string, number][] {
 }
 
 /** Named texts, from a map, or a list of "Name | text" / "Name: text" / {name, text}. */
-function entriesOf(v: unknown): { name: string; text: string }[] {
+export function entriesOf(v: unknown): { name: string; text: string }[] {
   if (isRec(v)) return Object.entries(v).map(([name, t]) => ({ name, text: text(t) }));
   if (!Array.isArray(v)) return text(v) ? [{ name: '', text: text(v) }] : [];
   return v.flatMap((item) => {
@@ -67,7 +67,7 @@ function entriesOf(v: unknown): { name: string; text: string }[] {
       return Object.entries(item).map(([k, t]) => ({ name: k, text: text(t) }));
     }
     const s = text(item);
-    const cut = /^([^|]+)\|\s*([\s\S]+)$/.exec(s) ?? /^([^:.]{1,40}):\s+([\s\S]+)$/.exec(s);
+    const cut = /^([^|]*)\|\s*([\s\S]*)$/.exec(s) ?? /^([^:.]{1,40}):\s+([\s\S]+)$/.exec(s);
     return s ? [{ name: cut ? cut[1].trim() : '', text: cut ? cut[2].trim() : s }] : [];
   });
 }

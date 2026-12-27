@@ -50,7 +50,8 @@ Writing notes:
 - Quests are type: quest with status (Rumour, Active, On hold, Completed, Failed), quest_giver,
   location, reward, and their steps as "- [ ]" tick boxes.
 - Prepared fights are type: encounter with publish: false and a foes list: "[[Creature]] x3"
-  takes its numbers from that note, "2 Guards (12 HP)" gives them there.
+  takes its numbers from that note, "2 Guards (12 HP)" gives them there. They can also have an objective,
+  waves: a list like "Round 3 | [[Creature]] x2", and clocks: a list like "The gate holds | 0/4".
 - Creatures can have a stats: map (ferocity, size, movement, armour, hp, wp, skills, traits, and
   attacks as "Name! | What happens. 2D8 damage."), drawn as a stat block. Player characters have
   player: Name. House rules are type: rule.

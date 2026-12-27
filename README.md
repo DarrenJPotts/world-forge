@@ -272,7 +272,7 @@ The **Run the game** group in the sidebar has the pages for prep and for the tab
 
 - **Whiteboards**: see below.
 
-Prepare a fight as a note with `type: encounter` and press **Start this fight** on it:
+Prepare a fight under **Make → Encounters**, or as a note with `type: encounter`, and press **Start this fight** on it. Its objective and clocks show above the fight, and those who come later wait there until you press **They arrive**:
 
 ```yaml
 type: encounter
@@ -280,6 +280,11 @@ foes:
   - "[[Marsh Troll]]"       # numbers come from the troll's note
   - "[[Grey Wolf]] x3"
   - 2 Guards (12 HP)
+objective: Get the ferryman across alive
+waves:
+  - Round 3 | [[Grey Wolf]] x2
+clocks:
+  - The bridge gives way | 0/4
 ```
 
 The party is every character note with `player: Name` or `party: true`. If none has either, it is the notes in a Party folder, or in the Characters folder when NPCs have a folder of their own. `party: false`, or `status: Dead` or `Retired`, leaves someone out.
@@ -299,13 +304,15 @@ Clicking a picture in the prep puts it on their screen. On a map, click a pin or
 
 A faction's note can have a goal, a track of how far along it is, and a list of what it has done. **What's going on** shows all of them, to move forward between sessions. A new session prep gets a GM-only section with what changed. They are kept in the note as `gm_goal`, `gm_progress: 3/8` and `gm_moves`, which players never see.
 
-### Making paths, items and quests
+### Making paths, items, quests, monsters and encounters
 
-**Heroic paths**, **Items** and **Quest builder** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.
+**Heroic paths**, **Items**, **Quest builder**, **Monsters** and **Encounters** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.
 
 - **Heroic paths**: the Dedicated Passive, Novice, Journeyman and Master tiers, each with its abilities, willpower costs, ranges and limits. It points out what is missing, such as an ability with no cost. **Compare** puts every path side by side. Tick which tiers each character has under **Who follows it**: that is written in the character's own note (`heroic_paths:`), where only one path at a time can be the dedicated one. A note is a path if it says `type: heroic-path`, or has headings for Novice and Journeyman or Master.
 - **Items**: powers with their costs, consequences or trials to mark off, who holds it and what it is. Tick **Hidden from players** on a power to keep it in a `:::secret` block until it is found out. **Card** shows the item as a card to print, save or copy as a picture. Hidden powers and GM sections are never on it.
 - **Quest builder**: a quest as scenes, each with what the party finds, checks, loot and what it leads to. A map of the scenes draws itself from that. **Add to a session prep** copies the scenes not yet done into a prep, under the quest's name, leaving out any already there. If players can see the quest, they can read its scenes too.
+- **Monsters**: numbers, skills, traits and a table of attacks, kept in the note's `stats:`. Start from a beast, a brute, a mob, a sorcerer or a creature you already have, then change anything. A creature already written with tables in its note is edited in those tables. It points out rolls where nothing happens, and **Compare** sorts them all by hit points, Ferocity or damage.
+- **Encounters**: what the party is trying to do, who is there, who comes later and when, and clocks for what is running out. It says roughly how hard the fight is for your party, and what it assumed. **Add to a session prep** and **Start this fight** use it from there. Players never see the foes, reinforcements or clocks, even if you publish the note.
 
 In any of the text boxes, type `[[` to link another note.
 

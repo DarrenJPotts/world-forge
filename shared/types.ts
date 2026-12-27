@@ -45,6 +45,8 @@ export interface NoteMeta {
   relations?: import('./relations').Relation[];
   /** For `type: quest`: where it stands (see shared/campaign.ts). */
   quest?: import('./campaign').QuestInfo;
+  /** For `type: encounter`: what it is about, reinforcements and clocks. */
+  plan?: import('./monsters').EncounterPlan;
   /** For `type: item`: what it is, for its card in the item maker. */
   item?: { kind: string; rarity: string; owner: string };
   /** For a heroic path: its tiers and what each teaches (shared/makers.ts). */

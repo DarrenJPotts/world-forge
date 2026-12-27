@@ -12,6 +12,7 @@ import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { agendaOf } from '../shared/factions';
 import { pathInfo, readWalks } from '../shared/makers';
+import { noteDamage, readPlan } from '../shared/monsters';
 import { replaceIn, type ReplaceOptions } from '../shared/replace';
 import { recapSection } from '../shared/sessions';
 import { linkTarget, mapInfo } from '../shared/maps';
@@ -386,8 +387,11 @@ export class Vault {
           const agenda = agendaOf(data);
           if (agenda) meta.agenda = agenda;
           const combat = combatStats(data.stats, body);
-          if (combat) meta.combat = combat;
-          if (meta.type === 'encounter') meta.foes = foeLines(data.foes);
+          if (combat) meta.combat = { ...combat, damage: noteDamage(data, raw) ?? undefined };
+          if (meta.type === 'encounter') {
+            meta.foes = foeLines(data.foes);
+            meta.plan = readPlan(data);
+          }
           const player = str(data.player ?? data.played_by);
           if (player) meta.player = player.replace(/^\[\[|\]\]$/g, '');
           const attended = toStringList(data.attended ?? data.present).map(linkText);

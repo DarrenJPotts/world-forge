@@ -41,11 +41,15 @@ export function imageTarget(value: unknown): string | null {
 export function renderInfoboxRows(data: Frontmatter, env: RenderEnv, opts: { player: boolean }): string {
   const rows: string[] = [];
   const calendar = String(data.type ?? '').toLowerCase() === 'calendar';
+  // Who is waiting for the party is not for the party.
+  const encounter = String(data.type ?? '').toLowerCase() === 'encounter';
   for (const [key, value] of Object.entries(data)) {
     if (RESERVED.has(key.toLowerCase()) || (calendar && CALENDAR_KEYS.has(key.toLowerCase()))) continue;
-    const secret = isSecretKey(key);
+    const secret = isSecretKey(key) || (encounter && /^(foes|waves|clocks)$/i.test(key));
     if (secret && opts.player) continue;
-    const html = valueHtml(value, env);
+    // "Round 3 | 2 Guards" reads better with a colon, and each on its own line.
+    const lines = encounter && /^(waves|clocks)$/i.test(key) && Array.isArray(value) ? value.map((v) => valueHtml(typeof v === 'string' ? v.replace(/^((?:\[\[[^\]]*\]\]|[^|[])*?)\s*\|\s*/, '$1: ').replace(/:\s*$/, '') : v, env)) : null;
+    const html = lines ? lines.filter(Boolean).join('<br>') : valueHtml(value, env);
     if (!html) continue;
     rows.push(
       `<div class="wa-row${secret ? ' wa-secret-row' : ''}"><dt>${escapeHtml(labelFor(key))}${secret ? ' <span class="wa-gm-tag">GM</span>' : ''}</dt><dd>${html}</dd></div>`,

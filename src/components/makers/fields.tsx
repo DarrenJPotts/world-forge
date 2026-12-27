@@ -8,6 +8,18 @@ import { NoteOptions, Typed } from '../DetailsForm';
 /** The vault's notes, for the names offered while typing. */
 export const Names = createContext<NoteMeta[]>([]);
 
+/** What is typed here, which may be unfinished, until the note says something else. */
+export function useKept<T>(value: T, same: (a: T, b: T) => boolean): [T, (v: T) => void] {
+  const [kept, setKept] = useState(value);
+  const now = useRef(kept);
+  now.current = kept;
+  useEffect(() => {
+    if (!same(now.current, value)) setKept(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(value)]);
+  return [kept, setKept];
+}
+
 /** A box for Markdown that grows with its text. "[[" offers the names of notes. */
 export function Area(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hideLabel?: boolean; rows?: number }) {
   const notes = useContext(Names);
@@ -85,12 +97,12 @@ export function Line(props: { label: string; value: string; onChange: (v: string
 }
 
 /** One of the note's details. Names of other notes are written as links. */
-export function Detail(props: { name: string; label: string; data: Frontmatter; type: string; onSet: (key: string, value: string | null) => void; placeholder?: string; long?: boolean }) {
+export function Detail(props: { name: string; label: string; data: Frontmatter; type: string; onSet: (key: string, value: string | null) => void; placeholder?: string; long?: boolean; choices?: string[] }) {
   const notes = useContext(Names);
   const id = useId();
   const v = props.data[props.name];
   const types = linkTypes(props.name);
-  const choices = choicesFor(props.name, props.type);
+  const choices = props.choices ?? choicesFor(props.name, props.type);
   const list = types || choices.length ? id : undefined;
   return (
     <label className={`mk-line${props.long ? ' wide' : ''}`}>
@@ -243,12 +255,12 @@ export function SectionHead({ part, edit, gm, removable = true, children }: { pa
   );
 }
 
-/** A section that is only text. */
-export function TextSection({ part, edit, gm }: { part: PartOf<'text'>; edit: Edit; gm: boolean }) {
+/** A section that is only text. `bare`: a table follows its heading, so an empty box is left out. */
+export function TextSection({ part, edit, gm, bare }: { part: PartOf<'text'>; edit: Edit; gm: boolean; bare?: boolean }) {
   return (
     <section className="mk-section">
       <SectionHead part={part} edit={edit} gm={gm} />
-      <Area label={headTitle(part.head ?? '')} hideLabel rows={3} value={part.text} onChange={(text) => changePart<PartOf<'text'>>(edit, part.id, (p) => fresh(p, { text }))} />
+      {!(bare && !part.text.trim()) && <Area label={headTitle(part.head ?? '')} hideLabel rows={3} value={part.text} onChange={(text) => changePart<PartOf<'text'>>(edit, part.id, (p) => fresh(p, { text }))} />}
     </section>
   );
 }

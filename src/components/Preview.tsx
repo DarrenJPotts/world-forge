@@ -16,8 +16,8 @@ import { StartFight } from './FightPage';
 /** Notes about somewhere, which could have a map. */
 const isPlace = (n: NoteMeta) => /^(location|settlement|building|place|region|city|town|village|dungeon|country)$/.test(n.type ?? '') || (!n.type && /location|place|settlement/i.test(categoryOf(n).label));
 
-const MAKER_OPEN: Record<Maker, string> = { path: 'Open in the path maker', item: 'Open in the item maker', quest: 'Open in the quest builder' };
-const makerFor = (n: NoteMeta): Maker | null => (n.heroicPath ? 'path' : n.type === 'item' || n.type === 'quest' ? n.type : null);
+const MAKER_OPEN: Record<Maker, string> = { path: 'Open in the path maker', item: 'Open in the item maker', quest: 'Open in the quest builder', creature: 'Open in the monster maker', encounter: 'Open in the encounter builder' };
+const makerFor = (n: NoteMeta): Maker | null => (n.heroicPath ? 'path' : n.type === 'item' || n.type === 'quest' || n.type === 'creature' || n.type === 'encounter' ? n.type : n.combat?.ferocity !== undefined ? 'creature' : null);
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
