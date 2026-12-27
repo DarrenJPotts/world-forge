@@ -3,7 +3,7 @@
  * Each is one SVG picture in the vault with its design inside, so it shows anywhere a picture
  * does (Obsidian, the player site, Foundry) and can be opened and changed again.
  */
-import { DRAWN, seeded, type Drawing } from './armsDrawn';
+import { DRAWN, seeded, type Drawing, type LayerFill } from './armsDrawn';
 import { escapeHtml } from './markdown';
 
 /** A tincture's id, a colour like "#7a1f2b", or "counter" (the field's colours swapped). */
@@ -202,8 +202,10 @@ export const newArms = (): Arms => ({ v: 1, shape: 'heater', palette: 'worn', fi
 export const newBand = (band: string, paint: Paint = 'or'): Band => ({ kind: 'band', id: markId(), band, paint, line: 'straight', size: 1, count: 1 });
 export const newCharge = (charge: string, paints: Paint[] = ['or'], place = 'field'): Charge => ({ kind: 'charge', id: markId(), charge, paints, count: 1, way: 'auto', place, size: 1, x: 0, y: 0, turn: 0, flip: false });
 
+/** What stands out on a charge that is already in a part's usual colour: a gold lion's claws are red, a red one's blue. */
+const INSTEAD: Record<string, Paint> = { or: 'gules', gules: 'azure', sable: 'argent', argent: 'sable', wood: 'or' };
 /** A charge's colours when it is first picked: the first kept, the rest as it is usually drawn. */
-export const startPaints = (d: Drawing | undefined, first: Paint): Paint[] => [first, ...(d?.colours ?? [])];
+export const startPaints = (d: Drawing | undefined, first: Paint): Paint[] => [first, ...(d?.colours ?? []).map((c) => (c === '=' ? first : c === first ? INSTEAD[c] ?? c : c))];
 
 // ---------------------------------------------------------------------------
 // Drawing
@@ -364,6 +366,9 @@ function fieldSvg(field: Arms['field'], cy: number, defs: Defs, paints = field.p
 
 const OUTLINE = 3;
 
+/** A colour darkened (below 0) or lightened (above 0). */
+const toned = (hex: string, s: number) => `#${[1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(s < 0 ? v * (1 + s) : v + (255 - v) * s).toString(16).padStart(2, '0'); }).join('')}`;
+
 /** One drawing, `size` wide, centred on a point. */
 function drawingSvg(d: Drawing | undefined, art: string | undefined, paints: Paint[], x: number, y: number, size: number, turn: number, flip: boolean, defs: Defs, flat?: 'mask' | 'ink'): string {
   const k = size / 512;
@@ -371,19 +376,28 @@ function drawingSvg(d: Drawing | undefined, art: string | undefined, paints: Pai
   if (art) return `<image transform="${place}" width="512" height="512" href="${escapeHtml(art)}"/>`;
   if (!d) return '';
   const line = defs.palette.line;
-  // Only its outline: white to cut a mask with, or all in ink to go behind.
-  if (flat) {
-    const look = flat === 'mask' ? 'fill="#fff"' : `fill="${line}" stroke="${line}" stroke-width="${n((OUTLINE * 1.6) / k)}" stroke-linejoin="round"`;
-    return `<g transform="${place}" ${look}>${d.layers.filter((l) => /^[abc]$/.test(l.fill)).map((l) => `<path d="${l.d}"/>`).join('')}</g>`;
-  }
-  // Icons keep their thin gaps: their outline goes behind the colour.
   const detailed = d.layers.length > 1;
+  // Its shape, for showing something else through it: all in ink to go behind, and a mask that is
+  // white where it is coloured, darker where that is shaded and black along its lines.
+  if (flat === 'ink') return `<g transform="${place}" fill="${line}" stroke="${line}" stroke-width="${n((OUTLINE * 1.6) / k)}" stroke-linejoin="round">${d.layers.filter((l) => /^([abcd]|pale|dark)$/.test(l.fill)).map((l) => `<path d="${l.d}"${l.e ? ' fill-rule="evenodd"' : ''}/>`).join('')}</g>`;
+  if (flat === 'mask') return `<g transform="${place}">${d.layers.filter((l) => l.fill !== 'light').map((l) => {
+    const w = l.fill === 'shade' ? 0 : l.w ?? (d.credit || !detailed ? 0 : l.fill === 'line' ? 4 : 5);
+    const fill = l.fill === 'line' ? 'none' : /^[abcd]$/.test(l.fill) ? toned('#ffffff', Math.min(0, l.s ?? 0)) : '#000';
+    return `<path d="${l.d}"${l.e ? ' fill-rule="evenodd"' : ''} fill="${fill}"${l.fill === 'shade' ? ` fill-opacity="${l.o ?? 0.2}"` : ''}${w ? ` stroke="${/^[abcd]$/.test(l.k ?? '') ? '#fff' : '#000'}" stroke-width="${w}" stroke-linejoin="round"` : ''}/>`;
+  }).join('')}</g>`;
+  // Icons keep their thin gaps: their outline goes behind the colour.
+  const paintOf = (f: LayerFill) => (f === 'dark' || f === 'line' ? line : f === 'pale' ? toned(defs.palette.colours.argent, 0.45) : fillOf(paintAt(paints, 'abcd'.indexOf(f)), defs));
   const body = d.layers.map((l) => {
-    if (l.fill === 'line') return `<path d="${l.d}" fill="none" stroke="${line}" stroke-width="${l.w ?? 4}" stroke-linecap="round"/>`;
-    if (l.fill === 'shade' || l.fill === 'light') return `<path d="${l.d}" fill="${l.fill === 'shade' ? '#000' : '#fff'}" fill-opacity="${l.fill === 'shade' ? 0.2 : 0.35}"/>`;
-    const fill = l.fill === 'dark' ? line : fillOf(paintAt(paints, l.fill === 'a' ? 0 : l.fill === 'b' ? 1 : 2), defs);
+    const rule = l.e ? ' fill-rule="evenodd"' : '';
+    if (l.fill === 'line') return `<path d="${l.d}" fill="none" stroke="${paintOf(l.k ?? 'line')}" stroke-width="${l.w ?? 4}" stroke-linecap="round"/>`;
+    if (l.fill === 'shade' || l.fill === 'light') return `<path d="${l.d}"${rule} fill="${l.fill === 'shade' ? '#000' : '#fff'}" fill-opacity="${l.o ?? (l.fill === 'shade' ? 0.2 : 0.35)}"/>`;
+    const own = paintOf(l.fill);
+    // A fur can't be mixed with a shade, so that goes over it.
+    const fill = l.s && own[0] === '#' ? toned(own, l.s) : own;
+    const over = l.s && own.startsWith('url') ? `<path d="${l.d}"${rule} fill="${l.s < 0 ? '#000' : '#fff'}" fill-opacity="${Math.abs(l.s)}"/>` : '';
+    if (d.credit) return `<path d="${l.d}"${rule} fill="${fill}"${l.w ? ` stroke="${paintOf(l.k ?? 'line')}" stroke-width="${l.w}" stroke-linejoin="round"` : ''}/>${over}`;
     const w = detailed ? (l.w ?? 5) : (OUTLINE * 1.6) / k;
-    return `<path d="${l.d}" fill="${fill}"${w ? ` stroke="${line}" stroke-width="${n(w)}" stroke-linejoin="round"${detailed ? '' : ' paint-order="stroke"'}` : ''}/>`;
+    return `<path d="${l.d}"${rule} fill="${fill}"${w ? ` stroke="${line}" stroke-width="${n(w)}" stroke-linejoin="round"${detailed ? '' : ' paint-order="stroke"'}` : ''}/>`;
   }).join('');
   return `<g transform="${place}">${body}</g>`;
 }
@@ -721,8 +735,10 @@ const lineWord = (l: LineId) => (l === 'straight' ? '' : ` ${l}`);
 function chargeWords(c: { charge: string; paints: Paint[]; count: number }, lookup: Lookup): string {
   const d = lookup(c.charge);
   if (!d) return c.charge === 'own' ? 'a device proper' : '';
-  const [first, ...more] = d.parts.map((_, i) => paintName(paintAt(c.paints, i)));
-  const detail = more.length ? `, ${more.map((m, i) => `${d.parts[i + 1].toLowerCase()} ${m}`).join(', ')}` : '';
+  const [first, ...rest] = d.parts.map((_, i) => paintName(paintAt(c.paints, i)));
+  // Parts in the charge's own colour go without saying.
+  const more = rest.flatMap((m, i) => (m === first ? [] : [`${d.parts[i + 1].toLowerCase()} ${m}`]));
+  const detail = more.length ? `, ${more.join(', ')}` : '';
   return `${c.count === 1 ? an(d.name) : NUMBER[c.count] ?? c.count} ${c.count === 1 ? d.name : d.many} ${first}${detail}`;
 }
 
@@ -758,7 +774,23 @@ export function blazon(arms: Arms, lookup: Lookup): string {
 /** Everything a design draws that someone else made. */
 export function creditsOf(arms: Arms, lookup: Lookup): string {
   const ids = [arms.field.strewn?.charge, arms.above?.charge, ...arms.marks.flatMap((m) => (m.kind === 'charge' ? [m.charge] : [m.on?.charge]))];
-  const used = [...new Set(ids)].map((id) => (id ? lookup(id) : undefined)).filter((d): d is Drawing => !!d?.by);
+  const used = [...new Set(ids)].map((id) => (id ? lookup(id) : undefined)).filter((d): d is Drawing => !!d);
+  const icons = people(used), others = used.flatMap((d) => (d.credit ? [creditOf(d)] : []));
+  const alike = [...new Set(used.map((d) => d.credit?.licence ?? '').filter((l) => /-SA/.test(l)))].sort().pop();
+  return [...others, icons, alike && `If you share this picture, share it under ${alike} too.`].filter(Boolean).join(' ');
+}
+
+/** The deed a licence is read at. */
+const deed = (l: string) => { const m = /^CC (BY(?:-SA)?) (\d\.\d)$/.exec(l); return m ? `${l} (creativecommons.org/licenses/${m[1].toLowerCase()}/${m[2]})` : l; };
+function creditOf({ name, credit: c }: Drawing): string {
+  const after = c!.after || c!.afterBy || c!.afterUrl;
+  const from = after ? `, after ${[c!.after && `“${c!.after}”`, c!.afterBy && `by ${c!.afterBy}`].filter(Boolean).join(' ') || 'a drawing'}${c!.afterUrl ? ` (${c!.afterUrl.replace(/^https?:\/\//, '')})` : ''}${c!.afterLicence ? `, ${c!.afterLicence}` : ''}` : '';
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} by ${c!.by}, ${deed(c!.licence)}, ${c!.url.replace(/^https?:\/\//, '')}${from}; recoloured and simplified.`;
+}
+
+/** The plain drawings, by who drew them. */
+function people(all: Drawing[]): string {
+  const used = all.filter((d) => d.by);
   if (!used.length) return '';
   const people = new Map<string, string[]>();
   for (const d of used) people.set(d.by!, [...(people.get(d.by!) ?? []), d.name]);
@@ -855,7 +887,9 @@ export function surprise(from: Arms, charges: Drawing[], random: () => number = 
   const [ground, other] = random() < 0.65 ? [colours, metals] : [metals, colours];
   const a = pick(ground), b = pick(other);
   const second = pick(ground.filter((x) => x !== a)) ?? a;
-  const c = pick(charges);
+  // Mostly the detailed ones: they make the better shield.
+  const rich = charges.filter((d) => d.layers.length > 1);
+  const c = pick(rich.length && random() < 0.8 ? rich : charges);
   const plan = random();
   const next: Arms = { ...from, field: { cut: 'plain', paints: [a], line: 'straight', count: 6 }, marks: [] };
   const line = (): LineId => (random() < 0.6 ? 'straight' : pick(LINES).id);

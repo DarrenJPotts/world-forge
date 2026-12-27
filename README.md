@@ -321,7 +321,7 @@ In any of the text boxes, type `[[` to link another note.
 **Coats of arms**, under **Make**, designs shields for houses, orders, towns and people. Start one there, or with **+ Coat of arms** above a faction, settlement or character.
 
 - **The field**: one colour, or divided in any of 17 ways, in heraldic colours, furs or a colour of your own.
-- **Charges**: about 280 drawings to search (beasts, birds, plants, weapons, buildings…), or a picture of your own. Choose how many, where, and their colours; drag them about on the shield. The ones under **Detailed**, such as the tower and the uprooted tree, have several colours each.
+- **Charges**: about 390 drawings to search (beasts, birds, plants, weapons, buildings…), or a picture of your own. Choose how many, where, and their colours; drag them about on the shield. The detailed ones, first in each group, are shaded and have up to four colours each: a griffin's body, its wings, and its beak and claws.
 - **Bands**: chiefs, chevrons, crosses, borders and the rest, with straight, wavy or battlemented edges, and charges on them.
 - **Finish**: smooth, battered or cloth, in worn or bright colours or as an ink drawing. Something can go above the shield, and a motto below.
 
@@ -329,7 +329,13 @@ The arms are described in heraldic words as you go, with a hint when a charge wo
 
 Each is an SVG picture in your attachment folder with its design inside, so it shows in Obsidian and on the player site like any other picture, and can be opened here and changed later. The note has it as `arms: "[[Arms of House Thornwick.svg]]"`. It shows in the infobox, on the note's cards when it has no `image:`, and under **What's going on**. You can also point `arms:` at a picture you already have.
 
-Most of the plain drawings come from [game-icons.net](https://game-icons.net) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The maker names the artists under the shield, and keeps the credit inside the picture. If you use a picture somewhere else, such as a PNG, credit them there too.
+The drawings come from three places:
+
+- Worldforge's own: everything under **Detailed** and **Shapes**.
+- 108 shaded drawings by people at [Heraldicon](https://heraldicon.org), recoloured and simplified. Each has a licence of its own: public domain, [CC BY](https://creativecommons.org/licenses/by/4.0/) or [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). `shared/armsHeraldicon.json` lists the artist, the page, the licence and what it was made from for every one, and each keeps that licence here.
+- The plain ones, from [game-icons.net](https://game-icons.net) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+The maker shows the credit for a shield below it, and keeps it inside the picture. If you use the picture somewhere else, such as a PNG, give the credit there too. A shield with a CC BY-SA drawing on it has to be shared under that licence as well; the credit says so when it applies.
 
 ### Whiteboards
 

@@ -6,7 +6,7 @@ import {
   BANDS, blazon, chargeAt, creditsOf, CUTS, FINISHES, hardToSee, LINES, lookupIn, markId, newArms, newBand, newCharge, paintName, PALETTES, pictureBox, PLACES, readArms, renderArms, renderDrawing, SHAPES, startPaints, surprise, TINCTURES, WAYS,
   type Arms, type Band, type Charge, type LineId, type Lookup, type Mark, type Paint,
 } from '../../../shared/arms';
-import { DRAWN, fromIcon, type Drawing } from '../../../shared/armsDrawn';
+import { DRAWN, loadBorrowed, type Drawing } from '../../../shared/armsDrawn';
 import { setFrontmatterField } from '../../../shared/frontmatter';
 import { isArchived, type NoteMeta } from '../../../shared/types';
 import { imageLink } from '../ImagePicker';
@@ -16,10 +16,6 @@ import { Order } from './fields';
 type Props = TableProps & { path?: string; onRename: (path: string) => void; onDelete: (path: string) => void };
 
 const stem = (path: string) => path.split('/').pop()!.replace(/\.svg$/i, '');
-
-/** The borrowed drawings are only fetched here, where they are chosen from. */
-let icons: Promise<Drawing[]> | null = null;
-const loadIcons = () => (icons ??= import('../../../shared/armsIcons.json').then((m) => m.default.map(fromIcon), (e) => ((icons = null), Promise.reject(e))));
 
 export function ArmsPage(props: Props) {
   return props.path ? <Open key={props.path} {...props} path={props.path} /> : <Library {...props} />;
@@ -188,7 +184,7 @@ function Open(props: Props & { path: string }) {
   const [show, setShow] = useState<'form' | 'page'>('form');
   const [picked, setPicked] = useState<string | null>(null);
   const [done, setDone] = useState('');
-  useEffect(() => void loadIcons().then(setBorrowed, (e: Error) => (setBorrowed([]), onError(`Could not load the drawings: ${e.message}`))), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => void loadBorrowed().then(setBorrowed, (e: Error) => (setBorrowed([]), onError(`Could not load the drawings: ${e.message}`))), []); // eslint-disable-line react-hooks/exhaustive-deps
   const lookup = useMemo(() => lookupIn(borrowed ?? []), [borrowed]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -620,8 +616,9 @@ function PaintPick({ label, value, palette, onPick, counter }: { label: string; 
   );
 }
 
+/** A charge's colours. Parts in the same colour as the first change with it. */
 function Paints({ parts, paints, palette, counter, onChange }: { parts: string[]; paints: Paint[]; palette: string; counter?: boolean; onChange: (paints: Paint[], i: number) => void }) {
-  return <>{parts.map((p, i) => <PaintPick key={i} label={parts.length === 1 ? 'Colour' : p} value={paints[i] ?? paints[0]} palette={palette} counter={counter && i === 0} onPick={(v) => onChange(parts.map((_, k) => (k === i ? v : paints[k] ?? paints[0])), i)} />)}</>;
+  return <>{parts.map((p, i) => <PaintPick key={i} label={parts.length === 1 ? 'Colour' : p} value={paints[i] ?? paints[0]} palette={palette} counter={counter && i === 0} onPick={(v) => onChange(parts.map((_, k) => (k === i || (i === 0 && (paints[k] ?? paints[0]) === paints[0]) ? v : paints[k] ?? paints[0])), i)} />)}</>;
 }
 
 function BandPick({ arms, onPick }: { arms: Arms; onPick: (id: string) => void }) {
@@ -633,7 +630,7 @@ function BandPick({ arms, onPick }: { arms: Arms; onPick: (id: string) => void }
 }
 
 const DrawingTile = memo(function DrawingTile({ d, palette, onPick }: { d: Drawing; palette: string; onPick: (d: Drawing) => void }) {
-  const src = useMemo(() => svgUrl(renderDrawing(d, startPaints(d, palette === 'ink' ? 'argent' : d.layers.length > 1 && /tower|castle/.test(d.id) ? 'stone' : 'argent'), palette)), [d, palette]);
+  const src = useMemo(() => svgUrl(renderDrawing(d, startPaints(d, palette === 'ink' ? 'argent' : d.layers.length > 1 && /tower|castle|church|bridge/.test(`${d.id} ${d.name}`) ? 'stone' : d.credit && /^(Leaves|Leaf|Needles)$/.test(d.parts[0]) ? 'vert' : 'argent'), palette)), [d, palette]);
   return <button type="button" title={capital(d.name)} aria-label={capital(d.name)} onClick={() => onPick(d)}><img src={src} alt="" loading="lazy" draggable={false} /></button>;
 });
 

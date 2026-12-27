@@ -5,14 +5,14 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import icons from '../shared/armsIcons.json';
-import { BANDS, blazon, chargeAt, creditsOf, CUTS, hardToSee, isArms, LINES, lookupIn, makeArms, newArms, newBand, newCharge, PLACES, readArms, renderArms, SHAPES, surprise, WAYS, type Arms } from '../shared/arms';
-import { DRAWN, fromIcon } from '../shared/armsDrawn';
+import { BANDS, blazon, chargeAt, creditsOf, CUTS, hardToSee, isArms, LINES, lookupIn, makeArms, newArms, newBand, newCharge, PLACES, readArms, renderArms, SHAPES, startPaints, surprise, WAYS, type Arms } from '../shared/arms';
+import { DRAWN, loadBorrowed } from '../shared/armsDrawn';
 import { renderArticle } from '../shared/render';
 import { createApp } from '../server/app';
 import { Vault } from '../server/vault';
 
-const borrowed = icons.map(fromIcon);
+const borrowed = await loadBorrowed();
+const fromHeraldicon = borrowed.filter((d) => d.credit);
 const lookup = lookupIn(borrowed);
 /** Harrow's arms: blue and silver, a tower and a tree. */
 const harrow = (): Arms => ({
@@ -41,11 +41,45 @@ test('everything that can be chosen draws, with no broken numbers', () => {
 test('every drawing has a name of its own, and borrowed ones say who drew them', () => {
   const ids = [...DRAWN, ...borrowed].map((d) => d.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.ok(borrowed.every((d) => d.by && d.name && d.many));
+  assert.ok(borrowed.every((d) => (d.by || d.credit) && d.name && d.many));
   assert.equal(creditsOf(harrow(), lookup), '');
-  const lion = { ...newArms(), marks: [newCharge(borrowed[0].id)] };
+  const lion = { ...newArms(), marks: [newCharge(borrowed.find((d) => d.by)!.id)] };
   assert.match(creditsOf(lion, lookup), /game-icons\.net, CC BY 3\.0/);
   assert.match(renderArms(lion, lookup), /<desc>[^<]*game-icons\.net/);
+});
+
+test('drawings from Heraldicon may all be used here, and say where they are from', () => {
+  assert.ok(fromHeraldicon.length > 100);
+  for (const d of fromHeraldicon) {
+    const c = d.credit!;
+    // Nothing non-commercial, and nothing that can't be changed, in the drawing or what it was made from.
+    for (const l of [c.licence, c.afterLicence ?? 'public domain']) assert.match(l, /^(CC BY(-SA)? [1-4]\.0|public domain)$/, d.name);
+    // Made from something to be shared alike: so must this be.
+    if (/-SA/.test(c.afterLicence ?? '')) assert.match(c.licence, /-SA/, d.name);
+    assert.ok(c.by && /^https:\/\/heraldicon\.org\/charges\/\w+$/.test(c.url), d.name);
+    assert.equal(d.parts.length, 1 + (d.colours?.length ?? 0), d.name);
+    // Only numbers and path commands, and only colours it has.
+    for (const l of d.layers) {
+      assert.match(l.d, /^M[-\d.\sMlcz]+$/, d.name);
+      if (/^[abcd]$/.test(l.fill)) assert.ok('abcd'.indexOf(l.fill) < d.parts.length, d.name);
+    }
+  }
+  const by = (licence: string) => fromHeraldicon.find((d) => d.credit!.licence === licence)!;
+  const said = (licence: string) => creditsOf({ ...newArms(), marks: [newCharge(by(licence).id)] }, lookup);
+  assert.match(said('CC BY-SA 4.0'), /heraldicon\.org\/charges\/.*share it under CC BY-SA 4\.0 too/);
+  assert.match(said('CC BY 4.0'), /creativecommons\.org\/licenses\/by\/4\.0/);
+  assert.doesNotMatch(said('public domain'), /share it under/);
+});
+
+test('its parts start in their own colours, or the same as the first', () => {
+  const griffin = fromHeraldicon.find((d) => d.name === 'griffin rampant')!;
+  assert.deepEqual(startPaints(griffin, 'gules'), ['gules', 'or', 'gules']);
+  // Gold claws would be lost on a gold griffin.
+  assert.deepEqual(startPaints(griffin, 'or'), ['or', 'gules', 'or']);
+  assert.match(blazon({ ...newArms(), marks: [newCharge(griffin.id, startPaints(griffin, 'or'))] }, lookup), /a griffin rampant Or, beak, claws and tongue Gules\.$/);
+  const draw = (paint: string) => renderArms({ ...newArms(), marks: [newCharge(griffin.id, startPaints(griffin, paint))] }, lookup, { design: false });
+  assert.notEqual(draw('gules'), draw('vert'));
+  assert.match(draw('ermine'), /fill="url\(#/);
 });
 
 test('it is described the way a herald would', () => {

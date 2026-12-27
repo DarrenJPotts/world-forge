@@ -1,11 +1,11 @@
 import express, { type Express } from 'express';
 import { lookupIn, makeArms, renderArms, type Arms, type Lookup } from '../shared/arms';
-import { fromIcon } from '../shared/armsDrawn';
+import { loadBorrowed } from '../shared/armsDrawn';
 import { HttpError, type Vault } from './vault';
 
 let lookup: Promise<Lookup> | null = null;
 /** Worldforge's drawings, with the borrowed ones read when they are first needed. */
-export const allDrawings = (): Promise<Lookup> => (lookup ??= import('../shared/armsIcons.json').then((m) => lookupIn(m.default.map(fromIcon))));
+export const allDrawings = (): Promise<Lookup> => (lookup ??= loadBorrowed().then(lookupIn));
 
 /** The picture is always drawn here from the design, so nothing else can end up in it. */
 async function draw(body: unknown): Promise<string> {

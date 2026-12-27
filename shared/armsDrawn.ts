@@ -4,16 +4,37 @@
  */
 
 /**
- * What a layer is painted with: the charge's first, second or third colour; `dark` and `line`
- * the outline's colour, filled or drawn; `shade` and `light` darken or lighten what is under them.
+ * What a layer is painted with: the charge's first to fourth colour; `dark` and `line` the
+ * outline's colour, filled or drawn; `pale` for teeth and eyes; `shade` and `light` darken or
+ * lighten what is under them.
  */
-export type LayerFill = 'a' | 'b' | 'c' | 'dark' | 'line' | 'shade' | 'light';
+export type LayerFill = 'a' | 'b' | 'c' | 'd' | 'pale' | 'dark' | 'line' | 'shade' | 'light';
 
 export interface Layer {
   d: string;
   fill: LayerFill;
   /** Width of its line. */
   w?: number;
+  /** What its line is painted with, when that isn't the outline's colour. */
+  k?: LayerFill;
+  /** Its colour darkened (below 0) or lightened (above 0). */
+  s?: number;
+  /** How strong a shade or a light is. */
+  o?: number;
+  /** Where it crosses itself is a hole. */
+  e?: number;
+}
+
+/** Who made a drawing, where it came from and what it may be used for. */
+export interface Credit {
+  by: string;
+  url: string;
+  licence: string;
+  /** What they made it from. */
+  after?: string;
+  afterBy?: string;
+  afterUrl?: string;
+  afterLicence?: string;
 }
 
 export interface Drawing {
@@ -23,9 +44,11 @@ export interface Drawing {
   group: string;
   /** Who drew it, for the ones that aren't Worldforge's own. */
   by?: string;
+  /** For the ones from heraldicon.org, each with a licence of its own. */
+  credit?: Credit;
   /** What each of its colours is for. */
   parts: string[];
-  /** The colours it starts with, after the first. */
+  /** The colours it starts with, after the first; `=` for the same as the first. */
   colours?: string[];
   layers: Layer[];
 }
@@ -275,6 +298,14 @@ const DETAILED: Drawing[] = [
 ].map((d) => ({ ...d, group: 'Detailed' }));
 
 export const DRAWN: Drawing[] = [...DETAILED, ...SHAPES];
+
+let borrowed: Promise<Drawing[]> | null = null;
+/** The drawings other people made: from heraldicon.org, then game-icons.net. Large, so only read when needed. */
+export const loadBorrowed = (): Promise<Drawing[]> =>
+  (borrowed ??= Promise.all([import('./armsHeraldicon.json'), import('./armsIcons.json')]).then(
+    ([h, i]) => [...(h.default as Drawing[]), ...i.default.map(fromIcon)],
+    (e) => ((borrowed = null), Promise.reject(e)),
+  ));
 
 /** The drawings from game-icons.net (armsIcons.json) in the same form. */
 export const fromIcon = (i: { id: string; name: string; many: string; group: string; by: string; d: string }): Drawing => ({ id: i.id, name: i.name, many: i.many, group: i.group, by: i.by, parts: ['Colour'], layers: [{ d: i.d, fill: 'a' }] });
