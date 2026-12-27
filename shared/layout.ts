@@ -2,9 +2,9 @@
  * Page layouts shared by the editor's Read view and the published player site,
  * so what the GM previews is exactly what players get.
  */
-import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown } from './markdown';
+import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown, splitFrontmatter } from './markdown';
 import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render';
-import { mapPlace, ownMap, renderLeaflet, renderMap } from './maps';
+import { firstLeaflet, mapPlace, ownMap, renderLeaflet, renderMap } from './maps';
 import { hasStats, renderStatBlock, renderStatFence } from './statblock';
 import { basename } from './resolver';
 import { calendarNote, formatDay, readCalendar } from './calendar';
@@ -107,12 +107,15 @@ export function findCategoryCover(
 type Crumb = { label: string; href: string };
 
 /** The page's render env, plus native drawing of Obsidian Leaflet maps. */
-function articleEnv(ctx: PageContext, player: boolean, title = 'Stat block', self?: NoteMeta): RenderEnv {
+function articleEnv(ctx: PageContext, player: boolean, title = 'Stat block', self?: NoteMeta, raw?: string): RenderEnv {
+  // On a note with a Leaflet map, the borders, roads and pins added in Worldforge go on that map.
+  const own = raw !== undefined && self?.map && self.type !== 'map' ? splitFrontmatter(raw) : null;
+  const first = own && firstLeaflet(own.body);
   const env: RenderEnv = {
     ...ctx.env,
     dice: true,
     viewer: player ? ctx.viewer ?? null : null,
-    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player, self }) : lang === 'statblock' ? renderStatFence(source, title, env, player) : null),
+    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player, self, ...(first && first === source.trim() ? { data: own!.data } : {}) }) : lang === 'statblock' ? renderStatFence(source, title, env, player) : null),
   };
   return env;
 }
@@ -232,7 +235,7 @@ export function renderHandout(meta: NoteMeta, raw: string, ctx: PageContext): st
 
 export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext, opts: ArticlePageOptions): { html: string; article: RenderedArticle } {
   if (isHandout(meta.type)) return renderHandoutPage(meta, raw, ctx, opts);
-  const env = articleEnv(ctx, opts.player, meta.title, meta);
+  const env = articleEnv(ctx, opts.player, meta.title, meta, raw);
   const a = renderArticle(raw, env, { player: opts.player, name: meta.title });
   // Players only get a stat block that says `public: true`.
   const stats = hasStats(a.data.stats) && (!opts.player || a.data.stats.public === true) ? renderStatBlock(meta.title, a.data.stats, env) : '';

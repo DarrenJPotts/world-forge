@@ -10,6 +10,12 @@ import { rollCheck, rollDice, rowFor } from './dice';
 
 // Zoom/pan per map image survives re-renders while you type in the editor.
 const mapViews = new Map<string, { s: number; x: number; y: number }>();
+/** The year each map shows, and what is switched off on it: kept the same way. */
+const mapYears = new Map<string, number>();
+const mapParts = new Map<string, Set<string>>();
+/** The year a map was set to; null while it shows the present. */
+export const mapYear = (key: string) => mapYears.get(key) ?? null;
+export const setMapYear = (key: string, year: number) => void mapYears.set(key, year);
 
 export function initInteractive(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('.wa-map:not([data-ready])').forEach(initMap);
@@ -398,7 +404,7 @@ function initMap(fig: HTMLElement) {
   const popup = fig.querySelector<HTMLElement>('.wa-map-popup')!;
   const key = fig.dataset.key ?? '';
   const pins = [...canvas.querySelectorAll<HTMLElement>('.wa-pin')];
-  const regions = [...canvas.querySelectorAll<HTMLElement>('.wa-region')];
+  const regions = [...canvas.querySelectorAll<HTMLElement>('.wa-region, .wa-road, .wa-map-text')];
 
   let { s, x, y } = mapViews.get(key) ?? { s: 1, x: 0, y: 0 };
   const MAX = 8;
@@ -447,11 +453,14 @@ function initMap(fig: HTMLElement) {
 
   // Popups
   let openPin: HTMLElement | null = null;
+  /** Where on the map it was clicked, in percent: a border or road can be far longer than the view. */
+  let openAt: { x: number; y: number } | null = null;
   const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
   function placePopup(pin: HTMLElement) {
     const f = fig.getBoundingClientRect();
-    const p = (pin.querySelector('.wa-pin-marker') ?? pin).getBoundingClientRect();
+    const c = canvas.getBoundingClientRect();
+    const p = openAt ? new DOMRect(c.left + (openAt.x / 100) * c.width, c.top + (openAt.y / 100) * c.height, 0, 0) : (pin.querySelector('.wa-pin-marker') ?? pin).getBoundingClientRect();
     const left = Math.min(Math.max(p.left + p.width / 2 - f.left, 150), f.width - 150);
     popup.style.left = `${left}px`;
     const above = p.top - f.top > popup.offsetHeight + 20;
@@ -464,18 +473,19 @@ function initMap(fig: HTMLElement) {
     const d = pin.dataset;
     if (!fig.dataset.path || d.src === undefined) return '';
     const hidden = d.gm || d.private || d.fogged;
-    return `<button type="button" class="wa-popup-show" data-show="${hidden ? 1 : 0}">${hidden ? (d.private ? 'Show players this and its article' : 'Show players') : 'Hide from players'}</button>`;
+    return `<button type="button" class="wa-popup-edit">Change or remove</button>` + `<button type="button" class="wa-popup-show" data-show="${hidden ? 1 : 0}">${hidden ? (d.private ? 'Show players this and its article' : 'Show players') : 'Hide from players'}</button>`;
   }
 
-  function openPopup(pin: HTMLElement) {
+  function openPopup(pin: HTMLElement, at: { x: number; y: number } | null = null) {
     openPin = pin;
+    openAt = pin.classList.contains('wa-pin') ? null : at;
     const d = pin.dataset;
     const href = pin.getAttribute('href') ?? pin.dataset.href ?? null;
     popup.innerHTML =
       (d.img ? `<span class="wa-popup-img" style="background-image:url(&quot;${esc(d.img)}&quot;)"></span>` : '') +
       `<span class="wa-popup-body">${d.kind ? `<span class="wa-kicker">${esc(d.kind)}</span>` : ''}<strong>${esc(d.label ?? '')}</strong>${
-        d.gm ? '<span class="wa-popup-gm">GM-only pin</span>' : ''
-      }${d.summary ? `<span class="wa-popup-text">${esc(d.summary)}</span>` : ''}${
+        d.gm ? '<span class="wa-popup-gm">Only you see this</span>' : ''
+      }${d.held ? `<span class="wa-popup-text">${esc(d.held)}</span>` : ''}${d.summary ? `<span class="wa-popup-text">${esc(d.summary)}</span>` : ''}${
         d.map ? `<a class="wa-popup-link wa-popup-map" href="${esc(d.map)}">Go into its map →</a>` : ''
       }${
         href && href !== d.map ? `<a class="wa-popup-link" href="${esc(href)}">${!d.map && pin.classList.contains('wa-pin-submap') ? 'Open this map' : 'Read the article'} →</a>` : ''
@@ -494,11 +504,15 @@ function initMap(fig: HTMLElement) {
   }
 
   popup.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('.wa-popup-edit') && openPin) {
+      fig.dispatchEvent(new CustomEvent('wf-map-change', { bubbles: true, detail: { list: openPin.dataset.list ?? 'pins', src: Number(openPin.dataset.src) } }));
+      return closePopup();
+    }
     if ((e.target as HTMLElement).closest('.wa-popup-close')) closePopup();
     const show = (e.target as HTMLElement).closest<HTMLElement>('.wa-popup-show');
     if (show && openPin) {
       const d = openPin.dataset;
-      fig.dispatchEvent(new CustomEvent('wf-map-reveal', { bubbles: true, detail: { map: fig.dataset.path, kind: openPin.classList.contains('wa-region') ? 'regions' : 'pins', src: Number(d.src), label: d.label ?? '', note: d.note ?? null, show: show.dataset.show === '1' } }));
+      fig.dispatchEvent(new CustomEvent('wf-map-reveal', { bubbles: true, detail: { map: fig.dataset.path, kind: d.list ?? 'pins', src: Number(d.src), label: d.label ?? '', note: d.note ?? null, show: show.dataset.show === '1' } }));
       closePopup();
     }
   });
@@ -512,7 +526,7 @@ function initMap(fig: HTMLElement) {
   // The new spot is announced with a 'wf-pin-move' event: { src, x, y } in percent.
   let draggingPin: HTMLElement | null = null;
   canvas.addEventListener('pointerdown', (e) => {
-    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin[data-src]');
+    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin[data-src], .wa-map-text[data-src]');
     if (!pin || !fig.closest('.pins-movable') || e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
@@ -539,7 +553,7 @@ function initMap(fig: HTMLElement) {
     fig.dataset.dragged = moved > 2 ? '1' : '';
     if (moved <= 2) return;
     fig.dispatchEvent(
-      new CustomEvent('wf-pin-move', { bubbles: true, detail: { src: Number(pin.dataset.src), x: parseFloat(pin.style.left), y: parseFloat(pin.style.top) } }),
+      new CustomEvent('wf-pin-move', { bubbles: true, detail: { list: pin.dataset.list ?? 'pins', src: Number(pin.dataset.src), x: parseFloat(pin.style.left), y: parseFloat(pin.style.top) } }),
     );
   };
   canvas.addEventListener('pointerup', dropPin);
@@ -600,7 +614,7 @@ function initMap(fig: HTMLElement) {
   );
   viewport.addEventListener('dblclick', (e) => {
     // A place with a map of its own: double-click goes straight in.
-    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region');
+    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region, .wa-road');
     if (pin && (pin.dataset.map || pin.classList.contains('wa-pin-submap'))) {
       openPopup(pin);
       popup.querySelector<HTMLAnchorElement>('.wa-popup-link')?.click();
@@ -613,7 +627,7 @@ function initMap(fig: HTMLElement) {
 
   // Pins: first click shows the popup; the popup's link opens the article.
   canvas.addEventListener('click', (e) => {
-    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region');
+    const pin = (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region, .wa-road, .wa-map-text');
     if (fig.dataset.dragged === '1') {
       e.preventDefault();
       e.stopPropagation();
@@ -623,7 +637,10 @@ function initMap(fig: HTMLElement) {
       e.preventDefault();
       e.stopPropagation();
       if (openPin === pin) closePopup();
-      else openPopup(pin);
+      else {
+        const r = canvas.getBoundingClientRect();
+        openPopup(pin, { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+      }
     } else if (!fig.classList.contains('placing')) closePopup();
   });
   canvas.addEventListener('keydown', (e) => {
@@ -692,6 +709,57 @@ function initMap(fig: HTMLElement) {
   });
   search?.addEventListener('input', filterPins);
 
+  // Borders, roads, names and places can each be switched off.
+  const off = mapParts.get(key) ?? new Set<string>();
+  const showParts = () => fig.querySelectorAll<HTMLElement>('.wa-map-show [data-part]').forEach((b) => {
+    const on = !off.has(b.dataset.part!);
+    fig.classList.toggle(`no-${b.dataset.part}`, !on);
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  fig.querySelector('.wa-map-show')?.addEventListener('click', (e) => {
+    const part = (e.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part;
+    if (!part) return;
+    if (!off.delete(part)) off.add(part);
+    mapParts.set(key, off);
+    closePopup();
+    showParts();
+  });
+  showParts();
+
+  // The year: what wasn't there then is hidden, and land is in the colours of whoever held it.
+  const yearBox = fig.querySelector<HTMLElement>('.wa-map-years');
+  if (yearBox) {
+    const range = yearBox.querySelector<HTMLInputElement>('input[type=range]')!;
+    const typed = yearBox.querySelector<HTMLInputElement>('input[type=number]')!;
+    const [min, max, now] = [yearBox.dataset.min, yearBox.dataset.max, yearBox.dataset.now].map(Number);
+    const all = [...canvas.querySelectorAll<HTMLElement>('[data-from]')].map((el) => ({ el, from: el.dataset.from ? Number(el.dataset.from) : -Infinity, to: el.dataset.to ? Number(el.dataset.to) : Infinity }));
+    const changes = [...new Set(all.flatMap((a) => [a.from, a.to + 1]))].filter((c) => Number.isFinite(c) && c <= max).sort((a, b) => a - b);
+    let year = now;
+    const set = (v: number, keep = true) => {
+      year = Math.max(min, Math.min(max, Math.round(v)));
+      if (keep) mapYears.set(key, year);
+      range.value = String(year);
+      if (document.activeElement !== typed) typed.value = String(year);
+      for (const { el, from, to } of all) el.toggleAttribute('hidden', year < from || year > to);
+      const holders = new Set([...canvas.querySelectorAll<HTMLElement>('[data-who]:not([hidden])')].map((el) => el.dataset.who));
+      fig.querySelectorAll<HTMLElement>('.wa-map-key li').forEach((li) => (li.hidden = !holders.has(li.dataset.who)));
+      yearBox.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = year <= min;
+      yearBox.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = year >= max;
+      if (openPin?.hasAttribute('hidden')) closePopup();
+      fig.dispatchEvent(new CustomEvent('wf-map-year'));
+    };
+    range.addEventListener('input', () => set(Number(range.value)));
+    typed.addEventListener('input', () => /^-?\d+$/.test(typed.value) && set(Number(typed.value)));
+    typed.addEventListener('blur', () => (typed.value = String(year)));
+    yearBox.addEventListener('click', (e) => {
+      const step = (e.target as HTMLElement).closest<HTMLElement>('[data-step]')?.dataset.step;
+      if (step === '1') set(changes.find((c) => c > year) ?? max);
+      else if (step) set([...changes].reverse().find((c) => c < year) ?? min);
+    });
+    set(mapYears.get(key) ?? now, false);
+  }
+
   // Image layers (e.g. day/night, surface/underground) share the pins.
   fig.querySelector('.wa-map-layers')?.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-layer]');
@@ -728,8 +796,17 @@ function initMap(fig: HTMLElement) {
     fig.dataset.aspect = String(aspect);
     fig.querySelectorAll<SVGEllipseElement>('.wa-map-fog ellipse[data-r]').forEach((el) => el.setAttribute('ry', String(Number(el.dataset.r) * aspect)));
   };
+  // The name of a road runs along it, and never upside down.
+  const turnNames = () => {
+    if (!img.naturalWidth) return;
+    canvas.querySelectorAll<HTMLElement>('.wa-road-name').forEach((n) => {
+      const turn = (Math.atan2((Number(n.dataset.dy) * img.naturalHeight) / img.naturalWidth, Number(n.dataset.dx)) * 180) / Math.PI;
+      n.style.setProperty('--turn', `${turn > 90 ? turn - 180 : turn <= -90 ? turn + 180 : turn}deg`);
+    });
+  };
   const ready = () => {
     placeAuto();
+    turnNames();
     fixFog();
     apply();
   };

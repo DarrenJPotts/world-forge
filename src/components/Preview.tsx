@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { renderArticlePage, renderHomePage, type Category, type PageContext } from '../../shared/layout';
-import { initInteractive, revealSection } from '../../shared/interactive';
-import { addRegion, editFog, ownMap as mapOfPlace, type MapPin, type MapRegion } from '../../shared/maps';
+import { initInteractive, mapYear, revealSection, setMapYear } from '../../shared/interactive';
+import { editFog, ownMap as mapOfPlace } from '../../shared/maps';
+import { addToMap, changeHands, changeOnMap, moveCorners, removeFromMap, round2, type Corner, type MapList, type Point } from '../../shared/mapshapes';
+import { snap, startHandles } from '../mapEdit';
+import { MapDialog } from './MapDialog';
 import { categoryOf, FACTION_TYPE, type NoteMeta } from '../../shared/types';
 import { startArms } from '../arms';
 import { api, armsHref, makeHref, noteHref } from '../api';
@@ -60,10 +63,7 @@ export function Preview(props: {
   isHome: boolean;
   home?: { categories: Category[]; recent: NoteMeta[] };
   noteTitles: string[];
-  onAddPin: (pin: MapPin) => void;
-  /** Moves frontmatter pin number `src` (drag in "Move pins" mode). */
-  onMovePin: (src: number, x: number, y: number) => void;
-  /** Applies an edit to the note's raw text (regions, fog). */
+  /** Applies an edit to the note's raw text (what is on a map, fog). */
   onEdit: (edit: (raw: string) => string) => void;
   /** Vault files, for the image picker. */
   files: string[];
@@ -77,8 +77,10 @@ export function Preview(props: {
 }) {
   const { text, meta, ctx, playerView, mentions, isHome, home } = props;
   const ref = useRef<HTMLDivElement>(null);
-  const [pinMode, setPinMode] = useState(false);
-  const [draft, setDraft] = useState<{ x: number; y: number } | null>(null);
+  /** Waiting for a click on the map, to put something there. */
+  const [placing, setPlacing] = useState<'pins' | 'labels' | null>(null);
+  /** What the form is open for: something new at its spot, or something that is there. */
+  const [mapForm, setMapForm] = useState<{ list: MapList; at?: { x: number; y: number }; points?: Point[]; src?: number } | null>(null);
   const [picking, setPicking] = useState(false);
   const [dating, setDating] = useState(false);
   const [dropOn, setDropOn] = useState<string | null>(null);
@@ -92,31 +94,31 @@ export function Preview(props: {
     return () => window.removeEventListener('paste', onPaste);
   }, []);
   const [moving, setMoving] = useState(false);
-  const [regionPts, setRegionPts] = useState<[number, number][] | null>(null);
-  const [regionDone, setRegionDone] = useState<[number, number][] | null>(null);
+  const [line, setLine] = useState<{ list: 'regions' | 'roads'; points: Point[] } | null>(null);
   const [fogMode, setFogMode] = useState(false);
   const [fogR, setFogR] = useState(8);
-  const drawing = regionPts !== null;
-  const editingMap = () => pinMode || drawing || fogMode || moving;
+  const drawing = line !== null;
+  const least = line?.list === 'roads' ? 2 : 3;
+  const editingMap = () => !!placing || drawing || fogMode || moving;
   const ownMap = () => ref.current?.querySelector<HTMLElement>('.wa-map[data-own]') ?? null;
   const aspect = () => Number(ownMap()?.dataset.aspect) || undefined;
   const stopModes = () => {
-    setPinMode(false);
+    setPlacing(null);
     setMoving(false);
-    setRegionPts(null);
+    setLine(null);
     setFogMode(false);
   };
 
-  // While drawing a region, show the outline so far on the map.
+  // While drawing, show the outline so far on the map.
   useEffect(() => {
     const canvas = ownMap()?.querySelector('.wa-map-canvas');
     canvas?.querySelector('.wa-draft')?.remove();
-    if (!canvas || !regionPts?.length) return;
+    if (!canvas || !line?.points.length) return;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'wa-draft');
+    svg.setAttribute('class', `wa-draft ${line.list === 'roads' ? 'open' : ''}`);
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.setAttribute('preserveAspectRatio', 'none');
-    const pts = regionPts.map((p) => p.join(',')).join(' ');
+    const pts = line.points.map((p) => p.join(',')).join(' ');
     svg.innerHTML = `<polyline points="${pts}"/>`;
     canvas.appendChild(svg);
     return () => svg.remove();
@@ -126,29 +128,40 @@ export function Preview(props: {
     if (!drawing) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, .cm-editor')) return;
-      if (e.key === 'Escape') setRegionPts(null);
-      else if (e.key === 'Backspace') setRegionPts((p) => (p ? p.slice(0, -1) : p));
+      if (e.key === 'Escape') setLine(null);
+      else if (e.key === 'Backspace') setLine((l) => l && { ...l, points: l.points.slice(0, -1) });
       else if (e.key === 'Enter') finishRegion();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
   const finishRegion = () => {
-    if (regionPts && regionPts.length >= 3) setRegionDone(regionPts);
-    setRegionPts(null);
+    if (line && line.points.length >= least) setMapForm(line);
+    setLine(null);
   };
-  const onMovePin = useRef(props.onMovePin);
-  onMovePin.current = props.onMovePin;
+  const onEdit = useRef(props.onEdit);
+  onEdit.current = props.onEdit;
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onMove = (e: Event) => {
-      const d = (e as CustomEvent<{ src: number; x: number; y: number }>).detail;
-      onMovePin.current(d.src, d.x, d.y);
+      const d = (e as CustomEvent<{ list: MapList; src: number; x: number; y: number }>).detail;
+      onEdit.current((raw) => changeOnMap(raw, d.list, d.src, { x: round2(d.x), y: round2(d.y) }));
     };
+    const onCorners = (e: Event) => {
+      const d = (e as CustomEvent<{ corners: Corner[]; to: { x: number; y: number } | null }>).detail;
+      onEdit.current((raw) => moveCorners(raw, d.corners, d.to));
+    };
+    const onChange = (e: Event) => setMapForm((e as CustomEvent<{ list: MapList; src: number }>).detail);
     el.addEventListener('wf-pin-move', onMove);
-    return () => el.removeEventListener('wf-pin-move', onMove);
+    el.addEventListener('wf-map-corners', onCorners);
+    el.addEventListener('wf-map-change', onChange);
+    return () => {
+      el.removeEventListener('wf-pin-move', onMove);
+      el.removeEventListener('wf-map-corners', onCorners);
+      el.removeEventListener('wf-map-change', onChange);
+    };
   }, []);
 
   const page = useMemo(() => {
@@ -165,12 +178,18 @@ export function Preview(props: {
     if (ref.current) initInteractive(ref.current);
   }, [page]);
 
+  // Handles on the corners, while things are being moved.
   useEffect(() => {
-    if (!pinMode) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !draft && setPinMode(false);
+    const fig = moving && !playerView ? ownMap() : null;
+    return fig ? startHandles(fig) : undefined;
+  }, [moving, page, playerView]);
+
+  useEffect(() => {
+    if (!placing) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !mapForm && setPlacing(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pinMode, draft]);
+  }, [placing, mapForm]);
 
   if (!page) {
     pasteRef.current = () => undefined;
@@ -182,6 +201,10 @@ export function Preview(props: {
   }
 
   const isMap = meta.type === 'map';
+  // Leaflet maps get the same tools; only fog needs a map of Worldforge's own.
+  const hasMap = isMap || !!meta.map;
+  const onMap = (list: MapList) => (Array.isArray(page.data[list]) ? (page.data[list] as unknown[]) : []);
+  const mapKey = () => ownMap()?.dataset.key ?? '';
   const handout = isHandout(meta.type);
   const fields: PickerField[] = handout
     ? [{ key: 'image', label: 'Picture on the handout' }]
@@ -247,7 +270,7 @@ export function Preview(props: {
     void place(file, dropField(document.querySelector('.preview-pane .wa-hero:hover')));
   };
 
-  const editing = pinMode || drawing || fogMode;
+  const editing = !!placing || drawing || fogMode;
   const onClick = (e: MouseEvent) => {
     if (handleTocClick(e, ref.current)) return;
     // Ticking a task box edits the note (the box redraws from the new text).
@@ -263,19 +286,19 @@ export function Preview(props: {
     if (!editing) return;
     const fig = (e.target as HTMLElement).closest<HTMLElement>('.wa-map[data-own]');
     const canvas = fig?.querySelector('.wa-map-canvas');
-    if (!fig || !canvas || fig.dataset.dragged === '1' || (e.target as HTMLElement).closest('.wa-map-tools, .wa-map-popup, .wa-map-legend, .wa-map-layers')) return;
+    if (!fig || !canvas || fig.dataset.dragged === '1' || (e.target as HTMLElement).closest('.wa-map-tools, .wa-map-popup, .wa-map-legend, .wa-map-layers, .wa-map-bar, .wa-map-years')) return;
     e.preventDefault();
     e.stopPropagation();
     // The canvas may be zoomed and panned; its bounding box already reflects that.
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * 100;
     const y = ((e.clientY - r.top) / r.height) * 100;
-    if (pinMode) setDraft({ x, y });
-    else if (drawing) {
-      // Clicking near the first point closes the shape.
-      const first = regionPts![0];
-      if (regionPts!.length >= 3 && first && Math.hypot((x - first[0]) * r.width, (y - first[1]) * r.height) / 100 < 12) finishRegion();
-      else setRegionPts([...regionPts!, [x, y]]);
+    if (placing) setMapForm({ list: placing, at: { x, y } });
+    else if (line) {
+      // Clicking near the first point closes a region; near the last one ends a road.
+      const first = line.list === 'roads' ? line.points.at(-1) : line.points[0];
+      if (line.points.length >= least && first && Math.hypot((x - first[0]) * r.width, (y - first[1]) * r.height) / 100 < 12) finishRegion();
+      else setLine({ ...line, points: [...line.points, snap(fig, x, y, line.list === 'roads')] });
     } else if (fogMode) {
       const a = aspect();
       if (e.altKey || e.shiftKey) props.onEdit((raw) => editFog(raw, { hideAt: { x, y }, aspect: a ?? 1 }));
@@ -284,7 +307,7 @@ export function Preview(props: {
   };
 
   return (
-    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${pinMode ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''} ${drawing ? 'region-mode' : ''} ${fogMode ? 'fog-mode' : ''} ${handout && !playerView ? 'handout-pane' : ''} ${dropOn ? `drop-${dropOn === 'banner' ? 'banner' : 'image'}` : ''}`}
+    <div className={`pane preview-pane ${playerView ? 'player' : ''} ${placing ? 'pin-mode' : ''} ${moving && !playerView ? 'pins-movable' : ''} ${drawing ? 'region-mode' : ''} ${fogMode ? 'fog-mode' : ''} ${handout && !playerView ? 'handout-pane' : ''} ${dropOn ? `drop-${dropOn === 'banner' ? 'banner' : 'image'}` : ''}`}
       ref={ref}
       onClickCapture={editing ? onClick : undefined}
       onClick={editing ? undefined : onClick}
@@ -358,22 +381,22 @@ export function Preview(props: {
               )}
               <button onClick={(e) => (e.stopPropagation(), props.onExport())} title="Save this article as a journal to import into Foundry">Export to Foundry</button>
               {meta.chronology && <span className="muted small">Chronology: {meta.chronology.events.length} events on the timeline.</span>}
-              {isMap && (
-                <button className={pinMode ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setPinMode(!pinMode))}>
-                  {pinMode ? 'Click the map to place a pin (Esc to stop)' : '+ Add map pin'}
+              {hasMap && ([['pins', '+ Pin', 'Mark a place on the map'], ['labels', '+ Label', 'Write a name on the map, such as a sea or a mountain range']] as const).map(([list, label, title]) => (
+                <button key={list} className={placing === list ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setPlacing(placing === list ? null : list))} title={title}>
+                  {placing === list ? 'Click the map (Esc to stop)' : label}
+                </button>
+              ))}
+              {hasMap && ([['regions', '+ Region', 'Draw the borders of a land'], ['roads', '+ Road', 'Draw a road, trail, river, sea route or wall']] as const).map(([list, label, title]) => (
+                <button key={list} className={line?.list === list ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setLine(line?.list === list ? null : { list, points: [] }))} title={title}>
+                  {line?.list === list ? 'Cancel' : label}
+                </button>
+              ))}
+              {hasMap && (['pins', 'regions', 'roads', 'labels'] as const).some((l) => onMap(l).length > 0) && (
+                <button className={moving ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setMoving(!moving))} title="Drag pins, labels and the corners of borders and roads">
+                  {moving ? 'Done' : 'Move and reshape'}
                 </button>
               )}
-              {isMap && Array.isArray(page.data.pins) && page.data.pins.length > 0 && (
-                <button className={moving ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setMoving(!moving))} title="Drag pins to new places">
-                  {moving ? 'Done moving pins' : 'Move pins'}
-                </button>
-              )}
-              {isMap && (
-                <button className={drawing ? 'primary' : ''} onClick={(e) => (e.stopPropagation(), stopModes(), setRegionPts(drawing ? null : []))} title="Outline an area on the map">
-                  {drawing ? (regionPts!.length >= 3 ? 'Finish region (Enter)' : 'Click points around the area…') : '+ Draw region'}
-                </button>
-              )}
-              {drawing && regionPts!.length >= 3 && (
+              {drawing && line.points.length >= least && (
                 <button onClick={(e) => (e.stopPropagation(), finishRegion())}>Done</button>
               )}
               {isMap && (
@@ -398,15 +421,19 @@ export function Preview(props: {
                   )}
                 </span>
               )}
-              {isMap && (
+              {hasMap && (
                 <span className="muted small">
-                  {fogMode
+                  {moving
+                    ? 'Drag anything to move it. Drag a faint dot to add a corner; double-click a corner to remove it.'
+                    : fogMode
                     ? page.data.fog === true
                       ? 'Click to reveal an area to players; Alt-click to cover it again. Player view shows what they see.'
                       : 'Fog hides the map from players until you reveal parts of it.'
                     : drawing
-                      ? 'Click around the area; click the first point or press Enter to finish, Backspace to undo, Esc to cancel.'
-                      : 'Scroll or pinch to zoom, drag to pan. Pins, regions and fog are saved in this note’s frontmatter.'}
+                      ? line.list === 'roads'
+                        ? 'Click along the road; click the last point again or press Enter to finish, Backspace to undo, Esc to cancel.'
+                        : 'Click around the area; click the first point or press Enter to finish, Backspace to undo, Esc to cancel.'
+                      : 'Scroll or pinch to zoom, drag to pan. Click anything on the map to change or remove it.'}
                 </span>
               )}
             </div>
@@ -451,83 +478,32 @@ export function Preview(props: {
           }}
         />
       )}
-      {regionDone && (
-        <RegionDialog
+      {mapForm && (mapForm.src === undefined || !!onMap(mapForm.list)[mapForm.src]) && (
+        <MapDialog
+          list={mapForm.list}
+          now={mapForm.src === undefined ? undefined : (onMap(mapForm.list)[mapForm.src] as Record<string, unknown>)}
           titles={props.noteTitles}
-          onCancel={() => setRegionDone(null)}
-          onSave={(r) => {
-            props.onEdit((raw) => addRegion(raw, { ...r, points: regionDone }));
-            setRegionDone(null);
+          factions={(ctx.notes ?? []).filter((n) => FACTION_TYPE.test(n.type ?? '')).map((n) => n.title)}
+          types={onMap('pins').map((p) => (p as { type?: unknown } | null)?.type).filter((x): x is string => typeof x === 'string')}
+          year={mapYear(mapKey())}
+          onCancel={() => setMapForm(null)}
+          onSave={(v) => {
+            const { list, src, at, points } = mapForm;
+            props.onEdit((raw) => (src !== undefined ? changeOnMap(raw, list, src, v) : addToMap(raw, list, at ? { x: round2(at.x), y: round2(at.y), ...v } : v, points)));
+            setMapForm(null);
+            setPlacing(null);
+          }}
+          onRemove={mapForm.src === undefined ? undefined : () => {
+            props.onEdit((raw) => removeFromMap(raw, mapForm.list, mapForm.src!));
+            setMapForm(null);
+          }}
+          onChangeHands={mapForm.src === undefined || mapForm.list !== 'regions' ? undefined : (year, held) => {
+            setMapYear(mapKey(), year);
+            props.onEdit((raw) => changeHands(raw, mapForm.src!, year, held));
+            setMapForm(null);
           }}
         />
       )}
-      {draft && (
-        <PinDialog
-          titles={props.noteTitles}
-          types={[...new Set((Array.isArray(page.data.pins) ? page.data.pins : []).map((p) => (p && typeof p === 'object' ? (p as { type?: unknown }).type : null)).filter((t): t is string => typeof t === 'string'))]}
-          onCancel={() => setDraft(null)}
-          onSave={(p) => {
-            props.onAddPin({ ...draft, ...p });
-            setDraft(null);
-            setPinMode(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-const PIN_TYPES = ['city', 'town', 'castle', 'temple', 'ruin', 'dungeon', 'forest', 'mountain', 'port', 'tavern', 'camp', 'battle', 'person'];
-
-function PinDialog(props: { titles: string[]; types: string[]; onCancel: () => void; onSave: (p: Omit<MapPin, 'x' | 'y'>) => void }) {
-  const [link, setLink] = useState('');
-  const [label, setLabel] = useState('');
-  const [type, setType] = useState('');
-  const [gm, setGm] = useState(false);
-  const linkRef = useRef<HTMLInputElement>(null);
-  useEffect(() => linkRef.current?.focus(), []);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const target = link.trim().replace(/^\[\[|\]\]$/g, '');
-    props.onSave({ link: target ? `[[${target}]]` : undefined, label: label.trim() || undefined, gm, type: type.trim() || undefined });
-  };
-
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
-      <form className="modal" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
-        <h2>New map pin</h2>
-        <label>
-          Links to article
-          <input ref={linkRef} list="wf-pin-titles" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Leave empty for a label-only pin" />
-          <datalist id="wf-pin-titles">
-            {props.titles.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-        </label>
-        <label>
-          Label
-          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={link || 'Shown on hover'} />
-        </label>
-        <label>
-          Category (sets the icon and legend filter)
-          <input list="wf-pin-types" value={type} onChange={(e) => setType(e.target.value)} placeholder="e.g. town, ruin, tavern; empty: from the article" />
-          <datalist id="wf-pin-types">
-            {[...new Set([...props.types, ...PIN_TYPES])].map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={gm} onChange={(e) => setGm(e.target.checked)} />
-          GM only (hidden from players)
-        </label>
-        <div className="modal-actions">
-          <button type="button" onClick={props.onCancel}>Cancel</button>
-          <button type="submit" className="primary" disabled={!link.trim() && !label.trim()}>Add pin</button>
-        </div>
-      </form>
     </div>
   );
 }
@@ -605,50 +581,6 @@ function TimelineDialog(props: {
           {props.year !== null && <button type="button" onClick={() => props.onSave({ year: null, end: null, date: null, era: false })}>Remove from timeline</button>}
           <button type="button" onClick={props.onCancel}>Cancel</button>
           <button type="submit" className="primary" disabled={!valid || !year.trim()}>Save</button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-function RegionDialog(props: { titles: string[]; onCancel: () => void; onSave: (r: Omit<MapRegion, 'src' | 'points'>) => void }) {
-  const [name, setName] = useState('');
-  const [link, setLink] = useState('');
-  const [color, setColor] = useState('#aeb8b7');
-  const [gm, setGm] = useState(false);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const target = link.trim().replace(/^\[\[|\]\]$/g, '');
-    props.onSave({ name: name.trim() || undefined, link: target ? `[[${target}]]` : undefined, color: color === '#aeb8b7' ? undefined : color, gm });
-  };
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onCancel()} onKeyDown={(e) => e.key === 'Escape' && props.onCancel()}>
-      <form className="modal" onSubmit={submit} onClick={(e) => e.stopPropagation()}>
-        <h2>New region</h2>
-        <label>
-          Name
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. The Northern Reaches" />
-        </label>
-        <label>
-          Links to article
-          <input list="wf-region-titles" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Optional" />
-          <datalist id="wf-region-titles">
-            {props.titles.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-        </label>
-        <label className="check">
-          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-          Outline colour
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={gm} onChange={(e) => setGm(e.target.checked)} />
-          GM only (hidden from players)
-        </label>
-        <div className="modal-actions">
-          <button type="button" onClick={props.onCancel}>Cancel</button>
-          <button type="submit" className="primary" disabled={!name.trim() && !link.trim()}>Add region</button>
         </div>
       </form>
     </div>

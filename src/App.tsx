@@ -3,7 +3,6 @@ import { api, armsHref, pictureChanged, boardHref, makeHref, newHref, folderHref
 import { findCategoryCover, findCategoryNode, nodeOfFolder, renderCategoryPage, renderFamiliesPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
 import { calendarNote, moveOn } from '../shared/calendar';
 import { sessionList } from '../shared/sessions';
-import { addPin, movePin, type MapPin } from '../shared/maps';
 import { addToField, setFrontmatterField } from '../shared/frontmatter';
 import { linkFor } from '../shared/resolver';
 import { editNote } from './components/tableParts';
@@ -650,8 +649,6 @@ export default function App() {
     return [...set].sort();
   }, [index]);
 
-  const onAddPin = (pin: MapPin) => setDoc((d) => (d ? { ...d, text: addPin(d.text, pin) } : d));
-  const onMovePin = (src: number, x: number, y: number) => setDoc((d) => (d ? { ...d, text: movePin(d.text, src, x, y) } : d));
 
   const toolProps = (c: PageContext, i: VaultIndex) => ({
     ctx: c,
@@ -988,8 +985,6 @@ export default function App() {
                 onPresent={() => void flush().then(() => openFloat(handoutHref(meta.path)))}
                 onExport={() => startExport(meta.title, [itemOf(meta)])}
                 onUploaded={refreshIndex}
-                onAddPin={onAddPin}
-                onMovePin={onMovePin}
                 onEdit={(edit) => setDoc((d) => (d ? { ...d, text: edit(d.text) } : d))}
               />
             )}

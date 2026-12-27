@@ -587,10 +587,27 @@ pins:
 
 In the editor's Read view:
 
-- **+ Add map pin**, then click the map. Give the pin a category (town, ruin, tavern…) for its icon and the legend filters.
-- **Move pins**: drag pins to new places.
-- **+ Draw region**: click around an area, then click the first point (or press Enter). Regions can link to an article.
+- **+ Pin**, then click the map. Give the pin a category (town, ruin, tavern…) for its icon and the legend filters.
+- **+ Region**: click around an area, then click the first point (or press Enter). Corners snap to the corners of regions already there, so borders meet.
+- **+ Road**: click along a road, trail, river, sea route or wall, then press Enter. It snaps to pins.
+- **+ Label**: write a name on the map, in any size and at an angle.
+- **Move and reshape**: drag pins, labels and corners. Drag a faint dot to add a corner; double-click a corner to remove it. Where regions meet, their corners move together.
+- Click anything on the map for **Change or remove**.
 - **+ Fog of war**: covers the map for players. Click to reveal an area, Alt-click to cover it again. Pins under the fog are left out of the player page. The map image itself is not hidden: players who open the image file see all of it.
+
+**Borders that change by year.** A region that links to a place takes the colour of whoever held or ruled that place (see [History](#history)); one that links to a faction, or has **Held by** filled in, takes that faction's colour. Give a region, road, label or pin a year it began or ended and it is only there in those years. A place with a `founded` year isn't on the map before it. As soon as something on the map has a year, a slider appears under it, for players too. When borders move, open the region, fill in the year under **It changed hands, or its borders moved**, and reshape the new one: the old one stays in the years before.
+
+```yaml
+regions:
+  - { name: The Fens, link: "[[Marrowgate]]", points: [[10, 10], [30, 10], [30, 30]] }
+  - { name: The Hills, held_by: "[[House Harrow]]", from: 1150, to: 1204, points: [[30, 10], [50, 10], [30, 30]] }
+roads:
+  - { name: The Salt Road, style: road, points: [[12, 14], [28, 22]] }   # road, trail, river, sea or wall
+labels:
+  - { text: The Grey Sea, x: 80, y: 40, size: 2.6, turn: -20 }
+```
+
+Obsidian Leaflet maps have the same tools, except fog. What you add there is kept in the note's frontmatter and shown in Worldforge, not by the Obsidian plugin.
 
 **Maps within maps.** A place can have a map of its own: click **+ Add its map** on the place's page and choose a picture. Its pin on any other map then has **Go into its map** (or double-click the pin), and the way back up is shown above the map. This works for Leaflet maps as well. To set it by hand, write `map_of: "[[Ashford]]"` in the map's note, or `map: "[[Streets of Ashford]]"` in the place's; a map called "Ashford Map" or "Map of Ashford" is matched without either.
 

@@ -2,6 +2,7 @@
 import { api } from './api';
 import { setFrontmatterField } from '../shared/frontmatter';
 import { showOnMap } from '../shared/maps';
+import type { MapList } from '../shared/mapshapes';
 import type { NoteMeta } from '../shared/types';
 import { editNote } from './components/tableParts';
 import { Shared } from './table';
@@ -57,7 +58,7 @@ export async function setKnown(note: NoteMeta, show: boolean): Promise<void> {
 /** Asked for from a pin's or region's popup on a map. */
 export interface MapReveal {
   map: string;
-  kind: 'pins' | 'regions';
+  kind: MapList;
   src: number;
   label: string;
   show: boolean;

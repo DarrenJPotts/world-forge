@@ -12,7 +12,8 @@
  * mountain, port, tavern, camp, battle, person…) for their icon and legend
  * filter, and `color`. `layers: [{ name, image }]` adds switchable images.
  *
- * Regions are outlined areas: `regions: [{ name, points: [[x, y], …], link, color, gm }]`.
+ * Regions, roads and labels are drawn from `regions`, `roads` and `labels` (see mapshapes.ts), and
+ * anything on a map can have `from` and `to` years.
  * Fog of war: `fog: true` covers the map for players except the circles in
  * `revealed: [{ x, y, r }]` (r in percent of the width; `image_aspect` is
  * width ÷ height, written by the editor). Pins and region labels under the fog
@@ -24,10 +25,16 @@
  * shared/interactive.ts adds pan, zoom, popups and search in the browser.
  */
 import YAML from 'yaml';
+import { calendarNote } from './calendar';
+import { editFrontmatter } from './frontmatter';
 import { escapeHtml, parseLinkInner, type Frontmatter } from './markdown';
 import { basename } from './resolver';
 import { imageTarget } from './render';
+import { COLOR_RE, addToMap, drawShapes, linkName, prepareShapes, readRegions, readRoads, readShapes, yearAttrs, yearBar, yearsOf, type MapList, type MapRegion, type Point, type ShapeContext, type Shapes } from './mapshapes';
+import type { Years } from './history';
 import { categoryOf, type NoteMeta } from './types';
+
+export { readRegions, type MapRegion };
 
 /** What the map renderer needs from the page (see PageContext in layout.ts). */
 export interface MapContext {
@@ -39,7 +46,7 @@ export interface MapContext {
   env: { resolveFile(target: string): string | null };
 }
 
-export interface MapPin {
+export interface MapPin extends Partial<Years> {
   x: number;
   y: number;
   link?: string;
@@ -52,15 +59,6 @@ export interface MapPin {
   src?: number;
 }
 
-export interface MapRegion {
-  name?: string;
-  points: [number, number][];
-  link?: string;
-  color?: string;
-  gm?: boolean;
-  src: number;
-}
-
 export interface Reveal {
   x: number;
   y: number;
@@ -71,30 +69,6 @@ const pct = (v: unknown) => {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
 };
-
-export function readRegions(data: Frontmatter): MapRegion[] {
-  if (!Array.isArray(data.regions)) return [];
-  const out: MapRegion[] = [];
-  (data.regions as unknown[]).forEach((r, src) => {
-    if (!r || typeof r !== 'object') return;
-    const o = r as Record<string, unknown>;
-    const points = (Array.isArray(o.points) ? o.points : []).flatMap((p) => {
-      const x = Array.isArray(p) ? pct(p[0]) : null;
-      const y = Array.isArray(p) ? pct(p[1]) : null;
-      return x != null && y != null ? [[x, y] as [number, number]] : [];
-    });
-    if (points.length < 3) return;
-    out.push({
-      points,
-      src,
-      gm: o.gm === true || o.secret === true,
-      ...(typeof o.name === 'string' && o.name.trim() ? { name: o.name.trim() } : {}),
-      ...(typeof o.link === 'string' && o.link.trim() ? { link: o.link.trim() } : {}),
-      ...(typeof o.color === 'string' && COLOR_RE.test(o.color.trim()) ? { color: o.color.trim() } : {}),
-    });
-  });
-  return out;
-}
 
 export function readFog(data: Frontmatter): { reveals: Reveal[]; aspect: number } | null {
   if (data.fog !== true && String(data.fog ?? '').toLowerCase() !== 'true') return null;
@@ -112,22 +86,6 @@ export function readFog(data: Frontmatter): { reveals: Reveal[]; aspect: number 
 /** Whether a point (percent) is inside a revealed circle; r is in percent of the width. */
 export function isRevealed(x: number, y: number, fog: { reveals: Reveal[]; aspect: number }): boolean {
   return fog.reveals.some((c) => Math.hypot(x - c.x, (y - c.y) / fog.aspect) <= c.r);
-}
-
-function centroid(points: [number, number][]): [number, number] {
-  let a = 0;
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < points.length; i++) {
-    const [x0, y0] = points[i];
-    const [x1, y1] = points[(i + 1) % points.length];
-    const f = x0 * y1 - x1 * y0;
-    a += f;
-    cx += (x0 + x1) * f;
-    cy += (y0 + y1) * f;
-  }
-  if (Math.abs(a) < 1e-9) return [points.reduce((t, p) => t + p[0], 0) / points.length, points.reduce((t, p) => t + p[1], 0) / points.length];
-  return [cx / (3 * a), cy / (3 * a)];
 }
 
 export function readPins(data: Frontmatter): MapPin[] {
@@ -148,6 +106,7 @@ export function readPins(data: Frontmatter): MapPin[] {
       gm: r.gm === true || r.secret === true,
       ...(type ? { type: type.trim() } : {}),
       ...(typeof r.color === 'string' && COLOR_RE.test(r.color.trim()) ? { color: r.color.trim() } : {}),
+      ...yearsOf(r),
       src,
     });
   });
@@ -176,7 +135,6 @@ export function mapInfo(data: Frontmatter, body: string, shown: string): NoteMet
   if (isMap) {
     const fog = readFog(data);
     for (const p of readPins(data)) add(p.link, !!p.gm || (!!fog && !isRevealed(p.x, p.y, fog)));
-    for (const r of readRegions(data)) add(r.link, !!r.gm);
   }
   let blocks = 0;
   for (const m of body.matchAll(LEAFLET_RE)) {
@@ -190,6 +148,9 @@ export function mapInfo(data: Frontmatter, body: string, shown: string): NoteMet
     }
   }
   if (!isMap && !blocks) return null;
+  // A Leaflet map can have pins and regions of its own in the frontmatter as well.
+  if (!isMap) for (const p of readPins(data)) add(p.link, !!p.gm);
+  for (const r of [...readRegions(data), ...readRoads(data)]) add(r.link, !!r.gm);
   const of = typeof data.map_of === 'string' && data.map_of.trim() ? linkTarget(data.map_of) : '';
   return of ? { of, pins } : { pins };
 }
@@ -302,8 +263,6 @@ function trailHtml(self: NoteMeta | undefined, ctx: MapContext, player: boolean)
 export const plain = (s: string) =>
   s.replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/!?\[\[([^\]]+)\]\]/g, (_m, t: string) => basename(t)).replace(/[*_`~]/g, '');
 
-const COLOR_RE = /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
-
 // Small glyphs drawn inside the marker (24×32 viewBox, centred on 12,12).
 const GLYPHS: Record<string, string> = {
   city: 'M7 17v-5l2-1.5V8h2v2.5l1-.8 1 .8V7h2v3l2 1.5V17z',
@@ -373,7 +332,7 @@ export function renderMap(data: Frontmatter, ctx: MapContext, opts: { player: bo
       if (u) layers.push({ name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : layerName(t!), url: u });
     }
   }
-  return renderMapFigure(url, readPins(data), ctx, { ...opts, layers, movable: true, regions: readRegions(data), fog: readFog(data) });
+  return renderMapFigure(url, readPins(data), ctx, { ...opts, layers, movable: true, shapes: readShapes(data), fog: readFog(data) });
 }
 
 const layerName = (target: string) => titleCase(basename(target).replace(/\.[a-z0-9]+$/i, ''));
@@ -393,14 +352,39 @@ interface FigureOpts {
   layers?: { name: string; url: string }[];
   /** Frontmatter pins can be dragged in the editor (they carry data-src). */
   movable?: boolean;
-  regions?: MapRegion[];
+  shapes?: Shapes;
   fog?: { reveals: Reveal[]; aspect: number } | null;
 }
+
+const PARTS: Record<MapList, string> = { regions: 'Borders', roads: 'Roads and rivers', labels: 'Names', pins: 'Places' };
 
 let fogIds = 0;
 
 function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: FigureOpts): string {
   const fog = opts.fog ?? null;
+  const notes = new Map((ctx.notes ?? []).map((n) => [n.path, n]));
+  const sc: ShapeContext = {
+    player: opts.player,
+    kind: (n) => categoryOf(n).kind,
+    byPath: (p) => (ctx.noteHref(p) ? notes.get(p) ?? null : null),
+    seen: (x, y) => !fog || !opts.player || isRevealed(x, y, fog),
+    about: (link) => {
+      const t = link ? linkTarget(link) : '';
+      const note = t ? ctx.lookup(t) : null;
+      const href = note ? ctx.noteHref(note.path) : null;
+      const own = note ? ownMap(note, ctx, opts.player) : null;
+      return {
+        note,
+        href,
+        label: note && href ? note.title : link ? linkName(link) : '',
+        // Players never learn that a hidden article exists.
+        secret: !!t && !href && /\[\[/.test(link!),
+        summary: note ? (note.summary ? plain(note.summary) : note.excerpt) : null,
+        into: own && own.path !== opts.self?.path ? ctx.noteHref(own.path) : note?.map ? href : null,
+      };
+    },
+  };
+  const shapes = prepareShapes(opts.shapes ?? { regions: [], roads: [], labels: [] }, sc);
   const pins = input.flatMap((p, i) => {
     if (p.gm && opts.player) return [];
     // Players don't get pins under the fog (not even in the page source).
@@ -418,12 +402,17 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
     const glyph = note?.type === 'map' ? 'map' : glyphFor(p.type, noteType, tag, label);
     const own = note ? ownMap(note, ctx, opts.player) : null;
     const into = own && own.path !== opts.self?.path ? ctx.noteHref(own.path) : null;
-    return [{ p, i, label, note, href, missing: !!t && !href, cat, glyph, into }];
+    // A place isn't on the map before it was founded.
+    const there: Partial<Years> = p.from != null || p.to != null ? { from: p.from, to: p.to } : { from: note && !/^(character|npc|person)$/i.test(note.type ?? '') ? note.life?.from : null };
+    return [{ p, i, label, note, href, missing: !!t && !href, cat, glyph, into, there }];
   });
+  const cal = calendarNote(ctx.notes ?? []);
+  const bar = yearBar([...shapes.years, ...pins.map((p) => p.there)], cal && (!opts.player || ctx.noteHref(cal.path)) ? cal.calendar.today?.y ?? null : null);
+  const drawn = drawShapes(shapes, sc, bar.now);
   const catSlug = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   const pinHtml = pins
-    .map(({ p, i, label, note, href, missing, cat, glyph, into }) => {
+    .map(({ p, i, label, note, href, missing, cat, glyph, into, there }) => {
       const cls = ['wa-pin', p.gm && 'wa-pin-gm', missing && 'wa-pin-missing', (into || note?.map || note?.type === 'map') && 'wa-pin-submap'].filter(Boolean).join(' ');
       const img = note ? ctx.fileUrl(note.image ?? note.banner) : null;
       const summary = note ? (note.summary ? plain(note.summary) : note.excerpt) : null;
@@ -434,6 +423,7 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
         `data-cat="${escapeHtml(catSlug(cat))}"`,
         opts.movable && p.src != null ? `data-src="${p.src}"` : '',
         p.x == null && p.lat != null ? `data-lat="${p.lat}" data-lng="${p.lng}"` : '',
+        yearAttrs(there, bar.now),
         `data-i="${i}"`,
         `data-label="${escapeHtml(label)}"`,
         note ? `data-kind="${escapeHtml(note.type === 'map' ? 'Map · click to explore' : categoryOf(note).kind)}"` : '',
@@ -468,43 +458,6 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
         .map(({ i, label, p, cat }) => `<li data-cat="${escapeHtml(catSlug(cat))}"><button type="button" data-goto="${i}"${p.gm ? ' class="gm"' : ''}>${escapeHtml(label)}</button></li>`)
         .join('')}</ul></details>`
     : '';
-  // Regions: outlined areas with an optional link, drawn under the pins.
-  const regions = (opts.regions ?? []).flatMap((r) => {
-    if (r.gm && opts.player) return [];
-    const t = r.link ? linkTarget(r.link) : '';
-    const note = t ? ctx.lookup(t) : null;
-    const href = note ? ctx.noteHref(note.path) : null;
-    if (t && !href && opts.player) return [];
-    const label = r.name || note?.title || (t ? basename(t) : '');
-    const [cx, cy] = centroid(r.points);
-    const hidden = !!fog && opts.player && !isRevealed(cx, cy, fog);
-    const summary = note ? (note.summary ? plain(note.summary) : note.excerpt) : null;
-    const own = note ? ownMap(note, ctx, opts.player) : null;
-    const into = own && own.path !== opts.self?.path ? ctx.noteHref(own.path) : note?.map ? href : null;
-    return [{ r, label, note, href, cx, cy, hidden, summary, into }];
-  });
-  const regionSvg = regions.length
-    ? `<svg class="wa-map-regions" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${regions
-        .map(({ r, label, note, href, summary, into }) =>
-          [
-            `<polygon class="wa-region${r.gm ? ' wa-region-gm' : ''}" points="${r.points.map((p) => p.join(',')).join(' ')}"`,
-            r.color ? ` style="--region-color:${r.color}"` : '',
-            ` data-src="${r.src}" data-label="${escapeHtml(label || 'Region')}"`,
-            note ? ` data-kind="${escapeHtml(categoryOf(note).kind)} · region"` : ' data-kind="Region"',
-            href ? ` data-href="${escapeHtml(href)}"` : '',
-            into ? ` data-map="${escapeHtml(into)}"` : '',
-            summary ? ` data-summary="${escapeHtml(summary)}"` : '',
-            r.gm ? ' data-gm="1"' : '',
-            !opts.player && note ? ` data-note="${escapeHtml(note.path)}"${note.publish && !note.gm ? '' : ' data-private="1"'}` : '',
-            '/>',
-          ].join(''),
-        )
-        .join('')}</svg>${regions
-        .filter((g) => g.label && !g.hidden)
-        .map((g) => `<span class="wa-region-label${g.r.gm ? ' gm' : ''}" style="left:${g.cx.toFixed(2)}%;top:${g.cy.toFixed(2)}%">${escapeHtml(g.label)}</span>`)
-        .join('')}`
-    : '';
-
   // Fog of war: opaque for players, see-through for the GM.
   const fogId = `wf-fog-${++fogIds}`;
   const fogSvg = fog
@@ -521,9 +474,10 @@ function renderMapFigure(url: string, input: DrawPin[], ctx: MapContext, opts: F
 
   const height = opts.height && /^\d+(\.\d+)?(px|vh|em|rem)$/.test(opts.height) ? ` style="--map-h:${opts.height}"` : '';
   return `${trailHtml(opts.self, ctx, opts.player)}<figure class="wa-map"${opts.movable ? ' data-own="1"' : ''}${opts.movable && !opts.player && opts.self ? ` data-path="${escapeHtml(opts.self.path)}"` : ''}${opts.bounds === 'auto' ? ' data-bounds="auto"' : ''} data-key="${escapeHtml(url)}"${height}>
-<div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${regionSvg}${fogSvg}${pinHtml}</div></div>
+<div class="wa-map-viewport"><div class="wa-map-canvas"><img src="${escapeHtml(url)}" alt="" draggable="false">${drawn.under}${fogSvg}${pinHtml}</div></div>
 <div class="wa-map-tools" role="toolbar" aria-label="Map controls"><button type="button" data-act="in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-act="out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-act="reset" aria-label="Reset view" title="Reset view">⟲</button><button type="button" data-act="full" aria-label="Full screen" title="Full screen">⛶</button></div>
 ${layers}<div class="wa-map-popup" hidden></div>
+${bar.html}${drawn.key || drawn.has.length ? `<div class="wa-map-bar">${drawn.key}${drawn.has.length ? `<div class="wa-map-show" role="group" aria-label="Show on the map">${([...drawn.has, ...(pins.length ? ['pins'] : [])] as MapList[]).map((k) => `<button type="button" class="wa-chip active" data-part="${k}" aria-pressed="true">${PARTS[k]}</button>`).join('')}</div>` : ''}</div>` : ''}
 ${legend}
 </figure>`;
 }
@@ -592,7 +546,7 @@ const GM_MARKER_RE = /^(gm|dm|secret|hidden|private)\b/i;
  * named gm/dm/secret/hidden/private are GM-only. Real-world tile maps (no
  * `image:`) need the plugin and are left out.
  */
-export function renderLeaflet(source: string, ctx: MapContext, opts: { player: boolean; self?: NoteMeta }): string {
+export function renderLeaflet(source: string, ctx: MapContext, opts: { player: boolean; self?: NoteMeta; data?: Frontmatter }): string {
   const cfg = parseLeafletBlock(source);
   // `image: [[A.png]], [[B.png]]` or a list of images: the first is shown, the rest are layers.
   const images = (cfg.image ?? []).flatMap((v) => {
@@ -645,7 +599,10 @@ export function renderLeaflet(source: string, ctx: MapContext, opts: { player: b
     }
     pins.push(pin);
   }
-  return renderMapFigure(url, pins, ctx, { ...opts, bounds: bounds ? null : 'auto', height: (cfg.height ?? [])[0] ?? null, layers });
+  // What was added to it in Worldforge is kept in the frontmatter.
+  const more = opts.data ? { movable: true, shapes: readShapes(opts.data) } : {};
+  if (opts.data) pins.push(...readPins(opts.data));
+  return renderMapFigure(url, pins, ctx, { player: opts.player, self: opts.self, ...more, bounds: bounds ? null : 'auto', height: (cfg.height ?? [])[0] ?? null, layers });
 }
 
 const FM_RE = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
@@ -693,16 +650,6 @@ export function movePin(raw: string, src: number, x: number, y: number): string 
   return `---${eol}${yamlText}${eol}---${eol}${raw.slice(fm[0].length)}`;
 }
 
-function editFrontmatter(raw: string, edit: (doc: YAML.Document) => void): string {
-  const fm = FM_RE.exec(raw);
-  const doc = YAML.parseDocument(fm?.[1] ?? '') as unknown as YAML.Document;
-  if (!YAML.isMap(doc.contents)) doc.contents = doc.createNode({});
-  edit(doc);
-  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
-  const yamlText = doc.toString({ lineWidth: 0, flowCollectionPadding: false }).trimEnd().replace(/\r?\n/g, eol);
-  return `---${eol}${yamlText}${eol}---${eol}${fm ? raw.slice(fm[0].length) : raw}`;
-}
-
 const round1 = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
 
 function appendFlow(doc: YAML.Document, key: string, value: Record<string, unknown>) {
@@ -715,38 +662,6 @@ function appendFlow(doc: YAML.Document, key: string, value: Record<string, unkno
     fresh.items.push(node);
     doc.set(key, fresh);
   }
-}
-
-/** Adds a region (points in percent) to a map note. */
-export function addRegion(raw: string, region: Omit<MapRegion, 'src'>): string {
-  return editFrontmatter(raw, (doc) => {
-    const v: Record<string, unknown> = {};
-    if (region.name) v.name = region.name;
-    if (region.link) v.link = region.link;
-    if (region.color) v.color = region.color;
-    if (region.gm) v.gm = true;
-    const pts = doc.createNode(region.points.map(([x, y]) => [round1(x), round1(y)])) as YAML.YAMLSeq;
-    pts.flow = true;
-    pts.items.forEach((i) => ((i as YAML.YAMLSeq).flow = true));
-    const node = doc.createNode(v) as YAML.YAMLMap;
-    node.flow = true;
-    node.set('points', pts);
-    const seq = doc.get('regions');
-    if (YAML.isSeq(seq)) seq.add(node);
-    else {
-      const fresh = new YAML.YAMLSeq();
-      fresh.items.push(node);
-      doc.set('regions', fresh);
-    }
-  });
-}
-
-export function removeRegion(raw: string, src: number): string {
-  return editFrontmatter(raw, (doc) => {
-    const seq = doc.get('regions');
-    if (YAML.isSeq(seq)) seq.items.splice(src, 1);
-    if (YAML.isSeq(seq) && !seq.items.length) doc.delete('regions');
-  });
 }
 
 /** Fog of war edits: turn it on or off, reveal a circle, hide the circle under a point, or reset. */
@@ -786,8 +701,14 @@ export function editFog(
   });
 }
 
+/** The first Leaflet map in a note: what is added to the note's map is drawn on this one. */
+export const firstLeaflet = (body: string) => [...body.matchAll(LEAFLET_RE)].map((m) => m[2]).find((s) => parseLeafletBlock(s).image?.length)?.trim() ?? null;
+
+/** Adds a region (points in percent) to a map note. */
+export const addRegion = (raw: string, r: { name?: string; link?: string; color?: string; gm?: boolean; points: Point[] }) => addToMap(raw, 'regions', { name: r.name, link: r.link, color: r.color, gm: r.gm }, r.points);
+
 /** Shows players a pin or region, or hides it from them. A pin under the fog gets a clearing around it. */
-export function showOnMap(raw: string, list: 'pins' | 'regions', src: number, show: boolean): string {
+export function showOnMap(raw: string, list: MapList, src: number, show: boolean): string {
   return editFrontmatter(raw, (doc) => {
     const all = doc.get(list);
     const item = YAML.isSeq(all) ? all.items[src] : null;
