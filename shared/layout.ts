@@ -258,13 +258,14 @@ export function renderArticlePage(meta: NoteMeta, raw: string, ctx: PageContext,
   const mapLink = otherHref ? `<p class="wa-map-link"><a href="${escapeHtml(otherHref)}">${meta.map ? `Read about ${escapeHtml(other!.title)}` : 'See its map'}</a></p>` : '';
 
   const portrait = !isMap && a.imageUrl ? `<img class="wa-portrait" src="${escapeHtml(a.imageUrl)}" alt="">` : '';
+  const arms = !isMap && a.armsUrl ? `<img class="wa-arms" src="${escapeHtml(a.armsUrl)}" alt="Coat of arms">` : '';
   // Relations written on other notes ("Alder lists me as his child") join the infobox.
   const rels = ctx.relations?.get(meta.path) ?? [];
   const relRows = relationRows(rels.filter((r) => r.inferred), ctx);
   const rows = a.rows + relRows;
   const infobox =
-    portrait || rows
-      ? `<section class="wa-panel wa-infobox">${portrait || (isMap ? '' : crest(meta.type ?? cat.label))}<div class="wa-panel-title">${escapeHtml(title)}</div>${rows ? `<dl>${rows}</dl>` : ''}</section>`
+    portrait || arms || rows
+      ? `<section class="wa-panel wa-infobox">${portrait + arms || (isMap ? '' : crest(meta.type ?? cat.label))}<div class="wa-panel-title">${escapeHtml(title)}</div>${rows ? `<dl>${rows}</dl>` : ''}</section>`
       : '';
   const family = ctx.relations ? renderFamilyTree(meta, ctx) : '';
   const toc =

@@ -27,7 +27,7 @@ const LINK_LISTS: Record<string, string[]> = {
   parents: PEOPLE, children: PEOPLE, siblings: PEOPLE, allies: [...PEOPLE, ...GROUPS], enemies: [...PEOPLE, ...GROUPS], friends: PEOPLE, rivals: PEOPLE, members: PEOPLE, participants: [...PEOPLE, ...GROUPS], belligerents: GROUPS, deities: ['deity', 'religion'], related: [], languages: ['language'], attended: PEOPLE, deaths: PEOPLE, worshippers: GROUPS, speakers: ['species'],
 };
 const LONG = new Set(['summary', 'quote', 'recap', 'gm_motive', 'gm_goal', 'symptoms']);
-const IMAGES = new Set(['image', 'banner', 'cover', 'emblem']);
+const IMAGES = new Set(['image', 'banner', 'cover', 'emblem', 'arms']);
 const NUMBERS = new Set(['year', 'end', 'session']);
 const LISTS = new Set(['tags', 'aliases', 'foes', 'reveal_to', 'domains']);
 

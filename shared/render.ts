@@ -1,3 +1,4 @@
+import { IMAGE_FILE_RE } from './frontmatter';
 import { dropEmptySections, escapeHtml, renderInline, renderMarkdown, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
 
 /** Frontmatter keys that drive the app rather than appear in the infobox. */
@@ -37,6 +38,12 @@ export function imageTarget(value: unknown): string | null {
   return (m ? m[1] : value).trim();
 }
 
+/** The coat of arms, when it is a picture. */
+export function armsTarget(value: unknown): string | null {
+  const t = imageTarget(value);
+  return t && IMAGE_FILE_RE.test(t) ? t : null;
+}
+
 /** Infobox rows as `<div class="wa-row"><dt/><dd/></div>` HTML. */
 export function renderInfoboxRows(data: Frontmatter, env: RenderEnv, opts: { player: boolean }): string {
   const rows: string[] = [];
@@ -45,6 +52,8 @@ export function renderInfoboxRows(data: Frontmatter, env: RenderEnv, opts: { pla
   const encounter = String(data.type ?? '').toLowerCase() === 'encounter';
   for (const [key, value] of Object.entries(data)) {
     if (RESERVED.has(key.toLowerCase()) || (calendar && CALENDAR_KEYS.has(key.toLowerCase()))) continue;
+    // A picture of the arms goes above the rows; arms in words are a row.
+    if (key.toLowerCase() === 'arms' && armsTarget(value)) continue;
     const secret = isSecretKey(key) || (encounter && /^(foes|waves|clocks)$/i.test(key));
     if (secret && opts.player) continue;
     // "Round 3 | 2 Guards" reads better with a colon, and each on its own line.
@@ -72,6 +81,7 @@ export interface RenderedArticle {
   ownTitle: string | null;
   rows: string;
   imageUrl: string | null;
+  armsUrl: string | null;
   bannerUrl: string | null;
   summary: string | null;
   quote: { text: string; author: string | null } | null;
@@ -113,6 +123,7 @@ export function renderArticle(raw: string, env: RenderEnv, opts: { player: boole
   const quoteText = typeof data.quote === 'string' && data.quote.trim() ? data.quote.trim() : null;
   const author = data.quote_author ?? data['quote-author'];
   const imgTarget = imageTarget(data.image);
+  const arms = armsTarget(data.arms);
   const bannerTarget = imageTarget(data.banner ?? data.cover);
 
   return {
@@ -121,6 +132,7 @@ export function renderArticle(raw: string, env: RenderEnv, opts: { player: boole
     ownTitle,
     rows: renderInfoboxRows(data, env, opts),
     imageUrl: imgTarget ? env.resolveFile(imgTarget) : null,
+    armsUrl: arms ? env.resolveFile(arms) : null,
     bannerUrl: bannerTarget ? env.resolveFile(bannerTarget) : null,
     summary: typeof data.summary === 'string' && data.summary.trim() ? renderInline(data.summary, env) : null,
     quote: quoteText ? { text: renderInline(quoteText, env), author: typeof author === 'string' && author.trim() ? renderInline(author, env) : null } : null,

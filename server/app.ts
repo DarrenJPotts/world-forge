@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { WorldforgeConfig } from './config';
 import { HttpError, Vault } from './vault';
 import type { DesktopStatus, VaultInfo } from '../shared/types';
+import { mountArms } from './arms';
 import { mountAssistant } from './assistant';
 import { mountTable } from './table';
 import { mountHistory } from './history';
@@ -214,6 +215,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.json(await vault.restore(trashed, target.trim()));
   });
 
+  mountArms(app, vault);
   mountAssistant(app, vault);
   mountTable(app, vault);
   const own = createHash('sha1').update(vault.root.toLowerCase()).digest('hex').slice(0, 12);

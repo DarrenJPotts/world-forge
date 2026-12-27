@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent }
 import { renderArticlePage, renderHomePage, type Category, type PageContext } from '../../shared/layout';
 import { initInteractive, revealSection } from '../../shared/interactive';
 import { addRegion, editFog, ownMap as mapOfPlace, type MapPin, type MapRegion } from '../../shared/maps';
-import { categoryOf, type NoteMeta } from '../../shared/types';
-import { api, makeHref, noteHref } from '../api';
+import { categoryOf, FACTION_TYPE, type NoteMeta } from '../../shared/types';
+import { startArms } from '../arms';
+import { api, armsHref, makeHref, noteHref } from '../api';
 import type { Maker } from '../../shared/makers';
 import { ImagePicker, imageLink, type PickerField } from './ImagePicker';
 import { calendarNote, daysIn, formatDay, type Calendar, type Day } from '../../shared/calendar';
@@ -18,6 +19,15 @@ const isPlace = (n: NoteMeta) => /^(location|settlement|building|place|region|ci
 
 const MAKER_OPEN: Record<Maker, string> = { path: 'Open in the path maker', item: 'Open in the item maker', quest: 'Open in the quest builder', creature: 'Open in the monster maker', encounter: 'Open in the encounter builder' };
 const makerFor = (n: NoteMeta): Maker | null => (n.heroicPath ? 'path' : n.type === 'item' || n.type === 'quest' || n.type === 'creature' || n.type === 'encounter' ? n.type : n.combat?.ferocity !== undefined ? 'creature' : null);
+
+/** Where a note's coat of arms opens in the maker; null when it has none, or it is another kind of picture. */
+function armsOf(meta: NoteMeta, ctx: PageContext): string | null {
+  const url = meta.arms && /\.svg$/i.test(meta.arms) ? ctx.fileUrl(meta.arms) : null;
+  const path = url && new URL(url, window.location.href).searchParams.get('path');
+  return path ? armsHref(path) : null;
+}
+/** Those who usually bear arms. */
+const bears = (n: NoteMeta) => FACTION_TYPE.test(n.type ?? '') || /^(settlement|region|country|character|religion)$/.test(n.type ?? '');
 
 /** Scrolls to in-page targets (contents, timeline jumps) instead of changing the #/route. */
 function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
@@ -215,6 +225,15 @@ export function Preview(props: {
       setUploadError(`Could not make the map: ${(e as Error).message}`);
     }
   };
+  const makeArms = async () => {
+    try {
+      const href = await startArms(meta, props.files);
+      await props.onUploaded();
+      window.location.hash = href;
+    } catch (e) {
+      setUploadError(`Could not start the coat of arms: ${(e as Error).message}`);
+    }
+  };
   // The banner when dropped on the top of the page, the picture anywhere else.
   const dropField = (el: EventTarget | null) => ((el as HTMLElement | null)?.closest?.('.wa-hero') && fields.some((f) => f.key === 'banner') ? 'banner' : fields[0].key);
   // A pasted picture goes to the page under the pointer.
@@ -238,6 +257,7 @@ export function Preview(props: {
       props.onEdit((raw) => toggleTask(raw, n));
       return;
     }
+    if (!playerView && (e.target as HTMLElement).closest('.wa-arms') && armsOf(meta, ctx)) return void (window.location.hash = armsOf(meta, ctx)!);
     if (takesPictures && (e.target as HTMLElement).closest('.wa-portrait, .wa-crest')) return setPicking(true);
     if (!editing) return;
     const fig = (e.target as HTMLElement).closest<HTMLElement>('.wa-map[data-own]');
@@ -319,6 +339,11 @@ export function Preview(props: {
               <button onClick={(e) => (e.stopPropagation(), setPicking(true))} title="Choose or upload a picture for this article">
                 {fieldValue(fields[0].key) ? 'Change image' : '+ Add image'}
               </button>
+              {armsOf(meta, ctx) ? (
+                <a className="button" href={armsOf(meta, ctx)!} onClick={(e) => e.stopPropagation()}>Coat of arms</a>
+              ) : !meta.arms && bears(meta) ? (
+                <button onClick={(e) => (e.stopPropagation(), void makeArms())} title="Design a shield for them. It goes on this page and their cards.">+ Coat of arms</button>
+              ) : null}
               {!isMap && !isHome && (
                 <button onClick={(e) => (e.stopPropagation(), setDating(true))} title="Place this article on the timeline">
                   {meta.year !== null ? `Timeline: ${meta.date ?? meta.year}` : '+ Add to timeline'}

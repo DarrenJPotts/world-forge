@@ -16,9 +16,11 @@ export function RenameDialog(props: {
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const slash = props.path.lastIndexOf('/');
-  // The ending stays as it is: .md for a note, .canvas for a whiteboard.
-  const ext = props.isFolder ? '' : /\.canvas$/i.exec(props.path)?.[0] ?? '.md';
-  const [name, setName] = useState(() => (slash >= 0 ? props.path.slice(slash + 1) : props.path).replace(props.isFolder ? /$^/ : /\.(md|canvas)$/i, ''));
+  // The ending stays as it is: .md for a note, .canvas for a whiteboard, .svg for a coat of arms.
+  const file = props.path.slice(slash + 1);
+  const ext = props.isFolder ? '' : /\.[^.]+$/.exec(file)?.[0] ?? '';
+  const bare = (s: string) => (ext && s.toLowerCase().endsWith(ext.toLowerCase()) ? s.slice(0, -ext.length) : s);
+  const [name, setName] = useState(() => bare(file));
   const [folder, setFolder] = useState(slash >= 0 ? props.path.slice(0, slash) : '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export function RenameDialog(props: {
   }, []);
 
   const target = useMemo(() => {
-    const clean = name.trim().replace(/\.(md|canvas)$/i, '');
+    const clean = bare(name.trim()).trim();
     const dir = folder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     return clean ? [dir, clean + ext].filter(Boolean).join('/') : '';
   }, [name, folder, ext]);
@@ -64,7 +66,7 @@ export function RenameDialog(props: {
           </datalist>
         </label>
         <p className="muted small">
-          Links to {props.isFolder ? 'everything in this folder' : ext === '.md' ? 'this note' : 'this board'} are updated across the vault. New path: <code>{target || '…'}</code>
+          Links to {props.isFolder ? 'everything in this folder' : /^\.md$/i.test(ext) ? 'this note' : /^\.canvas$/i.test(ext) ? 'this board' : 'this picture'} are updated across the vault. New path: <code>{target || '…'}</code>
         </p>
         {error && <p className="form-error">{error}</p>}
         <div className="dialog-actions">

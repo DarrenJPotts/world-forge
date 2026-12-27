@@ -1,6 +1,7 @@
 import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo, ReplaceHit, PublishState } from '../shared/types';
 import type { ReplaceOptions } from '../shared/replace';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
+import type { Arms } from '../shared/arms';
 import type { HealthReport } from '../shared/health';
 import type { SearchHit } from '../shared/search';
 
@@ -19,6 +20,10 @@ const writeInit = (method: string, body: string): RequestInit => ({
 
 export const boardHref = (path: string) => `#/board/${encodeURIComponent(path)}`;
 
+/** Pictures changed since the page was opened: a new address, or the browser goes on showing the old one. */
+const redrawn = new Map<string, number>();
+export const pictureChanged = (path: string) => void redrawn.set(path.toLowerCase(), (redrawn.get(path.toLowerCase()) ?? 0) + 1);
+
 export const api = {
   info: (): Promise<VaultInfo> => req('/api/info').then((r) => r.json()),
   /** The desktop app's update status; null outside the desktop app. */
@@ -33,7 +38,7 @@ export const api = {
   board: (path: string): Promise<{ text: string; mtime: number; prefix: string }> => req(`/api/board${q(path)}`).then((r) => r.json()),
   /** `base`: the time of change the board was read with; 0 makes a new one. */
   saveBoard: (path: string, text: string, base: number, leaving = false): Promise<{ mtime: number }> => req(`/api/board${q(path)}&base=${base}`, { ...writeInit('PUT', text), keepalive: leaving && text.length < 60_000 }).then((r) => r.json()),
-  fileUrl: (path: string) => `/api/file${q(path)}`,
+  fileUrl: (path: string) => `/api/file${q(path)}${redrawn.has(path.toLowerCase()) ? `&v=${redrawn.get(path.toLowerCase())}` : ''}`,
   upload: (file: File, note: string | null): Promise<string> =>
     req(`/api/upload?name=${encodeURIComponent(file.name || 'pasted.png')}${note ? `&note=${encodeURIComponent(note)}` : ''}`, {
       method: 'POST',
@@ -89,6 +94,14 @@ export const api = {
 
 const send = (method: string, body?: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
 
+/** Coats of arms: SVG pictures with their design inside. */
+export const armsApi = {
+  list: (): Promise<{ path: string; mtime: number }[]> => req('/api/arms').then((r) => r.json()),
+  read: (path: string) => req(`/api/file${q(path)}`, { cache: 'no-store' }).then((r) => r.text()),
+  create: (name: string, note: string | null, arms: Arms): Promise<{ path: string }> => req(`/api/arms?name=${encodeURIComponent(name)}${note ? `&note=${encodeURIComponent(note)}` : ''}`, send('POST', arms)).then((r) => r.json()),
+  save: (path: string, arms: Arms, base: number): Promise<{ mtime: number }> => req(`/api/arms${q(path)}&base=${base}`, send('PUT', arms)).then((r) => r.json()),
+};
+
 /** Earlier versions of notes, and the daily copies of the vault. */
 export const historyApi = {
   versions: (path: string): Promise<NoteVersion[]> => req(`/api/history${q(path)}`).then((r) => r.json()),
@@ -102,6 +115,8 @@ export const historyApi = {
 };
 
 export const makeHref = (maker: import('../shared/makers').Maker, path?: string) => `#/make/${maker}${path ? `/${encodeURIComponent(path)}` : ''}`;
+/** All the coats of arms, or one opened to change. */
+export const armsHref = (path?: string) => `#/arms${path ? `/${encodeURIComponent(path)}` : ''}`;
 export const noteHref = (path: string) => `#/note/${encodeURIComponent(path)}`;
 export const folderHref = (path: string) => `#/folder/${encodeURIComponent(path)}`;
 /** Only the sheet, for the players' screen. */

@@ -33,6 +33,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Quest builder', detail: 'Maker', href: '#/make/quest', keys: 'quest maker scenes adventure plan' },
   { label: 'Monsters', detail: 'Maker', href: '#/make/creature', keys: 'monster maker creature bestiary beast stat block attacks ferocity compare' },
   { label: 'Encounters', detail: 'Maker', href: '#/make/encounter', keys: 'encounter builder fight battle foes waves reinforcements danger balance' },
+  { label: 'Coats of arms', detail: 'Maker', href: '#/arms', keys: 'coat of arms heraldry shield crest banner blazon emblem sigil house maker' },
   { label: 'Whiteboards', detail: 'Page', href: '#/boards', keys: 'canvas board plot mind map' },
 ];
 

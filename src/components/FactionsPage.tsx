@@ -58,7 +58,7 @@ function Card({ n, ctx, onError }: { n: NoteMeta } & TableProps) {
   return (
     <li className={`fc-card${reached ? ' reached' : ''}`}>
       <header>
-        <Face name={n.title} img={ctx.fileUrl(n.image)} />
+        <Face name={n.title} img={ctx.fileUrl(n.arms ?? n.image)} />
         <div>
           <a href={noteHref(n.path)}>{n.title}</a>
           {editing === null ? (

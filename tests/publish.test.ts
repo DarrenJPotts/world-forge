@@ -8,6 +8,7 @@ import { makeKit } from '../publish/kit.mjs';
 import { buildSite, MARKER, writeSite } from '../publish/site';
 import { compare, pagesAddress, readBranch, readRepo, upload } from '../server/publish';
 import { Vault } from '../server/vault';
+import { lookupIn, newArms, newBand, renderArms } from '../shared/arms';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-publish-'));
 after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
@@ -94,4 +95,19 @@ test('addresses', () => {
   assert.equal(pagesAddress('https://github.com/Ilsa/marrowgate.git'), 'https://ilsa.github.io/marrowgate/');
   assert.equal(pagesAddress('git@github.com:ilsa/ilsa.github.io'), 'https://ilsa.github.io/');
   assert.equal(pagesAddress('https://example.org/ilsa/marrowgate'), '');
+});
+
+test('a coat of arms goes to the player site with the page that bears it', async () => {
+  const kit = await makeKit(path.join(tmp, 'kit-arms'));
+  put('arms/House Thornwick.md', '---\ntype: house\npublish: true\narms: "[[Arms of House Thornwick.svg]]"\n---\nOld.\n');
+  put('arms/The Warden.md', '---\narms: "[[Arms of the Warden.svg]]"\n---\nNot for players.\n');
+  put('arms/Arms of House Thornwick.svg', renderArms({ ...newArms(), marks: [newBand('chief')] }, lookupIn()));
+  put('arms/Arms of the Warden.svg', renderArms(newArms(), lookupIn()));
+  const out = path.join(tmp, 'site-arms');
+  await writeSite(await buildSite(new Vault(path.join(tmp, 'arms'), { watch: false, publish: site }), { ...site, outDir: out }, kit), out, path.join(tmp, 'arms'));
+  const files = fs.readdirSync(out, { recursive: true }).map(String);
+  const svgs = files.filter((f) => f.endsWith('.svg')).map((f) => fs.readFileSync(path.join(out, f), 'utf8')).filter((s) => s.includes('worldforge-arms'));
+  assert.equal(svgs.length, 1);
+  assert.match(svgs[0], /a chief Or/);
+  assert.ok(files.filter((f) => f.endsWith('.html')).some((f) => fs.readFileSync(path.join(out, f), 'utf8').includes('class="wa-arms"')));
 });

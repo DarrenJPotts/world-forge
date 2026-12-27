@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, boardHref, makeHref, newHref, folderHref, handoutHref, noteHref } from './api';
+import { api, armsHref, pictureChanged, boardHref, makeHref, newHref, folderHref, handoutHref, noteHref } from './api';
 import { findCategoryCover, findCategoryNode, nodeOfFolder, renderCategoryPage, renderFamiliesPage, renderHomePage, renderRelationsPage, renderSessionsPage, renderTimelinePage, timelineData, type CategoryNode, type PageContext } from '../shared/layout';
 import { calendarNote, moveOn } from '../shared/calendar';
 import { sessionList } from '../shared/sessions';
@@ -43,6 +43,7 @@ import { FactionsPage } from './components/FactionsPage';
 import { pins as pinStore, session as sessionStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { unsaved } from './unsaved';
+import { ArmsPage } from './components/makers/ArmsMaker';
 import { MAKER_NAMES, MakerPage } from './components/makers/MakerPage';
 import { syncScroll } from './components/scrollSync';
 import type { EditorView } from '@codemirror/view';
@@ -210,7 +211,7 @@ export default function App() {
     };
     const queue = (paths: string[] | null) => {
       if (!paths || !paths.length) all = true;
-      else paths.forEach((p) => changed.add(p));
+      else paths.forEach((p) => (changed.add(p), /\.svg$/i.test(p) && pictureChanged(p)));
       if (timer) clearTimeout(timer);
       timer = setTimeout(apply, 150);
     };
@@ -414,6 +415,7 @@ export default function App() {
       if (route?.kind === 'handout') return { title: route.path.split('/').pop()!.replace(/\.md$/i, ''), detail: 'Shown to players' };
       if (route?.kind === 'board') return { title: boardName(route.path), detail: 'Whiteboard' };
       if (route?.kind === 'make') return route.path ? { title: index?.notes.find((n) => n.path === route.path)?.title ?? route.path.split('/').pop()!.replace(/\.md$/i, ''), detail: MAKER_NAMES[route.maker].one } : { title: MAKER_NAMES[route.maker].many, detail: 'Page' };
+      if (route?.kind === 'arms') return route.path ? { title: route.path.split('/').pop()!.replace(/\.svg$/i, ''), detail: 'Coat of arms' } : { title: 'Coats of arms', detail: 'Page' };
       if (route?.kind === 'tool') return { title: TOOLS[route.tool], detail: 'Page' };
       if (route) return { title: PAGE_TITLES[route.kind] ?? route.kind, detail: 'Page' };
       return { title: hash };
@@ -446,7 +448,7 @@ export default function App() {
   };
 
   const pageHtml = useMemo(() => {
-    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'replace' || view.kind === 'publish' || view.kind === 'screen' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool' || view.kind === 'make') return null;
+    if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'replace' || view.kind === 'publish' || view.kind === 'screen' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool' || view.kind === 'make' || view.kind === 'arms') return null;
     if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
     if (view.kind === 'graph') return renderRelationsPage({ ...ctx, notes: visibleNotes }, { player: playerView, focus: view.path, edit: !playerView });
     if (view.kind === 'families') return renderFamiliesPage(ctx, { focus: view.path });
@@ -559,6 +561,7 @@ export default function App() {
       // On another page: stay there, following a renamed folder. The note behind it is read again when opened.
       setDoc(null);
       if (view.kind === 'board' && renames.has(view.path)) window.location.hash = boardHref(renames.get(view.path)!);
+      if (view.kind === 'arms' && view.path && renames.has(view.path)) window.location.hash = armsHref(renames.get(view.path)!);
       if (view.kind === 'make' && view.path && renames.has(view.path)) window.location.hash = makeHref(view.maker, renames.get(view.path)!);
       if (view.kind === 'folder' && (view.path + '/').toLowerCase().startsWith(from.toLowerCase() + '/')) window.location.hash = folderHref(to + view.path.slice(from.length));
     } else if (current) {
@@ -594,6 +597,7 @@ export default function App() {
       if (view.kind === 'note') window.location.hash = homeHash();
     }
     if (view.kind === 'board' && inside(view.path)) window.location.hash = '#/boards';
+    if (view.kind === 'arms' && view.path && inside(view.path)) window.location.hash = armsHref();
     if (view.kind === 'make' && view.path && inside(view.path)) window.location.hash = makeHref(view.maker);
     if (isFolder && view.kind === 'folder' && inside(view.path + '/')) {
       const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
@@ -760,7 +764,7 @@ export default function App() {
                 <span className={`save-state ${dirty ? 'dirty' : ''}`}>{dirty ? 'Unsaved' : 'Saved'}</span>
               </>
             ) : (
-              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'make' ? (view.path ? <><a href={makeHref(view.maker)}>{MAKER_NAMES[view.maker].many}</a> / {tabTitle(makeHref(view.maker, view.path)).title}</> : MAKER_NAMES[view.maker].many) : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'publish' ? 'Publish' : view.kind === 'replace' ? 'Find and replace' : view.kind === 'graph' ? 'Relationships' : view.kind === 'families' ? 'Family trees' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
+              <span className="crumb-path">{view.kind === 'tool' ? TOOLS[view.tool] : view.kind === 'make' ? (view.path ? <><a href={makeHref(view.maker)}>{MAKER_NAMES[view.maker].many}</a> / {tabTitle(makeHref(view.maker, view.path)).title}</> : MAKER_NAMES[view.maker].many) : view.kind === 'arms' ? (view.path ? <><a href={armsHref()}>Coats of arms</a> / {tabTitle(armsHref(view.path)).title}</> : 'Coats of arms') : view.kind === 'board' ? <><a href="#/boards">Whiteboards</a> / {boardName(view.path)}</> : view.kind === 'timeline' ? 'Timeline' : view.kind === 'world' ? 'World overview' : view.kind === 'health' ? 'Vault health' : view.kind === 'backups' ? 'Backups' : view.kind === 'publish' ? 'Publish' : view.kind === 'replace' ? 'Find and replace' : view.kind === 'graph' ? 'Relationships' : view.kind === 'families' ? 'Family trees' : view.kind === 'sessions' ? 'Session log' : view.kind === 'folder' ? view.path : 'Category'}</span>
             )}
           </div>
           <div className="toolbar-actions">
@@ -844,7 +848,7 @@ export default function App() {
               <Whiteboard {...toolProps(ctx, index)} path={view.path} onRename={() => startRename(view.path, false)} onDelete={() => startDelete(view.path, false)} />
             </ErrorBoundary>
           </div>
-        ) : (view.kind === 'tool' || view.kind === 'board' || view.kind === 'make') && playerView ? (
+        ) : (view.kind === 'tool' || view.kind === 'board' || view.kind === 'make' || view.kind === 'arms') && playerView ? (
           <div className="empty">Only you see this page. Turn off Player view to use it.</div>
         ) : view.kind === 'tool' && ctx && index ? (
           <div className="workspace mode-read tool-scroll">
@@ -863,6 +867,12 @@ export default function App() {
           <div className="workspace mode-read">
             <ErrorBoundary key={`${view.maker}:${view.path ?? ''}`} what={MAKER_NAMES[view.maker].many}>
               <MakerPage {...toolProps(ctx, index)} maker={view.maker} path={view.path} onRename={(p) => startRename(p, false)} onNotice={setNotice} />
+            </ErrorBoundary>
+          </div>
+        ) : view.kind === 'arms' && ctx && index ? (
+          <div className={`workspace mode-read${view.path ? '' : ' tool-scroll'}`}>
+            <ErrorBoundary key={view.path ?? ''} what="Coats of arms">
+              <ArmsPage {...toolProps(ctx, index)} path={view.path} onRename={(p) => startRename(p, false)} onDelete={(p) => startDelete(p, false)} />
             </ErrorBoundary>
           </div>
         ) : view.kind === 'health' ? (

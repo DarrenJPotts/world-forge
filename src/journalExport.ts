@@ -210,6 +210,7 @@ async function notePage(item: ExportItem, raw: string, ctx: PageContext, inside:
     const img = `<img src="${escapeHtml(a.imageUrl)}" alt="${escapeHtml(item.name)}"${isMap ? '' : ' data-portrait="1"'}>`;
     parts.push(fogged ? `<aside class="secret"><p>${img}</p></aside>` : isMap ? `<p>${img}</p>` : img);
   }
+  if (a.armsUrl) parts.push(`<img src="${escapeHtml(a.armsUrl)}" alt="Coat of arms"${a.imageUrl ? '' : ' data-portrait="1"'}>`);
   if (a.quote) parts.push(`<blockquote><p>${a.quote.text}</p>${a.quote.author ? `<p><em>${a.quote.author}</em></p>` : ''}</blockquote>`);
   if (a.summary) parts.push(`<p><em>${a.summary}</em></p>`);
   parts.push(detailsTable(a.rows));

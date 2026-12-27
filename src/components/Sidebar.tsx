@@ -409,6 +409,7 @@ export function Sidebar(props: {
               ['#/make/quest', 'Quest builder'],
               ['#/make/creature', 'Monsters'],
               ['#/make/encounter', 'Encounters'],
+              ['#/arms', 'Coats of arms'],
             ])}
             {navGroup('world', 'World', [
               ...(props.homePath ? [[noteHref(props.homePath), 'Home'] as [string, string]] : []),

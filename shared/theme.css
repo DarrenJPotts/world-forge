@@ -140,6 +140,8 @@
 .wa-panel { background: var(--paper-light); font: 15px/1.5 var(--wa-serif); }
 .wa-panel-title { font: 700 13px/1.3 var(--wa-heading); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-pale); text-align: center; padding: 10px 12px; background: linear-gradient(90deg, var(--plum-2), var(--plum)); }
 .wa-portrait { display: block; width: 100%; max-height: 420px; object-fit: cover; }
+.wa-arms { display: block; width: auto; max-width: calc(100% - 48px); max-height: 260px; margin: 18px auto 16px; }
+.wa-portrait + .wa-arms { max-height: 120px; margin: 12px auto; }
 .wa-crest { position: relative; display: grid; place-items: center; height: 132px; background: radial-gradient(circle at 50% 45%, rgba(150, 166, 170, 0.1), transparent 68%); }
 .wa-crest > * { grid-area: 1 / 1; }
 .wa-crest-shield { height: 104px; fill: none; stroke: var(--gold); stroke-width: 2; opacity: 0.75; }
@@ -164,6 +166,7 @@
 .wa-card { display: flex; flex-direction: column; background: var(--paper-light); color: var(--ink) !important; transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .wa-card:hover { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(0, 0, 0, 0.42); }
 .wa-card-img { height: 130px; background: center / cover no-repeat; }
+.wa-card-img[style*='.svg'] { background-size: contain; background-origin: content-box; padding: 8px 0; background-color: var(--paper-light); }
 .wa-card-img-empty { display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #2d3538, var(--paper-light)); }
 .wa-card-img-empty .wa-icon { width: 54px; height: 54px; color: var(--gold-bright); opacity: 0.85; }
 .wa-card-body { padding: 10px 12px 14px; text-align: center; }
@@ -389,6 +392,7 @@ img.wa-emblem { object-fit: contain; }
 .wa-fimg { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--plum) center / cover no-repeat; box-shadow: 0 0 0 2px var(--gold), 0 4px 10px rgba(0, 0, 0, 0.45); font: 400 24px/1 var(--wa-display); color: var(--gold-pale); }
 .wa-fname { margin-top: 7px; font: 600 14px/1.2 var(--wa-heading); color: var(--link); }
 .wa-fperson small { font: italic 13px/1.2 var(--wa-serif); color: var(--ink-soft); }
+.wa-fimg[style*='.svg'] { background-size: 72%; }
 .wa-fperson.self .wa-fimg { box-shadow: 0 0 0 3px var(--gold-bright), 0 0 18px rgba(150, 166, 170, 0.4); }
 .wa-fperson.self .wa-fname { color: var(--heading); }
 a.wa-fperson:hover .wa-fname { color: var(--link-hover); }

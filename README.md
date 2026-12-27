@@ -7,7 +7,7 @@ A local-first worldbuilding wiki for game masters. You write in plain Markdown, 
 - **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins, travel distances and days.
 - **The web of the world**: every note and tie as a graph you can drill into, with factions, plus whole family trees.
 - **At the table**: a session screen, a separate screen for your players, and showing them notes, pictures and map pins as you play.
-- **Makers**: forms for heroic paths, items and quests, with the finished page beside you as you fill them in.
+- **Makers**: forms for heroic paths, items, quests, monsters and encounters, with the finished page beside you as you fill them in, and a maker for coats of arms.
 - **Nothing lost**: earlier versions of every note, and a daily copy of the vault.
 - **Player view**: one toggle shows exactly what players will see.
 - **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
@@ -316,6 +316,21 @@ A faction's note can have a goal, a track of how far along it is, and a list of 
 
 In any of the text boxes, type `[[` to link another note.
 
+### Coats of arms
+
+**Coats of arms**, under **Make**, designs shields for houses, orders, towns and people. Start one there, or with **+ Coat of arms** above a faction, settlement or character.
+
+- **The field**: one colour, or divided in any of 17 ways, in heraldic colours, furs or a colour of your own.
+- **Charges**: about 280 drawings to search (beasts, birds, plants, weapons, buildings…), or a picture of your own. Choose how many, where, and their colours; drag them about on the shield. The ones under **Detailed**, such as the tower and the uprooted tree, have several colours each.
+- **Bands**: chiefs, chevrons, crosses, borders and the rest, with straight, wavy or battlemented edges, and charges on them.
+- **Finish**: smooth, battered or cloth, in worn or bright colours or as an ink drawing. Something can go above the shield, and a motto below.
+
+The arms are described in heraldic words as you go, with a hint when a charge would be hard to make out. **Save as PNG** and **Copy picture** are for using them elsewhere.
+
+Each is an SVG picture in your attachment folder with its design inside, so it shows in Obsidian and on the player site like any other picture, and can be opened here and changed later. The note has it as `arms: "[[Arms of House Thornwick.svg]]"`. It shows in the infobox, on the note's cards when it has no `image:`, and under **What's going on**. You can also point `arms:` at a picture you already have.
+
+Most of the plain drawings come from [game-icons.net](https://game-icons.net) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The maker names the artists under the shield, and keeps the credit inside the picture. If you use a picture somewhere else, such as a PNG, credit them there too.
+
 ### Whiteboards
 
 Lay notes, ideas and pictures out on a board and join them up: a mystery, a family feud, who knows what. Double-click for a card, drag notes in from the sidebar, drop or paste pictures, and drag from the edge of one card to another to join them. Double-click a line to write on it. **+ Frame** goes around the cards you chose, and moves with them.
@@ -495,6 +510,7 @@ quote: The sea doesn't care what you owe.
 quote_author: Captain Ilsa Varn
 image: "[[ilsa.png]]"    # portrait in the infobox and on cards
 banner: "[[harbour.jpg]]" # wide header image
+arms: "[[Arms of Ilsa.svg]]" # coat of arms, in the infobox
 aliases: [Ilsa]
 tags: [smuggler]
 location: "[[Thornhaven]]" # any other field becomes an infobox row, and wikilinks work

@@ -10,6 +10,8 @@ export interface NoteMeta {
   excerpt: string | null;
   /** Portrait / card image target (frontmatter `image`), unresolved. */
   image: string | null;
+  /** Coat of arms (frontmatter `arms`, when it is a picture), unresolved. */
+  arms?: string;
   /** Banner image target (frontmatter `banner` or `cover`), unresolved. */
   banner: string | null;
   /** In-world date as written (frontmatter `date`). */

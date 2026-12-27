@@ -8,6 +8,7 @@ import type { NoteMeta, ReplaceHit, VaultIndex } from '../shared/types';
 import { firstEmbeddedImage, IMAGE_FILE_RE } from '../shared/frontmatter';
 import { handoutSettings, isHandout } from '../shared/handout';
 import { parseChronology } from '../shared/chronology';
+import { isArms } from '../shared/arms';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
 import { agendaOf } from '../shared/factions';
@@ -98,6 +99,12 @@ const imageTarget = (v: unknown): string | null => {
   if (!s) return null;
   const m = /^!?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(s);
   return (m ? m[1] : s).trim();
+};
+
+/** A coat of arms, when it is a picture and not described in words. */
+const armsTarget = (v: unknown): string | null => {
+  const t = imageTarget(v);
+  return t && IMAGE_FILE_RE.test(t) ? t : null;
 };
 
 export class Vault {
@@ -360,7 +367,7 @@ export class Vault {
             // A handout in an unknown script must not be readable on its card or in search.
             excerpt: isHandout(data.type) && handoutSettings(data).script ? null : excerptOf(body),
             // Cards fall back to the first image players can see in the article.
-            image: imageTarget(data.image) ?? firstEmbeddedImage(stripHidden(body, { secrets: true })),
+            image: imageTarget(data.image) ?? armsTarget(data.arms) ?? firstEmbeddedImage(stripHidden(body, { secrets: true })),
             banner: imageTarget(data.banner ?? data.cover),
             date: str(data.date),
             year: yearOf(data),
@@ -374,6 +381,8 @@ export class Vault {
             unresolved: [],
             mtime: stat.mtimeMs,
           };
+          const arms = armsTarget(data.arms);
+          if (arms) meta.arms = arms;
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);
           if (recapRaw) meta.recap = { gm: stripHidden(recapRaw, { secrets: false }).trim(), player: stripHidden(recapRaw, { secrets: true }).trim() };
           const map = mapInfo(data, body, stripHidden(body, { secrets: true }));
@@ -508,6 +517,37 @@ export class Vault {
     if (base && Math.abs(now! - base) > 1) throw new HttpError(409, 'The whiteboard was changed in another program');
     await fsp.mkdir(path.dirname(abs), { recursive: true });
     await fsp.writeFile(abs, text, base ? 'utf8' : { encoding: 'utf8', flag: 'wx' });
+    this.cache = null;
+    return (await fsp.stat(abs)).mtimeMs;
+  }
+
+  /** Every coat of arms made here (an SVG with its design inside), the last changed first. */
+  async listArms(): Promise<{ path: string; mtime: number }[]> {
+    const svgs = (await this.index()).files.filter((f) => /\.svg$/i.test(f));
+    const found = await Promise.all(
+      svgs.map(async (rel) => {
+        const file = await fsp.open(path.join(this.root, rel), 'r').catch(() => null);
+        if (!file) return null;
+        try {
+          const { buffer, bytesRead } = await file.read(Buffer.alloc(400), 0, 400, 0);
+          return isArms(buffer.toString('utf8', 0, bytesRead)) ? { path: rel, mtime: (await file.stat()).mtimeMs } : null;
+        } finally {
+          await file.close();
+        }
+      }),
+    );
+    return found.filter((f) => f !== null).sort((a, b) => b.mtime - a.mtime);
+  }
+
+  /** Saves a changed coat of arms over itself; never over any other file, or one changed since `base`. */
+  async writeArms(rel: string, svg: string, base: number): Promise<number> {
+    if (!/\.svg$/i.test(rel)) throw new HttpError(400, 'Not a coat of arms');
+    const abs = this.resolve(rel);
+    const now = await fsp.stat(abs).then((s) => s.mtimeMs, () => null);
+    if (now === null) throw new HttpError(404, `Coat of arms not found: ${rel}`);
+    if (!isArms(await fsp.readFile(abs, 'utf8'))) throw new HttpError(400, 'That picture wasn’t made here, so it was left as it is');
+    if (Math.abs(now - base) > 1) throw new HttpError(409, 'It was changed in another window');
+    await fsp.writeFile(abs, svg, 'utf8');
     this.cache = null;
     return (await fsp.stat(abs)).mtimeMs;
   }
