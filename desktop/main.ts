@@ -409,7 +409,7 @@ async function start() {
     y: b?.y,
     minWidth: 800,
     minHeight: 500,
-    title: `Worldforge — ${path.basename(config.vault)}`,
+    title: `Worldforge · ${path.basename(config.vault)}`,
     backgroundColor: '#0c0e0f',
     icon: WINDOW_ICON,
     autoHideMenuBar: false,

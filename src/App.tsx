@@ -427,7 +427,7 @@ export default function App() {
   useEffect(() => {
     if (!FLOAT) return;
     const tab = tabs.tabs.find((t) => t.id === tabs.active);
-    if (tab) document.title = `${tabTitle(tab.hash).title} — Worldforge`;
+    if (tab) document.title = `${tabTitle(tab.hash).title} · Worldforge`;
   }, [tabs, tabTitle]);
 
   const coverKey = categoryNode ? coverSlug(categoryNode) : null;
