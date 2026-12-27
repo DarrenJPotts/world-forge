@@ -42,6 +42,7 @@ import { QuestsPage } from './components/QuestsPage';
 import { FactionsPage } from './components/FactionsPage';
 import { NamesPage } from './components/NamesPage';
 import { GuidePage } from './components/GuidePage';
+import { TimelineTools } from './components/TimelineTools';
 import { pins as pinStore, session as sessionStore, togglePin as togglePinned, useShared } from './table';
 import { planRename } from '../shared/rename';
 import { unsaved } from './unsaved';
@@ -451,7 +452,7 @@ export default function App() {
 
   const pageHtml = useMemo(() => {
     if (!ctx || view.kind === 'note' || view.kind === 'health' || view.kind === 'backups' || view.kind === 'replace' || view.kind === 'publish' || view.kind === 'screen' || view.kind === 'handout' || view.kind === 'board' || view.kind === 'tool' || view.kind === 'make' || view.kind === 'arms') return null;
-    if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), ctx);
+    if (view.kind === 'timeline') return renderTimelinePage(timelineData(visibleNotes, { player: playerView }), { ...ctx, notes: visibleNotes }, { player: playerView });
     if (view.kind === 'graph') return renderRelationsPage({ ...ctx, notes: visibleNotes }, { player: playerView, focus: view.path, edit: !playerView });
     if (view.kind === 'families') return renderFamiliesPage(ctx, { focus: view.path });
     if (view.kind === 'sessions') return renderSessionsPage(sessionList(index?.notes ?? []), ctx, { player: playerView });
@@ -949,6 +950,7 @@ export default function App() {
                 )}
               </div>
             )}
+            {view.kind === 'timeline' && !playerView && ctx && index && <TimelineTools {...toolProps(ctx, index)} />}
             <PagePane html={pageHtml} />
           </div>
         ) : doc && ctx && meta ? (

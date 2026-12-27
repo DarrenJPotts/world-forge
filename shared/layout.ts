@@ -18,6 +18,7 @@ import { readScale } from './travel';
 import { isFaction, renderWeb, webData } from './web';
 import type { Session } from './sessions';
 import { categoryOf, isArchived, folderLabel, typeLabel, type NoteMeta } from './types';
+import { renderRows, renderYear } from './history';
 import { handoutSettings, hiddenPart, isHandout, renderHandoutSheet, secretFields, withEnvelope } from './handout';
 
 export interface PageContext {
@@ -663,6 +664,8 @@ export interface TimelineEvent {
   anchor?: string;
   image: string | null;
   cat: { slug: string; label: string; kind: string };
+  /** For an event written in a chronology note: what it links to, as written. */
+  links?: string[];
 }
 
 export interface TimelineEra {
@@ -700,7 +703,7 @@ export function timelineData(notes: NoteMeta[], opts: { player?: boolean } = {})
     const chron = opts.player ? n.publicChronology : n.chronology;
     if (chron) {
       for (const e of chron.eras) eras.push({ title: e.title, start: e.start, end: e.end, date: null, text: e.text, path: n.path, anchor: e.anchor });
-      for (const e of chron.events) events.push({ title: e.title, year: e.year, endYear: e.endYear, date: e.date, text: e.text, path: n.path, anchor: e.anchor, image: null, cat: HISTORY_CAT });
+      for (const e of chron.events) events.push({ title: e.title, year: e.year, endYear: e.endYear, date: e.date, text: e.text, path: n.path, anchor: e.anchor, image: null, cat: HISTORY_CAT, links: e.links ?? [] });
     }
     if (n.year === null || n.type === 'session') continue;
     if (n.type === 'era') eras.push({ title: n.title, start: n.year, end: n.endYear, date: n.date, text: blurb(n), path: n.path });
@@ -716,7 +719,7 @@ export function timelineData(notes: NoteMeta[], opts: { player?: boolean } = {})
 
 const fmtYear = (y: number) => (y < 0 ? `−${Math.abs(y)}` : String(y));
 
-export function renderTimelinePage(data: TimelineData, ctx: PageContext): string {
+export function renderTimelinePage(data: TimelineData, ctx: PageContext, opts: { player?: boolean } = {}): string {
   // A link to the note, and on the site to the heading inside it.
   const hrefOf = (e: { path: string; anchor?: string }) => {
     const h = ctx.noteHref(e.path);
@@ -782,9 +785,14 @@ export function renderTimelinePage(data: TimelineData, ctx: PageContext): string
   });
   pending.forEach((s) => items.push(eraHeader(s)));
 
+  const seen: TimelineData = { events, eras };
+  const rows = renderRows(seen, ctx, opts.player !== false);
+  const year = renderYear(seen, ctx, opts.player !== false);
+  const views = [['story', 'Story', `${ribbon}${controls}<ol class="wa-timeline">${items.join('')}</ol><p class="wa-tl-none" hidden>No events match.</p>`], ['rows', 'Side by side', rows], ['year', 'One year', year]].filter(([, , html]) => html);
+  const tabs = views.length > 1 ? `<div class="wa-tl-tabs" role="group" aria-label="Show history as">${views.map(([id, name], i) => `<button type="button" class="wa-chip${i ? '' : ' active'}" data-view="${id}" aria-pressed="${!i}">${name}</button>`).join('')}</div>` : '';
   return `<div class="wa-article">
 ${heroHtml}
-<div class="wa-layout no-sidebar"><div class="wa-main"><div class="wa-tl" data-timeline>${ribbon}${controls}<ol class="wa-timeline">${items.join('')}</ol><p class="wa-tl-none" hidden>No events match.</p></div></div></div>
+<div class="wa-layout no-sidebar"><div class="wa-main"><div class="wa-tl" data-timeline>${tabs}${views.map(([id, , html], i) => `<div data-pane="${id}"${i ? ' hidden' : ''}>${html}</div>`).join('')}</div></div></div>
 </div>`;
 }
 

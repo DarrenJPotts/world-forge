@@ -11,6 +11,7 @@ import { parseChronology } from '../shared/chronology';
 import { isArms } from '../shared/arms';
 import { extractRelations } from '../shared/relations';
 import { combatStats, foeLines, linkText, questInfo } from '../shared/campaign';
+import { lifeYears, spansOf } from '../shared/history';
 import { agendaOf } from '../shared/factions';
 import { rumoursIn, tiesOf } from '../shared/lore';
 import { readNameBook } from '../shared/names';
@@ -388,6 +389,8 @@ export class Vault {
             meta.filled = Object.entries(data).flatMap(([k, v]) => (v == null || v === '' || (Array.isArray(v) && !v.some((x) => x != null && x !== '')) || (typeof v === 'string' && !v.trim()) ? [] : [k.toLowerCase()]));
             meta.words = wordCount(proseOf(body));
           }
+          const color = /^\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?|[a-z]{3,20})\s*$/i.exec(str(data.color ?? data.colour) ?? '')?.[1];
+          if (color) meta.color = color;
           const arms = armsTarget(data.arms);
           if (arms) meta.arms = arms;
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);
@@ -462,6 +465,10 @@ export class Vault {
         return p && p !== meta.path ? p : null;
       });
       if (ties.length) meta.ties = ties;
+      const spans = spansOf(data, (t) => resolver.note(t));
+      if (spans.length) meta.spans = spans;
+      const life = lifeYears(data, cal);
+      if (life) meta.life = life;
       const walks = readWalks(data).flatMap((w) => {
         const p = resolver.note(w.target);
         return p && p !== meta.path ? [{ path: p, tiers: w.tiers }] : [];

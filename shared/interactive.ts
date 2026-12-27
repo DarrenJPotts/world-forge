@@ -743,12 +743,61 @@ function initMap(fig: HTMLElement) {
 // Timelines
 // ---------------------------------------------------------------------------
 
+/** Which view of history was open, and at what year: kept while the page is drawn again after a change. */
+const history_: { view: string; year: number | null } = { view: 'story', year: null };
+export const yearShown = () => (history_.view === 'year' ? history_.year : null);
+
+/** One year of history: the slider shows what held then, and hides the rest. */
+function initYear(box: HTMLElement) {
+  const range = box.querySelector<HTMLInputElement>('input[type=range]')!;
+  const typed = box.querySelector<HTMLInputElement>('input[type=number]')!;
+  const min = Number(box.dataset.min);
+  const max = Number(box.dataset.max);
+  const all = [...box.querySelectorAll<HTMLElement>('[data-from]')].map((el) => ({ el, from: el.dataset.from ? Number(el.dataset.from) : -Infinity, to: el.dataset.to ? Number(el.dataset.to) : Infinity }));
+  const changes = [...new Set(all.flatMap((x) => [x.from, x.to]))].filter(Number.isFinite).sort((a, b) => a - b);
+  const events = box.querySelector<HTMLElement>('.wa-year-events');
+  const before = document.createElement('ul');
+  before.className = 'wa-year-before';
+  events?.append(before);
+  const set = (value: number) => {
+    const y = Math.max(min, Math.min(max, Math.round(value)));
+    history_.year = y;
+    range.value = String(y);
+    if (document.activeElement !== typed) typed.value = String(y);
+    for (const { el, from, to } of all) {
+      el.hidden = y < from || y > to;
+      const age = el.dataset.born ? el.querySelector('small') : null;
+      if (age) age.textContent = y === from ? 'born this year' : y === to ? `died this year, at ${y - from}` : String(y - from);
+    }
+    box.querySelectorAll('section').forEach((s) => {
+      const none = s.querySelector<HTMLElement>('.wa-year-none');
+      if (none) none.hidden = !!s.querySelector('li[data-from]:not([hidden])');
+    });
+    // The last things to have happened by then.
+    const past = all.filter((x) => events?.contains(x.el) && x.to < y).sort((a, b) => b.to - a.to).slice(0, 4);
+    before.replaceChildren(...past.map(({ el }) => {
+      const copy = document.createElement('li');
+      copy.innerHTML = el.innerHTML;
+      return copy;
+    }));
+    box.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = !changes.some((c) => c < y);
+    box.querySelector<HTMLButtonElement>('[data-step="1"]')!.disabled = !changes.some((c) => c > y);
+  };
+  const at = () => history_.year ?? Number(box.dataset.now);
+  range.addEventListener('input', () => set(Number(range.value)));
+  typed.addEventListener('input', () => typed.value.trim() && set(Number(typed.value)));
+  typed.addEventListener('blur', () => (typed.value = String(at())));
+  box.querySelector('[data-step="-1"]')!.addEventListener('click', () => set(changes.findLast((c) => c < at()) ?? min));
+  box.querySelector('[data-step="1"]')!.addEventListener('click', () => set(changes.find((c) => c > at()) ?? max));
+  set(at());
+}
+
 function initTimeline(tl: HTMLElement) {
   tl.dataset.ready = '1';
   const items = [...tl.querySelectorAll<HTMLElement>('.wa-tl-item')];
   const eras = [...tl.querySelectorAll<HTMLElement>('.wa-tl-era')];
   const ticks = [...tl.querySelectorAll<HTMLElement>('.wa-tl-tick')];
-  const chips = [...tl.querySelectorAll<HTMLElement>('.wa-chip')];
+  const chips = [...tl.querySelectorAll<HTMLElement>('[data-filter]')];
   const search = tl.querySelector<HTMLInputElement>('.wa-tl-search');
   const none = tl.querySelector<HTMLElement>('.wa-tl-none');
   let filter = 'all';
@@ -800,6 +849,19 @@ function initTimeline(tl: HTMLElement) {
     }),
   );
   tl.querySelectorAll<HTMLElement>('.wa-tl-band').forEach((b, i) => b.addEventListener('click', () => scrollTo(tl.querySelector(`#era-${i}`))));
+
+  const layout = tl.closest('.wa-layout');
+  const show = (view: string) => {
+    const pane = tl.querySelector<HTMLElement>(`[data-pane="${view}"]`);
+    if (!pane) return;
+    history_.view = view;
+    tl.querySelectorAll<HTMLElement>('[data-pane]').forEach((p) => (p.hidden = p !== pane));
+    tl.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => (b.classList.toggle('active', b.dataset.view === view), b.setAttribute('aria-pressed', String(b.dataset.view === view))));
+    layout?.classList.toggle('wa-wide', view !== 'story');
+  };
+  tl.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view!)));
+  tl.querySelectorAll<HTMLElement>('[data-year]').forEach(initYear);
+  show(history_.view);
 
   // Highlight the ribbon tick for events in view.
   if ('IntersectionObserver' in window) {

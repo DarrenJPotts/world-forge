@@ -1238,6 +1238,8 @@ span.mk-roll { width: 22px; }
 .lr-fill { margin: 0 0 6px; }
 .lr-gm { padding: 12px 16px 2px; border-radius: 5px; background: rgba(214, 164, 82, 0.07); }
 .lr-knows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.lr-reign { display: grid; grid-template-columns: minmax(0, 1fr) auto 74px 74px auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.tb-page .lr-reign input { width: 100%; }
 .lr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; margin-bottom: 6px; }
 .lr-roll { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 6px; align-items: start; padding: 2px; border-radius: 5px; }
 .lr-roll.hit { background: rgba(176, 64, 47, 0.28); }

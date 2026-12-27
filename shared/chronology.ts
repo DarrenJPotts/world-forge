@@ -28,6 +28,8 @@ export interface ChronologyEvent {
   date: string;
   text: string | null;
   anchor: string;
+  /** What it links to, as written. */
+  links?: string[];
 }
 
 export interface Chronology {
@@ -101,7 +103,7 @@ export function parseChronology(body: string, opts: { force?: boolean } = {}): C
     era?.years.push(year, end ?? year);
 
     // Events: bold-only lines or list items; following plain lines describe them.
-    const found: { title: string; text: string[] }[] = [];
+    const found: { title: string; text: string[]; links?: string[] }[] = [];
     for (const raw of section) {
       const line = raw.trim();
       if (!line || /^-{3,}$/.test(line)) continue;
@@ -111,10 +113,12 @@ export function parseChronology(body: string, opts: { force?: boolean } = {}): C
       else if (item && !/^\*[^*]/.test(line)) found.push({ title: clean(item[1]), text: [] });
       else if (found.length) found[found.length - 1].text.push(clean(line));
       else if (!/^\*.*\*$/.test(line)) found.push({ title: clean(line), text: [] });
+      const links = [...line.matchAll(/(?<!!)\[\[([^\]|#]+)/g)].map((m) => m[1].trim());
+      if (links.length && found.length) (found[found.length - 1].links ??= []).push(...links);
     }
     for (const f of found) {
       if (!f.title) continue;
-      events.push({ title: f.title, year, endYear: end, date, text: f.text.filter(Boolean).join(' ') || null, anchor: h.anchor });
+      events.push({ title: f.title, year, endYear: end, date, text: f.text.filter(Boolean).join(' ') || null, anchor: h.anchor, ...(f.links ? { links: f.links } : {}) });
     }
   }
 

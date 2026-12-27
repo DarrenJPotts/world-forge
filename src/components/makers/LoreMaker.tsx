@@ -3,6 +3,7 @@ import { makeHref, noteHref } from '../../api';
 import { linkTypes, linkValue, shownValue } from '../../../shared/details';
 import { setFrontmatterField } from '../../../shared/frontmatter';
 import { iconFor } from '../../../shared/icons';
+import { readSpans, setSpans } from '../../../shared/history';
 import { someIdeas, type IdeaKind } from '../../../shared/ideas';
 import { knowsLine, LORE_FORMS, LORE_TYPES, listRows, listText, loreKind, readKnows, type Knows, type LoreField, type LoreKind } from '../../../shared/lore';
 import { addPart, fresh, gmParts, headTitle, newId, promptOf, type Part, type PartOf } from '../../../shared/makers';
@@ -72,6 +73,38 @@ function Acquaintances({ data, making }: { data: Frontmatter; making: Making }) 
       <NoteOptions id={`${id}-who`} notes={notes} types={['character', 'organization']} />
       <datalist id={`${id}-how`}>{someIdeas('bond', 99).map((b) => <option key={b} value={b} />)}</datalist>
       <button type="button" className="mk-add" onClick={() => setList([...list, { who: '', how: '' }])}>+ Someone</button>
+    </section>
+  );
+}
+
+const YEARS = [['rulers', 'ruled it'], ['held_by', 'held the land']] as const;
+
+/** Who ruled a place, and when: kept in its details, and shown on the timeline. */
+function Reigns({ data, making }: { data: Frontmatter; making: Making }) {
+  const notes = useContext(Names);
+  const id = useId();
+  const written = YEARS.flatMap(([key]) => readSpans(data[key]).map((s) => ({ key: key as string, ...s })));
+  const [list, setList] = useKept(written, (a, b) => JSON.stringify(a.filter((r) => r.who.trim())) === JSON.stringify(b));
+  const set = (next: typeof written, undoable?: string) => {
+    setList(next);
+    making.details((raw) => YEARS.reduce((r, [key]) => (data[key] === undefined && !next.some((x) => x.key === key && x.who.trim()) ? r : setSpans(r, key, () => next.filter((x) => x.key === key && x.who.trim()))), raw), undoable);
+  };
+  const put = (i: number, change: Partial<(typeof written)[number]>) => set(list.map((x, n) => (n === i ? { ...x, ...change } : x)));
+  const year = (t: string) => (/^\s*-?\d+\s*$/.test(t) ? Number(t) : null);
+  return (
+    <section className="mk-section">
+      <h2>Who ruled, and when</h2>
+      {list.map((r, i) => (
+        <div key={i} className="lr-reign">
+          <Typed label="Who" value={shownValue(r.who)} list={id} placeholder="A person or a faction" onSave={(who) => put(i, { who: linkValue(who, notes) })} />
+          <select aria-label="What they did" value={r.key} onChange={(e) => put(i, { key: e.target.value })}>{YEARS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select>
+          <Typed label="From the year" numeric value={r.from?.toString() ?? ''} placeholder="From" onSave={(t) => put(i, { from: year(t) })} />
+          <Typed label="Until the year" numeric value={r.to?.toString() ?? ''} placeholder="Until" onSave={(t) => put(i, { to: year(t) })} />
+          <button type="button" className="quiet" aria-label={`Remove ${shownValue(r.who) || 'this'}`} title="Remove" onClick={() => set(list.filter((_, n) => n !== i), r.who ? `Removed ${shownValue(r.who)}.` : undefined)}>×</button>
+        </div>
+      ))}
+      <NoteOptions id={id} notes={notes} types={['character', 'organization', 'faction']} />
+      <button type="button" className="mk-add" onClick={() => setList([...list, { key: 'rulers', who: '', from: null, to: null }])}>+ Ruler</button>
     </section>
   );
 }
@@ -238,6 +271,7 @@ export function LoreForm(props: FormProps & { kind: LoreKind }) {
         </section>
       )}
       {kind === 'person' && <Acquaintances data={data} making={making} />}
+      {kind === 'place' && <Reigns data={data} making={making} />}
       {tops.map((t) => <section key={t.id} className="mk-section"><Area label="At the top of the page" rows={3} value={t.text} onChange={(text) => changePart<PartOf<'text'>>(edit, t.id, (p) => fresh(p, { text }))} /></section>)}
       {parts.map((p) => {
         if (p.kind !== 'text' || p.head === null || tops.includes(p) || (/^#\s/.test(p.head) && !written(p))) return null;

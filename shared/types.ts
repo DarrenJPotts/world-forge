@@ -77,6 +77,11 @@ export interface NoteMeta {
   /** Details with something written in them, in small letters, and how many words the note has. For the guide to what is missing. */
   filled?: string[];
   words?: number;
+  /** Who ruled it or held its land, and when; when somebody lived or something stood (shared/history.ts). */
+  spans?: import('./history').Span[];
+  life?: import('./history').Years;
+  /** `color:` of a faction, for its borders on a map and its row on the timeline. */
+  color?: string;
   /** For a place: what is said there. */
   rumours?: string[];
   /** Resolved note paths this note links to (GM view, secrets included). */

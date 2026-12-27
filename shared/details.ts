@@ -29,7 +29,7 @@ const LINK_LISTS: Record<string, string[]> = {
 const LONG = new Set(['summary', 'quote', 'recap', 'gm_motive', 'gm_goal', 'gm_secret', 'gm_voice', 'gm_trouble', 'symptoms']);
 const IMAGES = new Set(['image', 'banner', 'cover', 'emblem', 'arms']);
 const NUMBERS = new Set(['year', 'end', 'session']);
-const LISTS = new Set(['tags', 'aliases', 'foes', 'reveal_to', 'domains']);
+const LISTS = new Set(['tags', 'aliases', 'foes', 'reveal_to', 'domains', 'rulers', 'held_by']);
 
 /** What is usually written in a field; anything else may be typed too. */
 export const CHOICES: Record<string, string[]> = {

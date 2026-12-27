@@ -322,6 +322,26 @@ Join them up with a note's details (`culture`, `religion`, `species`, `languages
 
 **Tables** (under **Make**) are for rolling on: rumours, loot, trouble on the road. Add rows by hand, from your world (rumours in your places, quests not begun, items nobody has) or from the idea lists; the die and the numbers follow.
 
+### History
+
+The **Timeline** gathers dated notes, ages and histories written in one note. Above it are **+ Event**, **+ Age** and **+ Who ruled**: an event becomes a note of its own, or goes into a written history under its year. The same history can be read three ways, on the player site too:
+
+- **Story**: one event after another, age by age.
+- **Side by side**: a row for each faction, with what it did, what its people did and what names it; then who ruled each place.
+- **One year**: slide to a year to see who ruled what, what had just happened, who was alive and how old they were.
+
+Rulers are written on the place or faction, with their years; leave a year out when it isn't known or hasn't come:
+
+```yaml
+rulers:
+  - "[[Orla]] (1180–1204)"
+  - "[[Bram]] (1204–)"
+held_by:
+  - "[[House Harrow]] (1150–1204)"   # whose land it was
+```
+
+`born` and `died` on people, and `founded` and `ended` on factions and places, are used too. `gm_rulers` and `gm_held_by` are for you alone. A faction's `color:` is used for its row.
+
 ### What's missing
 
 **What's missing**, under **People and places**, asks what your world hasn't said yet: who rules a town, what a person wants, who stands in a faction's way, who follows a religion, what year something happened. The notes most linked to come first. Answer one and it's written into the note it belongs in, with a way back; put it off with **Later**, or say it doesn't matter and it isn't asked again.

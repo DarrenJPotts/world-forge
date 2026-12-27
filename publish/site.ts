@@ -283,7 +283,7 @@ ${body}<script src="search-index.js"></script>
     files.set('families.html', page({ title: 'Family trees', main: renderFamiliesPage(ctx), active: 'Relationships' }));
   }
   if (hasTimeline) {
-    files.set('timeline.html', page({ title: 'Timeline', main: renderTimelinePage(timeline, ctx), active: 'Timeline' }));
+    files.set('timeline.html', page({ title: 'Timeline', main: renderTimelinePage(timeline, ctx, { player: true }), active: 'Timeline' }));
   }
 
   // Also the data for hover previews: summary (or the public excerpt) and card image.

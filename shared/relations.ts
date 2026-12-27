@@ -11,6 +11,7 @@
  * Keys starting gm_ or secret_ (gm_father, secret_lover) are GM-only.
  */
 import { parseLinkInner, type Frontmatter } from './markdown';
+import { readSpan } from './history';
 import { isSecretKey } from './render';
 
 export type RelationKind = 'parent' | 'child' | 'spouse' | 'sibling' | 'ally' | 'enemy' | 'mentor' | 'student' | 'memberOf' | 'member' | 'leader' | 'leads' | 'other';
@@ -172,7 +173,9 @@ export function extractRelations(data: Frontmatter): RawRelation[] {
       }
       continue;
     }
-    for (const target of linkTargets(value)) out.push({ kind, target, gm });
+    // Someone who ruled until 1204 doesn't lead it now: that belongs to its history (shared/history.ts).
+    const now = kind === 'leader' && Array.isArray(value) ? value.filter((v) => typeof v !== 'string' || readSpan(v).to === null) : value;
+    for (const target of linkTargets(now)) out.push({ kind, target, gm });
   }
   return out;
 }
