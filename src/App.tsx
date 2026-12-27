@@ -26,6 +26,7 @@ import { DeleteDialog } from './components/DeleteDialog';
 import { HealthPage } from './components/HealthPage';
 import { BackupsPage } from './components/BackupsPage';
 import { ReplacePage } from './components/ReplacePage';
+import { GuestsPage } from './components/GuestsPage';
 import { PublishPage } from './components/PublishPage';
 import { ScreenPage } from './components/ScreenPage';
 import { revealOnMap, type MapReveal } from './players';
@@ -53,7 +54,7 @@ import { TabBar } from './components/TabBar';
 import { closeOthers, moveTab, navigate, NO_TABS, type Tabs } from './components/tabs';
 
 import { boardPages, PAGES } from './app/pages';
-import { EMBED, findHome, FLOAT, FOREIGN_TAB, parseHash, SIDE, TAB_DRAG, TOOLS, type View } from './app/route';
+import { EMBED, findHome, FLOAT, FOREIGN_TAB, isPhone, parseHash, SIDE, TAB_DRAG, TOOLS, type View } from './app/route';
 import { usePanes } from './app/usePanes';
 import { useWorld } from './app/useWorld';
 
@@ -83,7 +84,7 @@ export default function App() {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [view, setView] = useState<View>({ kind: 'note' });
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>(() => (FLOAT ? 'read' : (localStorage.getItem('wf.mode') as Mode) || 'split'));
+  const [mode, setMode] = useState<Mode>(() => (FLOAT || isPhone() ? 'read' : (localStorage.getItem('wf.mode') as Mode) || 'split'));
   // In Split view the editor and the preview scroll together.
   const [editorView, setEditorView] = useState<EditorView | null>(null);
   useEffect(() => {
@@ -108,9 +109,9 @@ export default function App() {
   const [updateHidden, setUpdateHidden] = useState(0);
   const [restarting, setRestarting] = useState(false);
   const [healthKey, setHealthKey] = useState(0);
-  const [assistant, setAssistant] = useState(() => localStorage.getItem('wf.assistant.open') === '1');
+  const [assistantOn, setAssistant] = useState(() => !isPhone() && localStorage.getItem('wf.assistant.open') === '1');
   // The side panels can be collapsed (Ctrl+\\ for the sidebar, Ctrl+Shift+\\ for the links panel).
-  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem('wf.sidebar') !== '0');
+  const [sidebarOpen, setSidebarOpen] = useState(() => !isPhone() && localStorage.getItem('wf.sidebar') !== '0');
   const [linksOpen, setLinksOpen] = useState(() => localStorage.getItem('wf.links') !== '0');
   const [assistantFocus, setAssistantFocus] = useState(0);
   const [selection, setSelection] = useState('');
@@ -125,10 +126,14 @@ export default function App() {
   docRef.current = doc;
 
   useEffect(() => void (EMBED || localStorage.setItem('wf.mode', mode)), [mode]);
-  useEffect(() => void (EMBED || localStorage.setItem('wf.assistant.open', assistant ? '1' : '0')), [assistant]);
+  useEffect(() => void (EMBED || localStorage.setItem('wf.assistant.open', assistantOn ? '1' : '0')), [assistantOn]);
   useEffect(() => void (EMBED || localStorage.setItem('wf.sidebar', sidebarOpen ? '1' : '0')), [sidebarOpen]);
   useEffect(() => void (EMBED || localStorage.setItem('wf.links', linksOpen ? '1' : '0')), [linksOpen]);
   useEffect(() => setSelection(''), [doc?.path]);
+  // On a phone the sidebar lies over the page: it makes way for what was picked in it.
+  useEffect(() => void (isPhone() && setSidebarOpen(false)), [doc?.path, view]);
+  const remote = !!info?.remote;
+  const assistant = assistantOn && !remote;
 
   // The text this window last sent for each note, so its own saves aren't taken for outside changes.
   const lastSent = useRef(new Map<string, string>());
@@ -684,6 +689,7 @@ export default function App() {
 
   return (
     <div className={`app${EMBED ? ' side-pane' : ''}${FLOAT ? ' float-pane' : ''}${assistant && !EMBED ? ' assistant-open' : ''}${sidebarOpen ? '' : ' sidebar-closed'}${linksOpen && showingNote ? '' : ' links-closed'}`}>
+      {!EMBED && sidebarOpen && <button type="button" className="nav-shade" aria-label="Close the sidebar" onClick={() => setSidebarOpen(false)} />}
       {!EMBED && <Sidebar
         visible={sidebarOpen}
         vaultName={info?.name ?? 'Vault'}
@@ -694,6 +700,7 @@ export default function App() {
         visibility={index?.visibility ?? null}
         onVisibility={setVisibility}
         homePath={homeMeta?.path ?? null}
+        remote={remote}
         currentPath={showingNote ? doc?.path ?? null : null}
         currentHash={showingNote ? null : window.location.hash}
         recent={recentPaths}
@@ -788,7 +795,7 @@ export default function App() {
             )}
           </div>
           <div className="toolbar-actions">
-            {!EMBED && <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
+            {!EMBED && !remote && <button type="button" className={`assistant-toggle${assistant ? ' on' : ''}`} onClick={() => setAssistant((v) => !v)} title="AI assistant, working in this vault (Ctrl+Shift+L)">
               ✦ Assistant
             </button>}
             {FLOAT && desktop && (
@@ -882,6 +889,7 @@ export default function App() {
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
             {view.tool === 'names' && <NamesPage {...toolProps(ctx, index)} />}
             {view.tool === 'guide' && <GuidePage {...toolProps(ctx, index)} />}
+            {view.tool === 'guests' && <GuestsPage {...toolProps(ctx, index)} remote={remote} />}
             {view.tool === 'factions' && <FactionsPage {...toolProps(ctx, index)} />}
             </ErrorBoundary>
           </div>
@@ -963,7 +971,7 @@ export default function App() {
                 lookups={liveLookups}
                 details={(d) => <DetailsForm key={doc.path} {...d} notePath={doc.path} notes={index?.notes ?? []} files={index?.files ?? []} onUploaded={refreshIndex} />}
                 onMakeHandout={(text) => setNewNote({ title: '', handoutText: text })}
-                onAskClaude={() => {
+                onAskClaude={remote ? undefined : () => {
                   setAssistant(true);
                   setAssistantFocus((k) => k + 1);
                 }}

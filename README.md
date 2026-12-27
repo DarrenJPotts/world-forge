@@ -72,6 +72,18 @@ This builds the editor and the server (a few seconds) and puts them in `~/.world
 - If a quick update fails to load, the app opens with the copy that came with the installer. Deleting `~/.worldforge/app` also goes back to that copy.
 - Only the newest two quick updates are kept.
 
+## Letting others in
+
+**Let others in**, in the sidebar, opens a second door to Worldforge for your phone and your players. It is shut until you turn it on, works while Worldforge is running, and answers only people with a code. Each code comes with a link you can copy and send.
+
+- **You, on your phone:** your own code opens the editor in a layout for small screens. You can read, write and add notes and pictures, and run a session. Saving coats of arms, deleting, renaming, find and replace, publishing, the assistant and the codes themselves stay on the computer.
+- **Players:** a player's code opens their own edition of the world, the same one the player site would show them, always up to date. They can keep a **journal** (a note in `Player journals`, which you can read and the other players can't until its writer shares it) and **suggest a change** to any page. Suggestions wait for you under **Let others in**, where you can edit one, choose the section it goes under and add it, or turn it down.
+- **What players write is only ever words:** HTML, code, embeds, hidden text and links to anything but web pages are taken out before it reaches your vault, as Obsidian and Worldforge would otherwise run some of them.
+- **Codes:** making a new code, or removing one, signs out every device that used the old one. After eight wrong codes, a device has to wait ten minutes. The codes are kept in `~/.worldforge/guests`, not in the vault.
+- **Outside your home:** addresses outside your home network are turned away unless you allow them, and then only players get in. The connection is plain http, so use a private network such as Tailscale rather than port forwarding if you can.
+
+The door is on port 4330 unless you choose another one. Windows asks once whether to let Worldforge through its firewall; private networks are enough.
+
 ## Publishing the player site
 
 **Publish**, in the sidebar, shows what would be different for players since you last published: pages that are new, changed or no longer there. Then one button makes the site and, once you have set it up, uploads it.

@@ -42,7 +42,7 @@ const isTrue = (v: unknown) => v === true || (typeof v === 'string' && v.trim().
 const isFalse = (v: unknown) => v === false || (typeof v === 'string' && v.trim().toLowerCase() === 'false');
 
 /** Who is changing a note, for its history. */
-export type Writer = 'you' | 'assistant' | 'rename' | 'replace' | 'restore' | 'outside';
+export type Writer = 'you' | 'player' | 'assistant' | 'rename' | 'replace' | 'restore' | 'outside';
 
 export interface PublishRules {
   /** Notes in these folders count as published unless they say `publish: false`. */

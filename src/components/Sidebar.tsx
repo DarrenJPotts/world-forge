@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type M
 import { folderHref, noteHref } from '../api';
 import { categoryTree, nodeOfFolder, nodeOfNote, type Category, type CategoryNode } from '../../shared/layout';
 import type { NoteMeta } from '../../shared/types';
-import { pins as pinStore, togglePin, useShared } from '../table';
+import { pins as pinStore, suggestions, togglePin, useShared } from '../table';
 import { folderState, rulesFrom, type Override, type VisibilityInfo, type VisibilityRules } from '../../shared/visibility';
 
 /**
@@ -241,6 +241,8 @@ export function Sidebar(props: {
   visibility: VisibilityInfo | null;
   onVisibility: (path: string, state: Override | null) => void;
   homePath: string | null;
+  /** Opened from another device, where some pages can’t be used. */
+  remote: boolean;
   currentPath: string | null;
   currentHash: string | null;
   onNew: () => void;
@@ -379,6 +381,7 @@ export function Sidebar(props: {
         ];
       })
     : [];
+  const newIdeas = useShared(suggestions).list.filter((s) => s.state === 'new').length;
   const recentNotes = gm ? props.recent.map((p) => byPath.get(p)).filter((n): n is NoteMeta => !!n && !pinned.includes(n.path)).slice(0, 4) : [];
 
   return (
@@ -403,6 +406,7 @@ export function Sidebar(props: {
               ['#/quests', 'Quests'],
               ['#/factions', 'What’s going on'],
               ['#/boards', 'Whiteboards'],
+              ['#/guests', newIdeas ? `Let others in (${newIdeas} new)` : 'Let others in'],
             ])}
             {gm && navGroup('lore', 'People and places', [
               ['#/make/person', 'People'],
@@ -432,7 +436,7 @@ export function Sidebar(props: {
               ['#/sessions', 'Session log'],
               ['#/graph', 'Relationships'],
               ['#/families', 'Family trees'],
-              ...(gm ? [['#/publish', 'Publish'], ['#/health', 'Vault health'], ['#/replace', 'Find and replace'], ['#/backups', 'Backups']] as [string, string][] : []),
+              ...(gm ? ([['#/publish', 'Publish'], ['#/health', 'Vault health'], ['#/replace', 'Find and replace'], ['#/backups', 'Backups']] as [string, string][]).filter(([to]) => !props.remote || to === '#/health') : []),
             ])}
             {recentNotes.length > 0 && (
               <Group id="recent" title="Recent">

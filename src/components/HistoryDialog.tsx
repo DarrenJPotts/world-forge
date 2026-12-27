@@ -7,6 +7,7 @@ import { DiffView } from './DiffView';
 const BEFORE: Record<NoteVersion['before'], string> = {
   you: '',
   assistant: 'before the assistant changed it',
+  player: 'before a player wrote in it',
   rename: 'before a rename updated its links',
   replace: 'before find and replace',
   restore: 'before a restore',

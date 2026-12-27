@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { newEncounter, type Encounter } from '../shared/campaign';
+import type { Suggestions } from '../shared/suggestions';
 
 const ME = Math.random().toString(36).slice(2);
 const headers = { 'Content-Type': 'application/json', 'X-Worldforge': '1' };
@@ -107,6 +108,8 @@ export const pins = new Shared<Pins>('pins', { paths: [] });
 export const togglePin = (path: string) => pins.set((p) => ({ paths: p.paths.includes(path) ? p.paths.filter((x) => x !== path) : [...p.paths, path] }));
 
 /** Questions in the guide that don't matter for this world: [the question, the note it is about]. */
+/** Read here; changed one at a time through the server (guestsApi.settle). */
+export const suggestions = new Shared<Suggestions>('suggestions', { list: [] });
 export const guide = new Shared<{ skip: [string, string][] }>('guide', { skip: [] });
 
 /** The session screen: which session (null for the latest), and the quick notes of each. */

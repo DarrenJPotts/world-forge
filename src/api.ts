@@ -1,4 +1,4 @@
-import type { BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo, ReplaceHit, PublishState } from '../shared/types';
+import type { GuestState, BackupChange, BackupInfo, DesktopStatus, NoteVersion, VaultIndex, VaultInfo, ReplaceHit, PublishState } from '../shared/types';
 import type { ReplaceOptions } from '../shared/replace';
 import type { AssistantEvent, AssistantRequest, ChatItem, ProviderInfo, ProviderInput } from '../shared/assistant';
 import type { Arms } from '../shared/arms';
@@ -196,4 +196,14 @@ export const replaceApi = {
   preview: (o: ReplaceOptions): Promise<ReplaceHit[]> => req('/api/replace/preview', send('POST', o)).then((r) => r.json()),
   run: (o: ReplaceOptions, notes: { path: string; mtime: number }[]): Promise<{ changed: string[]; skipped: string[] }> => req('/api/replace', send('POST', { ...o, notes })).then((r) => r.json()),
   undo: (): Promise<{ changed: string[]; skipped: string[] }> => req('/api/replace/undo', send('POST')).then((r) => r.json()),
+};
+
+/** Letting others in (server/guests.ts). */
+const sendJson = (method: string, body: object): RequestInit => ({ method, headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' }, body: JSON.stringify(body) });
+export const guestsApi = {
+  state: (): Promise<GuestState> => req('/api/guests').then((r) => r.json()),
+  set: (v: { on?: boolean; port?: number; outside?: boolean }): Promise<GuestState> => req('/api/guests', sendJson('PUT', v)).then((r) => r.json()),
+  code: (v: { gm?: true; player?: string; remove?: true }): Promise<GuestState> => req('/api/guests/code', sendJson('POST', v)).then((r) => r.json()),
+  settle: (id: string, state: 'new' | 'taken' | 'declined') => req(`/api/suggestions/${id}`, sendJson('POST', { state })).then(() => undefined),
+  sections: (path: string) => api.read(path),
 };

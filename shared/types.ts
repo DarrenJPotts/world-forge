@@ -109,7 +109,7 @@ export interface NoteVersion {
   /** When it was written. */
   at: number;
   /** Who wrote over it. */
-  before: 'you' | 'assistant' | 'rename' | 'replace' | 'restore' | 'outside';
+  before: 'you' | 'player' | 'assistant' | 'rename' | 'replace' | 'restore' | 'outside';
   size: number;
 }
 
@@ -135,6 +135,26 @@ export interface VaultInfo {
   templatesFolder: string;
   /** Players from the config, for "view as" and per-player site editions. */
   players: string[];
+  /** Opened from another device, where some things can't be done. */
+  remote?: true;
+}
+
+/** Who has been let in, and where they come in (server/guests.ts). */
+export interface GuestState {
+  on: boolean;
+  /** Whether it answers right now, and if not, why. */
+  open: boolean;
+  problem: string | null;
+  port: number;
+  outside: boolean;
+  /** This computer's addresses on the home network, the likeliest first. */
+  addresses: string[];
+  /** The GM's own code, for a phone. */
+  gm: string | null;
+  devices: number;
+  players: { name: string; code: string; journal: string | null; devices: number }[];
+  /** Players the notes and settings name, who have no code yet. */
+  known: string[];
 }
 
 /** The desktop app's build, and a newer one waiting for a restart (build numbers are build times). */

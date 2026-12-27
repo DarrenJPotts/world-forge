@@ -7,7 +7,9 @@ import { HttpError, Vault } from './vault';
 import type { DesktopStatus, VaultInfo } from '../shared/types';
 import { mountArms } from './arms';
 import { mountAssistant } from './assistant';
+import { mountGuests } from './guests';
 import { mountTable } from './table';
+import type { Suggestions } from '../shared/suggestions';
 import { mountHistory } from './history';
 import { mountPublish } from './publish';
 import { DATA_DIR } from './assistant-providers';
@@ -30,9 +32,9 @@ export interface DesktopHooks {
   openFolder(dir: string): void;
 }
 
-export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks; siteKit?: () => Promise<string>; history?: boolean } = {}): Express {
+export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; watch?: boolean; desktop?: DesktopHooks; siteKit?: () => Promise<string>; history?: boolean; guests?: { file?: string; host?: string } } = {}): Express & { guests?: ReturnType<typeof mountGuests> } {
   const vault = new Vault(config.vault, { publish: config.site, watch: opts.watch });
-  const app = express();
+  const app: Express & { guests?: ReturnType<typeof mountGuests> } = express();
 
   // The API can read and write your vault, so it only answers local requests:
   // the Host check blocks DNS rebinding, and the custom header on writes forces
@@ -52,7 +54,7 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
   const pathParam = (req: Request) => (typeof req.query.path === 'string' ? req.query.path : '');
 
   app.get('/api/info', async (_req, res) => {
-    const info: VaultInfo = { name: vault.name, root: vault.root, templatesFolder: await vault.templatesFolder(), players: config.site.players };
+    const info: VaultInfo = { name: vault.name, root: vault.root, templatesFolder: await vault.templatesFolder(), players: config.site.players, ...((_req as Request & { guest?: true }).guest ? { remote: true } : {}) };
     res.json(info);
   });
 
@@ -224,10 +226,20 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
 
   mountArms(app, vault);
   mountAssistant(app, vault);
-  mountTable(app, vault);
+  const table = mountTable(app, vault);
   const own = createHash('sha1').update(vault.root.toLowerCase()).digest('hex').slice(0, 12);
   if (opts.history !== false) mountHistory(app, vault, path.join(DATA_DIR, 'history', own));
   if (opts.siteKit) mountPublish(app, vault, config.site, path.join(DATA_DIR, 'publish', own), opts.siteKit, opts.desktop?.openFolder);
+  if (opts.siteKit && opts.guests) {
+    const list = (v: unknown): Suggestions => ({ list: Array.isArray((v as Suggestions | null)?.list) ? (v as Suggestions).list : [] });
+    app.guests = mountGuests(app, vault, config.site, {
+      file: opts.guests.file ?? path.join(DATA_DIR, 'guests', `${own}.json`),
+      host: opts.guests.host,
+      kit: opts.siteKit,
+      readSuggestions: async () => list(await table.read('suggestions')),
+      updateSuggestions: (change) => table.update('suggestions', (old) => change(list(old))),
+    });
+  }
 
   app.get('/api/file', (req, res, next) => {
     const abs = vault.resolve(pathParam(req));
@@ -262,11 +274,15 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
  * Resolves with the port it listens on.
  */
 export function startServer(config: WorldforgeConfig, opts: { staticDir?: string; fallback?: boolean; watch?: boolean; desktop?: DesktopHooks; siteKit?: () => Promise<string> } = {}): Promise<{ port: number; close: () => void }> {
-  const app = createApp(config, opts);
+  // Guests are only let in once the GM has turned that on (guests.ts).
+  const app = createApp(config, { guests: { host: process.env.WORLDFORGE_GUEST_HOST }, ...opts });
   const listen = (port: number) =>
     new Promise<{ port: number; close: () => void }>((resolve, reject) => {
       const server = app.listen(port, '127.0.0.1');
-      server.once('listening', () => resolve({ port: (server.address() as AddressInfo).port, close: () => server.close() }));
+      server.once('listening', () => {
+        void app.guests?.start();
+        resolve({ port: (server.address() as AddressInfo).port, close: () => (void app.guests?.close(), server.close()) });
+      });
       server.once('error', reject);
     });
   return listen(config.port).catch((e: NodeJS.ErrnoException) => {

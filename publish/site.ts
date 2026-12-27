@@ -48,6 +48,8 @@ export interface BuiltSite {
   /** Every file of the site: its text, or the file to copy. */
   files: Map<string, string | { copy: string }>;
   pages: SitePage[];
+  /** Each note's page. */
+  hrefs: Map<string, string>;
   locked: boolean;
   summary: string;
 }
@@ -321,7 +323,7 @@ ${body}<script src="search-index.js"></script>
     ...(lock ? ['Password protection is on: page content and search are encrypted (images and attachments are not).'] : []),
     `Kept ${index.notes.length - published.length} note(s) private (not published, gm: true, drawings or templates).`,
   ].join('\n');
-  return { files, pages, locked: !!lock, summary };
+  return { files, pages, hrefs: hrefOf, locked: !!lock, summary };
 }
 
 /** Writes a built site to its folder, replacing what was there. */

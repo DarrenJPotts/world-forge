@@ -24,7 +24,10 @@ export const TAB_DRAG = FLOAT ? 'application/x-worldforge-tab-float' : SIDE ? 'a
 export const FOREIGN_TAB = FLOAT ? 'application/x-worldforge-tab-none' : SIDE ? 'application/x-worldforge-tab-main' : 'application/x-worldforge-tab-side';
 
 /** The game master's pages for running the campaign. Players never see them. */
-export const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', factions: 'What’s going on', calendar: 'Calendar', names: 'Names', guide: 'What’s missing', boards: 'Whiteboards' } as const;
+export const TOOLS = { session: 'Run session', campaign: 'Campaign', planner: 'Planner', fight: 'Fights', quests: 'Quests', factions: 'What’s going on', calendar: 'Calendar', names: 'Names', guide: 'What’s missing', boards: 'Whiteboards', guests: 'Let others in' } as const;
+
+/** A phone, or a window as narrow as one: one pane at a time, and the sidebar slides over it. */
+export const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
 export type Tool = keyof typeof TOOLS;
 
 export type Route =

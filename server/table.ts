@@ -7,7 +7,7 @@ import path from 'node:path';
 import express, { type Express } from 'express';
 import { HttpError, type Vault } from './vault';
 
-const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide']);
+const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide', 'suggestions']);
 
 /** Notes keep their place on boards, in fights and among the pins when they are renamed or moved. */
 export function renameIn(value: unknown, renames: Map<string, string>, from: string, to: string): unknown {
@@ -17,7 +17,7 @@ export function renameIn(value: unknown, renames: Map<string, string>, from: str
   return value;
 }
 
-export function mountTable(app: Express, vault: Vault): void {
+export function mountTable(app: Express, vault: Vault) {
   const fileOf = (name: unknown) => {
     if (typeof name !== 'string' || !STATES.has(name)) throw new HttpError(404, 'No such table state');
     return path.join(vault.root, '.worldforge', 'table', `${name}.json`);
@@ -47,6 +47,8 @@ export function mountTable(app: Express, vault: Vault): void {
   app.put('/api/table/:name', express.json({ limit: '2mb', type: () => true }), async (req, res) => {
     const name = String(req.params.name);
     fileOf(name);
+    // Players add to these while the GM reads them, so they are only changed one at a time (guests.ts).
+    if (name === 'suggestions') throw new HttpError(405, 'Suggestions are changed one by one');
     const { value, by } = (req.body ?? {}) as { value?: unknown; by?: unknown };
     if (!value || typeof value !== 'object') throw new HttpError(400, 'Expected { value, by }');
     await inTurn(name, () => write(name, value));
@@ -65,4 +67,16 @@ export function mountTable(app: Express, vault: Vault): void {
         vault.events.emit('table', { name, value, by: '' });
       }).catch(() => undefined);
   });
+
+  const read = async (name: string): Promise<unknown> => JSON.parse(await fsp.readFile(fileOf(name), 'utf8').catch(() => 'null'));
+  return {
+    read,
+    /** Changes one of them from here, in turn with everyone else. */
+    update: (name: string, change: (old: unknown) => object) =>
+      inTurn(name, async () => {
+        const value = change(await read(name));
+        await write(name, value);
+        vault.events.emit('table', { name, value, by: '' });
+      }),
+  };
 }
