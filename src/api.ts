@@ -71,6 +71,13 @@ export const api = {
       headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
       body: JSON.stringify({ from, to }),
     }).then((r) => r.json()),
+  /** Copies a note or file, beside it, and gives the copy's path. */
+  duplicate: (path: string): Promise<{ path: string }> =>
+    req('/api/duplicate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Worldforge': '1' },
+      body: JSON.stringify({ path }),
+    }).then((r) => r.json()),
   /** Moves a note, file or folder to the vault's .trash folder. */
   remove: (path: string): Promise<{ path: string; trashed: string; files: number }> =>
     req('/api/delete', {

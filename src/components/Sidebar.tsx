@@ -248,6 +248,7 @@ export function Sidebar(props: {
   /** Off in Player view. A category made from `type:` passes its type and no folder. */
   onNewIn?: (folder?: string, type?: string) => void;
   /** Off in Player view. */
+  onDuplicate?: (path: string) => void;
   onDelete?: (path: string, isFolder: boolean) => void;
   /** The notes opened last. */
   recent: string[];
@@ -461,6 +462,11 @@ export function Sidebar(props: {
           <button type="button" role="menuitem" onClick={() => (setMenu(null), props.onRename(menu.path, menu.isFolder))}>
             Rename or move…
           </button>
+          {!menu.isFolder && props.onDuplicate && (
+            <button type="button" role="menuitem" onClick={() => (setMenu(null), props.onDuplicate!(menu.path))}>
+              Duplicate
+            </button>
+          )}
           <button type="button" role="menuitem" className="danger" onClick={() => (setMenu(null), props.onDelete?.(menu.path, menu.isFolder))}>
             Delete…
           </button>

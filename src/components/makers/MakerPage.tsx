@@ -25,7 +25,7 @@ export const MAKER_NAMES: Record<Maker, { one: string; many: string; blurb: stri
   encounter: { one: 'Encounter', many: 'Encounters', blurb: 'Fights prepared ahead: who is there, who comes later, what is at stake, and roughly how hard it will be.', folder: 'Encounters', type: 'encounter' },
 };
 
-type Props = TableProps & { maker: Maker; path?: string; onRename: (path: string) => void; onNotice: (text: string) => void };
+type Props = TableProps & { maker: Maker; path?: string; onRename: (path: string) => void; onDuplicate: (path: string) => void; onNotice: (text: string) => void };
 
 export function MakerPage(props: Props) {
   return <Names.Provider value={props.notes}>{props.path ? <Open {...props} path={props.path} /> : <Library {...props} />}</Names.Provider>;
@@ -53,6 +53,7 @@ function Open(props: Props & { path: string }) {
       <header className="tb-head">
         <h1>{title}</h1>
         <button type="button" onClick={() => props.onRename(path)}>Rename</button>
+        <button type="button" onClick={() => props.onDuplicate(path)}>Duplicate</button>
         <a className="button" href={noteHref(path)}>Open the note</a>
         <label className="mk-check" title="Whether players see it, on their site and in Player view">
           <input type="checkbox" checked={shown} onChange={(e) => making.setField('publish', e.target.checked)} /> {shown && maker === 'quest' && making.parts.some((p) => p.kind === 'scene') ? 'Players can see it, scenes too' : 'Players can see it'}

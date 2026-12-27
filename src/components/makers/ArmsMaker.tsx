@@ -13,7 +13,7 @@ import { imageLink } from '../ImagePicker';
 import { editNote, type TableProps } from '../tableParts';
 import { Order } from './fields';
 
-type Props = TableProps & { path?: string; onRename: (path: string) => void; onDelete: (path: string) => void };
+type Props = TableProps & { path?: string; onRename: (path: string) => void; onDuplicate: (path: string) => void; onDelete: (path: string) => void };
 
 const stem = (path: string) => path.split('/').pop()!.replace(/\.svg$/i, '');
 
@@ -87,6 +87,7 @@ function Library(props: Props) {
                   <span>{stem(a.path)}</span>
                 </a>
                 {of.length > 0 && !of.some((n) => stem(a.path).toLowerCase().includes(n.title.toLowerCase())) && <small>{of.map((n) => n.title).join(', ')}</small>}
+                <button type="button" className="quiet" onClick={() => props.onDuplicate(a.path)} aria-label={`Duplicate ${stem(a.path)}`}>Duplicate</button>
               </li>
             );
           })}
@@ -252,6 +253,7 @@ function Open(props: Props & { path: string }) {
       <header className="tb-head">
         <h1>{stem(path)}</h1>
         <button type="button" onClick={() => props.onRename(path)}>Rename</button>
+        <button type="button" onClick={() => props.onDuplicate(path)} title="Make another shield, starting from this one">Duplicate</button>
         <button type="button" disabled={!state.past.length} onClick={undo} title="Undo (Ctrl+Z)">Undo</button>
         <button type="button" disabled={!state.next.length} onClick={redo} title="Redo (Ctrl+Y)">Redo</button>
         <span className="muted small" role="status">{done || (dirty ? 'Saving…' : 'Saved')}</span>

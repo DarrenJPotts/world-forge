@@ -574,6 +574,20 @@ export default function App() {
     return result;
   };
 
+  /** Makes a copy and opens it, in the same kind of page. */
+  const duplicate = async (path: string) => {
+    try {
+      await flush();
+      const { path: copy } = await api.duplicate(path);
+      await refreshIndex();
+      window.location.hash = /\.canvas$/i.test(copy) ? boardHref(copy) : /\.svg$/i.test(copy) ? armsHref(copy) : view.kind === 'make' && view.path === path ? makeHref(view.maker, copy) : noteHref(copy);
+      setNotice(`This is the copy: “${copy.split('/').pop()!.replace(/(\.excalidraw)?\.[^.]+$/i, '')}”.`);
+    } catch (e) {
+      setNotice(null);
+      setError(`Could not duplicate it: ${(e as Error).message}`);
+    }
+  };
+
   const startDelete = useCallback(
     async (path: string, isFolder: boolean) => {
       await flush();
@@ -685,6 +699,7 @@ export default function App() {
         recent={recentPaths}
         onNew={() => setNewNote({ title: '' })}
         onRename={startRename}
+        onDuplicate={playerView ? undefined : (p) => void duplicate(p)}
         onDelete={playerView ? undefined : startDelete}
         onNewIn={playerView ? undefined : (folder, type) => setNewNote({ title: '', folder, type })}
         onOpenSide={(p) => toOtherPane(noteHref(p))}
@@ -754,6 +769,11 @@ export default function App() {
                 {!EMBED && !playerView && (
                   <button type="button" className={`crumb-pin${pinnedNotes.includes(doc.path) ? ' on' : ''}`} onClick={() => togglePinned(doc.path)} aria-pressed={pinnedNotes.includes(doc.path)} title={pinnedNotes.includes(doc.path) ? 'Unpin this note from the sidebar' : 'Pin this note to the top of the sidebar'} aria-label="Pin to the sidebar">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6l-.8 6.2 3.3 3.3v1.5h-11V13l3.3-3.3zM12 14.5v6" /></svg>
+                  </button>
+                )}
+                {!playerView && (
+                  <button type="button" className="crumb-pin" onClick={() => void duplicate(doc.path)} title="Duplicate this note" aria-label="Duplicate">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 8.5h11v11h-11zM15.5 8.5v-4h-11v11h4" /></svg>
                   </button>
                 )}
                 {!playerView && (
@@ -845,7 +865,7 @@ export default function App() {
         {view.kind === 'board' && !playerView && ctx && index ? (
           <div className="workspace mode-read">
             <ErrorBoundary key={view.path} what="Whiteboard">
-              <Whiteboard {...toolProps(ctx, index)} path={view.path} onRename={() => startRename(view.path, false)} onDelete={() => startDelete(view.path, false)} />
+              <Whiteboard {...toolProps(ctx, index)} path={view.path} onRename={() => startRename(view.path, false)} onDuplicate={() => void duplicate(view.path)} onDelete={() => startDelete(view.path, false)} />
             </ErrorBoundary>
           </div>
         ) : (view.kind === 'tool' || view.kind === 'board' || view.kind === 'make' || view.kind === 'arms') && playerView ? (
@@ -866,13 +886,13 @@ export default function App() {
         ) : view.kind === 'make' && ctx && index ? (
           <div className="workspace mode-read">
             <ErrorBoundary key={`${view.maker}:${view.path ?? ''}`} what={MAKER_NAMES[view.maker].many}>
-              <MakerPage {...toolProps(ctx, index)} maker={view.maker} path={view.path} onRename={(p) => startRename(p, false)} onNotice={setNotice} />
+              <MakerPage {...toolProps(ctx, index)} maker={view.maker} path={view.path} onRename={(p) => startRename(p, false)} onDuplicate={(p) => void duplicate(p)} onNotice={setNotice} />
             </ErrorBoundary>
           </div>
         ) : view.kind === 'arms' && ctx && index ? (
           <div className={`workspace mode-read${view.path ? '' : ' tool-scroll'}`}>
             <ErrorBoundary key={view.path ?? ''} what="Coats of arms">
-              <ArmsPage {...toolProps(ctx, index)} path={view.path} onRename={(p) => startRename(p, false)} onDelete={(p) => startDelete(p, false)} />
+              <ArmsPage {...toolProps(ctx, index)} path={view.path} onRename={(p) => startRename(p, false)} onDuplicate={(p) => void duplicate(p)} onDelete={(p) => startDelete(p, false)} />
             </ErrorBoundary>
           </div>
         ) : view.kind === 'health' ? (

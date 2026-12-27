@@ -202,6 +202,13 @@ export function createApp(config: WorldforgeConfig, opts: { staticDir?: string; 
     res.json(await vault.rename(from.trim(), to.trim()));
   });
 
+  // Copy a note, board, coat of arms or other file, beside it: { path } → { path }.
+  app.post('/api/duplicate', express.json({ limit: '10kb' }), async (req, res) => {
+    const { path: target } = (req.body ?? {}) as { path?: unknown };
+    if (typeof target !== 'string' || !target.trim()) throw new HttpError(400, 'Expected { path }');
+    res.status(201).json(await vault.duplicate(target.trim()));
+  });
+
   // Delete = move to the vault's .trash folder: { path } → { path, trashed, files }. Undo with restore.
   app.post('/api/delete', express.json({ limit: '10kb' }), async (req, res) => {
     const { path: target } = (req.body ?? {}) as { path?: unknown };

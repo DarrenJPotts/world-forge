@@ -21,6 +21,7 @@ import { parseCanvas, renameInCanvas } from '../shared/canvas';
 import { calendarNote, noteDay, readCalendar } from '../shared/calendar';
 import { searchNotes, type SearchHit } from '../shared/search';
 import { bracketToLink, buildHealth, linkFirstMention, type HealthReport } from '../shared/health';
+import { copyNote, copyPath } from '../shared/duplicate';
 import { nameCounter, planRename, renamePaths, rewriteLinks } from '../shared/rename';
 import { folderState, noteVisible, rulesFrom, setOverride, type Override, type VisibilityFile, type VisibilityInfo } from '../shared/visibility';
 
@@ -581,6 +582,28 @@ export class Vault {
    * Renames or moves a note, attachment or folder and rewrites every link to
    * what moved. Returns the notes whose links changed.
    */
+  /** Copies one file, beside it. Links to the first stay with the first. */
+  async duplicate(rel: string): Promise<{ path: string }> {
+    const from = path.relative(this.root, this.resolve(rel)).split(path.sep).join('/');
+    const { files } = await this.index();
+    if (!files.includes(from)) throw new HttpError(404, `Not found: ${from}`);
+    const to = copyPath(files, from);
+    const data = await fsp.readFile(path.join(this.root, from));
+    // Before the copy is there: one of something hidden from players is hidden too.
+    const vis = await this.readVisibility();
+    const same = (p: string) => p.toLowerCase() === from.toLowerCase();
+    const next = { hidden: vis.hidden.some(same) ? [...vis.hidden, to] : vis.hidden, shown: vis.shown.some(same) ? [...vis.shown, to] : vis.shown };
+    if (next.hidden !== vis.hidden || next.shown !== vis.shown) await this.writeJson(this.visibilityPath, next);
+    try {
+      await fsp.writeFile(path.join(this.root, to), /\.md$/i.test(from) ? copyNote(data.toString('utf8'), from, to) : data, { flag: 'wx' });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new HttpError(409, `Something already exists at ${to}`);
+      throw e;
+    }
+    this.cache = null;
+    return { path: to };
+  }
+
   async rename(fromRel: string, toRel: string): Promise<{ moved: number; updated: string[] }> {
     const fromAbs = this.resolve(fromRel);
     const toAbs = this.resolve(toRel);

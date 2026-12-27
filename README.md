@@ -177,13 +177,15 @@ Open notes and pages in tabs, as in Obsidian or VS Code. Clicking a link or a si
 
 ### Deleting
 
+To make a copy of a note, right-click it in the sidebar and choose **Duplicate**, or use the copy button beside its name. Coats of arms, whiteboards and everything in the makers have a **Duplicate** button too. The copy goes beside the first, as “Name copy”, and opens. Links and other names stay with the first one, and a copy of something hidden from players is hidden too.
+
 Right-click a note or folder in the sidebar and choose **Delete…** (or use **Delete…** in the Rename dialog). Before anything is deleted, Worldforge tells you which other notes link to it; those links stay and show as missing. Deleted things go to the vault's `.trash` folder, the same place Obsidian's trash uses, so nothing is gone for good: **Undo** in the bar that appears puts it straight back, and later you can move it back out of `.trash` yourself.
 
 ### Side panels
 
 At the top of the sidebar are your **pinned** notes (the pin beside a note's name, or right-click it), the pages for running the game and for the world, and the notes you opened last. Click a group's heading to fold it away.
 
-Below them are two views of the same tree. **Categories** groups articles by what they are; **Files** shows the vault's own folders, with the notes in them. Both work the same way: the arrow opens or closes an entry, its name opens its page, and hovering shows **+** to add something inside. In Files, hovering also shows the eye for players, and right-clicking a folder or note renames, moves or deletes it.
+Below them are two views of the same tree. **Categories** groups articles by what they are; **Files** shows the vault's own folders, with the notes in them. Both work the same way: the arrow opens or closes an entry, its name opens its page, and hovering shows **+** to add something inside. In Files, hovering also shows the eye for players, and right-clicking a folder or note renames, moves or deletes it, or duplicates a note.
 
 The sidebar follows the page you have open. In the Files tab it opens the folders around the note and scrolls to it; in the Categories tab it does the same for the note's category. It moves when you open another page, so you can still scroll away or close a folder in between.
 

@@ -27,7 +27,7 @@ type Drag =
 const linkSafe = (url: string | undefined) => (url && /^https?:\/\//i.test(url) ? url : null);
 
 /** A board to lay notes, words and pictures out on, saved as an Obsidian canvas. */
-export function Whiteboard(props: TableProps & { path: string; onRename: () => void; onDelete: () => void }) {
+export function Whiteboard(props: TableProps & { path: string; onRename: () => void; onDuplicate: () => void; onDelete: () => void }) {
   const { path, notes, files, ctx } = props;
   const [board, setBoard] = useState<Canvas | null>(null);
   const [failed, setFailed] = useState('');
@@ -413,6 +413,7 @@ export function Whiteboard(props: TableProps & { path: string; onRename: () => v
         )}
         <span className="wb-end">
           <span className="muted small" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : ''}</span>
+          <button type="button" className="quiet" onClick={() => void save().then(props.onDuplicate)}>Duplicate</button>
           <button type="button" className="quiet" onClick={() => void save().then(props.onDelete)}>Delete board…</button>
         </span>
       </header>
