@@ -5,12 +5,14 @@ import { fresh, gmParts, newId, type Part, type PartOf } from '../../../shared/m
 import type { Frontmatter } from '../../../shared/markdown';
 import { dieFor, FROM_WORLD, fromWorld, isPlain, numbered, readTable, withRows, writeTable, type RollTable, type TableRow, type WorldSource } from '../../../shared/tables';
 import type { TableProps } from '../tableParts';
-import { Area, Detail, Line, Order, TextSection } from './fields';
+import { Area, Detail, Line, Order, TextSection, useKept } from './fields';
 import type { Making } from './useMaker';
 
 const IDEA_NAMES: Partial<Record<IdeaKind, string>> = { rumour: 'Rumours', loot: 'Loot', trouble: 'Troubles', shop: 'Shops', want: 'What people want', secret: 'Secrets', work: 'Trades', custom: 'Customs' };
 const swap = (list: TableRow[], i: number, by: number) => list.map((r, n) => (n === i ? list[i + by] : n === i + by ? list[i] : r));
 type P = PartOf<'text'>;
+const cellsOf = (t: RollTable) => JSON.stringify([t.die, t.head, ...t.rows.flatMap((r) => [r.roll, r.text])].map((c) => c.trim()));
+const sameTable = (a: RollTable, b: RollTable) => cellsOf(a) === cellsOf(b);
 const EMPTY: RollTable = { die: 'd6', head: 'Result', rows: [] };
 
 export function TableForm(props: TableProps & { path: string; making: Making; data: Frontmatter }) {
@@ -18,10 +20,13 @@ export function TableForm(props: TableProps & { path: string; making: Making; da
   const { parts, edit, setField } = making;
   const gm = gmParts(parts);
   const at = parts.find((p): p is P => p.kind === 'text' && !!readTable(p.text));
-  const table = useMemo(() => (at ? readTable(at.text)! : EMPTY), [at]);
+  const written = useMemo(() => (at ? readTable(at.text)! : EMPTY), [at]);
+  // Cells are written without the space at their end, which is where the next word starts.
+  const [table, setTable] = useKept(written, sameTable);
   const [rolled, setRolled] = useState<{ total: number; row: number } | null>(null);
   const set = (next: RollTable, undoable?: string) => {
     setRolled(null);
+    setTable(next);
     edit((ps) => {
       if (at) return ps.map((p) => (p.id === at.id ? fresh(p as P, { text: writeTable((p as P).text, next) }) : p));
       const intro = ps.find((p): p is P => p.kind === 'text' && p.head === null);

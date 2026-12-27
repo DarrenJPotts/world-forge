@@ -111,8 +111,12 @@ function Reigns({ data, making }: { data: Frontmatter; making: Making }) {
 
 /** A section written as a list, one box for each line. */
 function RowsSection({ part, making, gm, one, idea }: { part: PartOf<'text'>; making: Making; gm: boolean; one: string; idea?: IdeaKind }) {
-  const rows = listRows(part.text) ?? [];
-  const set = (next: string[], undoable?: string) => changePart<PartOf<'text'>>(making.edit, part.id, (p) => fresh(p, { text: listText(next) }), undoable);
+  // The list is written without the space at the end of a line, which is where the next word starts.
+  const [rows, setRows] = useKept(listRows(part.text) ?? [], (x, y) => x.length === y.length && x.every((r, i) => r.trim() === y[i].trim()));
+  const set = (next: string[], undoable?: string) => {
+    setRows(next);
+    changePart<PartOf<'text'>>(making.edit, part.id, (p) => fresh(p, { text: listText(next) }), undoable);
+  };
   const swap = (i: number, by: number) => {
     const next = [...rows];
     [next[i], next[i + by]] = [next[i + by], next[i]];
