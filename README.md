@@ -332,7 +332,7 @@ Each is an SVG picture in your attachment folder with its design inside, so it s
 The drawings come from three places:
 
 - Worldforge's own: everything under **Detailed** and **Shapes**.
-- 109 shaded drawings by people at [Heraldicon](https://heraldicon.org), recoloured and simplified. Each has a licence of its own: public domain, [CC BY](https://creativecommons.org/licenses/by/4.0/) or [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). `shared/armsHeraldicon.json` lists the artist, the page, the licence and what it was made from for every one, and each keeps that licence here.
+- 110 shaded drawings by people at [Heraldicon](https://heraldicon.org), recoloured and simplified. Each has a licence of its own: public domain, [CC BY](https://creativecommons.org/licenses/by/4.0/) or [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). `shared/armsHeraldicon.json` lists the artist, the page, the licence and what it was made from for every one, and each keeps that licence here.
 - The plain ones, from [game-icons.net](https://game-icons.net) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 The maker shows the credit for a shield below it, and keeps it inside the picture. If you use the picture somewhere else, such as a PNG, give the credit there too. A shield with a CC BY-SA drawing on it has to be shared under that licence as well; the credit says so when it applies.
