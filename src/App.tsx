@@ -886,7 +886,7 @@ export default function App() {
         ) : view.kind === 'make' && ctx && index ? (
           <div className="workspace mode-read">
             <ErrorBoundary key={`${view.maker}:${view.path ?? ''}`} what={MAKER_NAMES[view.maker].many}>
-              <MakerPage {...toolProps(ctx, index)} maker={view.maker} path={view.path} onRename={(p) => startRename(p, false)} onDuplicate={(p) => void duplicate(p)} onNotice={setNotice} />
+              <MakerPage {...toolProps(ctx, index)} maker={view.maker} path={view.path} onPresent={(p) => void flush().then(() => openFloat(handoutHref(p)))} onExport={(n) => startExport(n.title, [itemOf(n)])} onRename={(p) => startRename(p, false)} onDuplicate={(p) => void duplicate(p)} onNotice={setNotice} />
             </ErrorBoundary>
           </div>
         ) : view.kind === 'arms' && ctx && index ? (

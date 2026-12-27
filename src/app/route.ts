@@ -59,7 +59,7 @@ export function parseHash(h = window.location.hash): Route {
   if (h.startsWith('#/folder/')) return { kind: 'folder', path: decodeURIComponent(h.slice(9)) };
   if (h.startsWith('#/handout/')) return { kind: 'handout', path: decodeURIComponent(h.slice(10)) };
   if (h.startsWith('#/board/')) return { kind: 'board', path: decodeURIComponent(h.slice(8)) };
-  const make = /^#\/make\/(path|item|quest|creature|encounter)(?:\/(.+))?$/.exec(h);
+  const make = /^#\/make\/(path|item|quest|creature|encounter|handout)(?:\/(.+))?$/.exec(h);
   if (make) return { kind: 'make', maker: make[1] as Maker, path: make[2] ? decodeURIComponent(make[2]) : undefined };
   if (h === '#/arms' || h.startsWith('#/arms/')) return { kind: 'arms', path: h.slice(7) ? decodeURIComponent(h.slice(7)) : undefined };
   const tool = h.slice(2);

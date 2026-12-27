@@ -275,6 +275,31 @@ export function setSheetText(raw: string, text: string): string {
   return `${raw.slice(0, at.start).trimEnd()}\n\n${text}${rest ? `\n\n${rest}` : '\n'}`;
 }
 
+const GM_HINT = '%% Who wrote it, what it hides, where the party finds it. Never on the handout. %%';
+const GM_HEAD_RE = /^(#{1,6})[^\n]*/;
+
+/** The GM's own notes under the text, for the form. Null when something players see comes after them. */
+export function gmText(raw: string): string | null {
+  const at = textSpan(raw);
+  const rest = at && raw.slice(at.end);
+  if (rest === null || stripHidden(rest, { secrets: true }).trim()) return null;
+  const text = rest.replace(GM_HEAD_RE, '').trim();
+  return text === GM_HINT ? '' : text;
+}
+
+export function setGmText(raw: string, text: string): string {
+  const at = textSpan(raw);
+  if (!at || gmText(raw) === null) return raw;
+  const head = GM_HEAD_RE.exec(raw.slice(at.end));
+  if (!head && !text.trim()) return raw;
+  const level = head ? head[1].length : 2;
+  // A heading as large as this one would end the hidden part, and put the rest on the sheet.
+  const kept = text.replace(/^(#{1,6})(?=\s)/gm, (h) => (h.length > level ? h : level < 6 ? '#'.repeat(level + 1) : `\\${h}`));
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const next = `${raw.slice(0, at.end).trimEnd()}\n\n${head ? head[0].trimEnd() : '## GM Notes'}\n${kept.trim() ? `\n${kept.trim()}\n` : ''}`;
+  return next.replace(/\r?\n/g, eol);
+}
+
 /** The parts of a note that players never get, as Markdown: secret blocks, GM sections and so on. */
 export function hiddenPart(raw: string): string {
   const { body } = splitFrontmatter(raw);
@@ -298,7 +323,7 @@ export function newHandout(styleId: string, text?: string): string {
   let raw = `---\ntype: handout\nstyle: ${style.id}\npublish: false\n---\n`;
   // Sample names and dates would be wrong on real text, so then only the seal comes along.
   for (const [k, v] of Object.entries(style.starter.fields ?? {})) if (!text || typeof v !== 'string' || k === 'seal') raw = setFrontmatterField(raw, k, v);
-  return `${raw}\n${text?.trim() || style.starter.body}\n\n## GM Notes\n\n%% Who wrote it, what it hides, where the party finds it. Never on the handout. %%\n`;
+  return `${raw}\n${text?.trim() || style.starter.body}\n\n## GM Notes\n\n${GM_HINT}\n`;
 }
 
 // ---------------------------------------------------------------------------

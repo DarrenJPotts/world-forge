@@ -12,7 +12,8 @@ import { isSecretHeading, secretFor, splitFrontmatter, type Frontmatter } from '
 import { SCENE_BOX, SCENE_BOX_RE } from './prep';
 import { isStatTable } from './statblock';
 
-export type Maker = 'path' | 'item' | 'quest' | 'creature' | 'encounter';
+/** A handout is kept whole: its form (shared/handout.ts) changes the text itself, not parts of it. */
+export type Maker = 'path' | 'item' | 'quest' | 'creature' | 'encounter' | 'handout';
 
 /** Text with the lines it was read from; a changed one has no `src`. */
 export interface Chunk {
@@ -735,7 +736,7 @@ export function sceneFlow(scenes: Pick<PartOf<'scene'>, 'head' | 'leads'>[]): Fl
 
 const details = (type: string, fields: string[]) => ['---', `type: ${type}`, 'publish: false', 'summary:', 'image:', ...fields, 'tags: []', '---', ''].join('\n');
 
-export const NEW_NOTE: Record<Maker, string> = {
+export const NEW_NOTE: Record<Exclude<Maker, 'handout'>, string> = {
   path: `${details('heroic-path', [])}\n**Type:**\n\n%% Who follows this path, and what they are like in a fight. %%\n\n${TIERS.map((t) => `#### ${t.name}\n`).join('\n')}`,
   item: `${details('item', ['item_type:', 'rarity:', 'owner:', 'creator:'])}\n%% What it looks like, and how it feels to hold. %%\n\n## Powers\n\n## Consequences\n\n%% What using it does to its bearer. Leave this empty for a harmless item. %%\n\n## History\n\n%% Where it has been. %%\n\n## GM Notes\n\n%% True properties and curses. Players never see this section. %%\n`,
   quest: `${details('quest', ['status: Rumour', 'quest_giver:', 'location:', 'started:', 'reward:', 'related: []'])}\n## The hook\n\n%% How the party hears of it, and why they should care. %%\n\n## Objective\n\n%% What they are asked to do, as they understand it. %%\n\n## Steps\n\n## Complications\n\n%% What goes wrong, who gets in the way, the clock that is ticking. %%\n\n## Rewards\n\n%% Pay, favours, items, knowledge, reputation. %%\n\n## Outcome\n\n%% What happened, once it is over. %%\n\n## GM Notes\n\n%% What is really going on, the twist, and what happens if the party never comes. Players never see this section. %%\n`,

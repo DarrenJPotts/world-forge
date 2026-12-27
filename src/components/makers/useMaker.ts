@@ -29,7 +29,7 @@ export function useMaker(path: string, maker: Maker, onError: (message: string) 
   const [state, setState] = useState<State | null>(null);
   const [back, setBack] = useState<{ what: string; state: State; details?: boolean } | null>(null);
   const [saved, setSaved] = useState('');
-  const raw = useMemo(() => (state ? writeParts(state.base, state.parts) : null), [state]);
+  const raw = useMemo(() => (!state ? null : maker === 'handout' ? state.base : writeParts(state.base, state.parts)), [state, maker]);
   const now = useRef({ raw, saved, sending: '' });
   now.current = { ...now.current, raw, saved };
   const tell = useRef({ onError, onSaved });

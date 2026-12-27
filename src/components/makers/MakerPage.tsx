@@ -1,7 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, makeHref, noteHref } from '../../api';
 import { parseFoe, partyOf, questsByState } from '../../../shared/campaign';
 import { setFrontmatterField } from '../../../shared/frontmatter';
+import { HANDOUT_STYLES, newHandout } from '../../../shared/handout';
 import { defaultFolder, renderArticlePage } from '../../../shared/layout';
 import { NEW_NOTE, TIERS, type Maker } from '../../../shared/makers';
 import { splitFrontmatter } from '../../../shared/markdown';
@@ -12,6 +13,7 @@ import { editNote, type TableProps } from '../tableParts';
 import { Names } from './fields';
 import { CreatureForm, CreatureTable, numbersLine } from './CreatureMaker';
 import { EncounterForm } from './EncounterMaker';
+import { HandoutCard, HandoutForm, StylePicker } from './HandoutMaker';
 import { ItemCard, ItemForm, ItemThumb } from './ItemMaker';
 import { AbilityNames, PathForm, PathTable } from './PathMaker';
 import { QuestForm } from './QuestMaker';
@@ -23,9 +25,10 @@ export const MAKER_NAMES: Record<Maker, { one: string; many: string; blurb: stri
   quest: { one: 'Quest', many: 'Quest builder', blurb: 'A quest as scenes, and what leads to what.', folder: 'Quests', type: 'quest' },
   creature: { one: 'Creature', many: 'Monsters', blurb: 'Creatures and their numbers, traits and attacks, ready for a fight.', folder: 'Bestiary', type: 'creature' },
   encounter: { one: 'Encounter', many: 'Encounters', blurb: 'Fights prepared ahead: who is there, who comes later, what is at stake, and roughly how hard it will be.', folder: 'Encounters', type: 'encounter' },
+  handout: { one: 'Handout', many: 'Handouts', blurb: 'Letters, book pages, wanted posters and other things to hand over, drawn as the thing itself.', folder: 'Handouts', type: 'handout' },
 };
 
-type Props = TableProps & { maker: Maker; path?: string; onRename: (path: string) => void; onDuplicate: (path: string) => void; onNotice: (text: string) => void };
+type Props = TableProps & { maker: Maker; path?: string; onPresent: (path: string) => void; onExport: (note: NoteMeta) => void; onRename: (path: string) => void; onDuplicate: (path: string) => void; onNotice: (text: string) => void };
 
 export function MakerPage(props: Props) {
   return <Names.Provider value={props.notes}>{props.path ? <Open {...props} path={props.path} /> : <Library {...props} />}</Names.Provider>;
@@ -42,6 +45,7 @@ function Open(props: Props & { path: string }) {
   const [side, setSide] = useState<'page' | 'card'>('page');
   const [show, setShow] = useState<'form' | 'page'>('form');
   const { raw } = making;
+  const view = useRef<HTMLDivElement>(null);
   const data = useMemo(() => splitFrontmatter(raw ?? '').data, [raw]);
   const html = useMemo(() => (meta && raw !== null ? renderArticlePage(meta, raw, ctx, { player: false, mentions: [] }).html : ''), [meta, raw, ctx]);
   const title = meta?.title ?? path.split('/').pop()!.replace(/\.md$/i, '');
@@ -69,8 +73,9 @@ function Open(props: Props & { path: string }) {
           {maker === 'quest' && <QuestForm {...form} title={title} />}
           {maker === 'creature' && <CreatureForm {...form} title={title} />}
           {maker === 'encounter' && <EncounterForm {...form} title={title} />}
+          {maker === 'handout' && meta && <HandoutForm {...form} meta={meta} view={view} />}
         </div>
-        <div className="mk-view">
+        <div className="mk-view" ref={view}>
           {maker === 'item' && (
             <div className="segmented" role="group" aria-label="Show it as">
               <button type="button" className={side === 'page' ? 'active' : ''} onClick={() => setSide('page')}>Page</button>
@@ -154,6 +159,7 @@ function Library(props: Props) {
                       </div>
                     </>
                   )}
+                  {maker === 'handout' && <HandoutCard note={n} href={open(n)} ctx={ctx} />}
                   {maker === 'creature' && (
                     <>
                       <a href={open(n)}>{n.title}</a>
@@ -187,9 +193,10 @@ function Library(props: Props) {
 }
 
 /** Makes a new one, or opens a note already written as one. */
-function Start({ maker, notes, mine, onError, onUploaded }: Props & { mine: NoteMeta[] }) {
+function Start({ maker, notes, ctx, mine, onError, onUploaded }: Props & { mine: NoteMeta[] }) {
   const about = MAKER_NAMES[maker];
   const [name, setName] = useState('');
+  const [style, setStyle] = useState(HANDOUT_STYLES[0].id);
   const [folder, setFolder] = useState<string | null>(null);
   const [error, setError] = useState('');
   const folders = useMemo(() => [...new Set(notes.map((n) => n.path.split('/').slice(0, -1).join('/')).filter(Boolean))].sort(), [notes]);
@@ -205,7 +212,7 @@ function Start({ maker, notes, mine, onError, onUploaded }: Props & { mine: Note
     const where = (folder ?? usual).replace(/\\/g, '/').split('/').map(safeFileName).filter(Boolean).join('/');
     const path = `${where ? `${where}/` : ''}${file}.md`;
     try {
-      await api.create(path, NEW_NOTE[maker]);
+      await api.create(path, maker === 'handout' ? newHandout(style) : NEW_NOTE[maker]);
       await onUploaded();
       window.location.hash = makeHref(maker, path);
     } catch (err) {
@@ -213,7 +220,7 @@ function Start({ maker, notes, mine, onError, onUploaded }: Props & { mine: Note
     }
   };
   // Notes that could be one but don't say so.
-  const others = useMemo(() => (maker === 'path' ? [] : notes.filter((n) => !n.type && !n.drawing && !isArchived(n.path)).sort((a, b) => a.title.localeCompare(b.title))), [notes, maker]);
+  const others = useMemo(() => (maker === 'path' || maker === 'handout' ? [] : notes.filter((n) => !n.type && !n.drawing && !isArchived(n.path)).sort((a, b) => a.title.localeCompare(b.title))), [notes, maker]);
   const adopt = async (title: string) => {
     const n = others.find((x) => x.path === title);
     if (!n) return;
@@ -227,6 +234,7 @@ function Start({ maker, notes, mine, onError, onUploaded }: Props & { mine: Note
   };
   return (
     <form className="mk-start" onSubmit={make}>
+      {maker === 'handout' && <StylePicker value={style} onChange={setStyle} ctx={ctx} />}
       <label className="mk-line wide"><span>New {about.one.toLowerCase()}</span><input value={name} onChange={(e) => (setName(e.target.value), setError(''))} placeholder="Its name" /></label>
       <label className="mk-line"><span>Folder</span><input value={folder ?? usual} list="mk-folders" onChange={(e) => setFolder(e.target.value)} /></label>
       <datalist id="mk-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>

@@ -410,6 +410,7 @@ export function Sidebar(props: {
               ['#/make/quest', 'Quest builder'],
               ['#/make/creature', 'Monsters'],
               ['#/make/encounter', 'Encounters'],
+              ['#/make/handout', 'Handouts'],
               ['#/arms', 'Coats of arms'],
             ])}
             {navGroup('world', 'World', [

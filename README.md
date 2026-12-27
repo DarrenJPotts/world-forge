@@ -7,7 +7,7 @@ A local-first worldbuilding wiki for game masters. You write in plain Markdown, 
 - **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins, travel distances and days.
 - **The web of the world**: every note and tie as a graph you can drill into, with factions, plus whole family trees.
 - **At the table**: a session screen, a separate screen for your players, and showing them notes, pictures and map pins as you play.
-- **Makers**: forms for heroic paths, items, quests, monsters and encounters, with the finished page beside you as you fill them in, and a maker for coats of arms.
+- **Makers**: forms for heroic paths, items, quests, monsters, encounters and handouts, with the finished page beside you as you fill them in, and a maker for coats of arms.
 - **Nothing lost**: earlier versions of every note, and a daily copy of the vault.
 - **Player view**: one toggle shows exactly what players will see.
 - **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
@@ -232,7 +232,7 @@ The editor shows the note formatted as you type, the way Obsidian's live preview
 
 ### Handouts
 
-A handout is a note drawn as the thing itself: a letter, book page, torn journal page, wanted poster, newspaper, royal decree, telegram or short note. Make one with **+ New** and the *Handout* template, or select text in the editor and click **Make handout**. You can also ask the assistant: "Write a letter from the miller warning the party about the mill, as a handout."
+A handout is a note drawn as the thing itself: a letter, book page, torn journal page, wanted poster, newspaper, royal decree, telegram or short note. Make one under **Make → Handouts**, where you choose the kind of sheet from pictures and get the form beside the finished sheet, with a box for notes only you see. You can also use **+ New** and the *Handout* template, or select text in the editor and click **Make handout**. You can also ask the assistant: "Write a letter from the miller warning the party about the mill, as a handout."
 
 Only the words go in the note. The options above the sheet set how it looks: the writing, paper edges (clean, torn or burnt), a wax seal with a letter in it, stains, a picture, and the heading, date and signature. They are saved as frontmatter:
 
@@ -308,7 +308,7 @@ A faction's note can have a goal, a track of how far along it is, and a list of 
 
 ### Making paths, items, quests, monsters and encounters
 
-**Heroic paths**, **Items**, **Quest builder**, **Monsters** and **Encounters** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.
+**Heroic paths**, **Items**, **Quest builder**, **Monsters**, **Encounters** and **Handouts** are in the sidebar under **Make**. Each lists the ones you have and makes new ones. Open one and you get a form with the finished page beside it. It saves as you go, into an ordinary note, and only the lines you change are touched, so you can keep writing the same note by hand or in Obsidian. Notes already written as one have an **Open in the … maker** button above the page.
 
 - **Heroic paths**: the Dedicated Passive, Novice, Journeyman and Master tiers, each with its abilities, willpower costs, ranges and limits. It points out what is missing, such as an ability with no cost. **Compare** puts every path side by side. Tick which tiers each character has under **Who follows it**: that is written in the character's own note (`heroic_paths:`), where only one path at a time can be the dedicated one. A note is a path if it says `type: heroic-path`, or has headings for Novice and Journeyman or Master.
 - **Items**: powers with their costs, consequences or trials to mark off, who holds it and what it is. Tick **Hidden from players** on a power to keep it in a `:::secret` block until it is found out. **Card** shows the item as a card to print, save or copy as a picture. Hidden powers and GM sections are never on it.

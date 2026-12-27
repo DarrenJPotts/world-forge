@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HANDOUT_STYLES, handoutSettings, hiddenPart, newHandout, rangeCovers, transliterate } from '../shared/handout';
+import { gmText, HANDOUT_STYLES, handoutSettings, hiddenPart, newHandout, rangeCovers, setGmText, setSheetText, sheetText, transliterate } from '../shared/handout';
 import { renderArticlePage, renderHandout, type PageContext } from '../shared/layout';
 import { splitFrontmatter } from '../shared/markdown';
 import type { NoteMeta } from '../shared/types';
@@ -120,4 +120,31 @@ test('font files are picked by the characters they cover', () => {
   assert.equal(rangeCovers('U+16A0-16EA', 'abc'), false);
   assert.equal(rangeCovers('U+16??', 'ᚠ'), true);
   assert.equal(rangeCovers('', 'x'), true);
+});
+
+test('the maker’s box of GM notes writes under the text, and never onto the sheet', () => {
+  const start = newHandout('letter');
+  // The hint a new one comes with is not something the GM wrote.
+  assert.equal(gmText(start), '');
+  const one = setGmText(start, 'Orla wrote it.\n\n## Clue\nThe ink is blood.\n# Bigger');
+  assert.equal(sheetText(one), sheetText(start));
+  assert.equal(gmText(one), 'Orla wrote it.\n\n### Clue\nThe ink is blood.\n### Bigger');
+  const sheet = renderHandout(meta, one, ctx);
+  for (const word of ['Orla', 'Clue', 'blood', 'Bigger']) assert.ok(!sheet.includes(word), word);
+  // Changing the words keeps the notes, and the other way round.
+  assert.equal(gmText(setSheetText(one, 'New words')), gmText(one));
+  assert.equal(setGmText(one, gmText(one)!), one);
+  assert.equal(gmText(setGmText(one, '')), '');
+});
+
+test('GM notes: one without them gets a heading, and one laid out another way is left alone', () => {
+  const bare = '---\ntype: handout\n---\n\nMeet me.\n';
+  assert.equal(setGmText(bare, ' '), bare);
+  assert.equal(setGmText(bare, 'A trap'), '---\ntype: handout\n---\n\nMeet me.\n\n## GM Notes\n\nA trap\n');
+  assert.equal(setGmText(bare.replace(/\n/g, '\r\n'), 'A\ntrap'), '---\r\ntype: handout\r\n---\r\n\r\nMeet me.\r\n\r\n## GM Notes\r\n\r\nA\r\ntrap\r\n');
+  assert.equal(renderHandout(meta, setGmText(bare.replace('Meet me.', 'Meet me.\n\n###### GM'), '# Trap'), ctx).includes('Trap'), false);
+  // Something players see comes after the hidden part.
+  const mixed = `${bare}\n## GM Notes\nA trap\n\n## Postscript\nBring gold.\n`;
+  assert.equal(gmText(mixed), null);
+  assert.equal(setGmText(mixed, 'x'), mixed);
 });
