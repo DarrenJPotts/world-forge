@@ -1,0 +1,15 @@
+{
+  "id": "worldforge-codex",
+  "title": "Worldforge for Campaign Codex",
+  "description": "Makes Campaign Codex sheets from a file saved by Worldforge, and updates them when you import it again.",
+  "version": "1.0.0",
+  "authors": [{ "name": "Darren Potts" }],
+  "compatibility": { "minimum": "13" },
+  "relationships": {
+    "requires": [{ "id": "campaign-codex", "type": "module", "compatibility": { "minimum": "7.1.0" } }]
+  },
+  "esmodules": ["scripts/main.js"],
+  "url": "https://github.com/DarrenJPotts/world-forge",
+  "manifest": "https://raw.githubusercontent.com/DarrenJPotts/world-forge/main/foundry/worldforge-codex/module.json",
+  "download": "https://raw.githubusercontent.com/DarrenJPotts/world-forge/main/foundry/worldforge-codex.zip"
+}

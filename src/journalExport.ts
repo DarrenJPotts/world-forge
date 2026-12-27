@@ -6,9 +6,11 @@
 import { api } from './api';
 import { handoutPng } from './handoutImage';
 import { isHandout } from '../shared/handout';
+import { codexFileName, codexKind, codexLink, codexLinks, codexPicture, pictureName, widePlaces, type CodexFile, type CodexObjective, type CodexSheet } from '../shared/foundryCodex';
+import { questState } from '../shared/campaign';
 import { inlineRoll, journalData, journalFileName, journalId, pageLink, type JournalPage } from '../shared/journal';
 import { renderHandout, type PageContext } from '../shared/layout';
-import { escapeHtml, type RenderEnv } from '../shared/markdown';
+import { escapeHtml, splitFrontmatter, type RenderEnv } from '../shared/markdown';
 import { renderArticle } from '../shared/render';
 import { hasStats, renderStatBlock, renderStatFence } from '../shared/statblock';
 import type { NoteMeta } from '../shared/types';
@@ -28,6 +30,8 @@ interface Options {
   /** Keep what players must not see, in Foundry's secret blocks. */
   gm: boolean;
   pictures: boolean;
+  /** For Campaign Codex: links any sheet can be found by, and pictures kept apart from the text. */
+  codex?: { keep: (dataUrl: string) => string };
 }
 
 const LINK = 'wf-note:';
@@ -129,7 +133,8 @@ async function foundryHtml(html: string, key: string, inside: Set<string>, opts:
       } else if (tag === 'a') {
         const href = el.getAttribute('href') ?? '';
         const note = href.startsWith(LINK) ? href.slice(LINK.length) : null;
-        if (note && inside.has(note)) parent.append(pageLink(note, el.textContent ?? ''));
+        if (note && opts.codex) parent.append(codexLink(note, el.textContent ?? ''));
+        else if (note && inside.has(note)) parent.append(pageLink(note, el.textContent ?? ''));
         else if (/^(https?:|mailto:)/i.test(href)) {
           const a = doc.createElement('a');
           a.setAttribute('href', href);
@@ -140,7 +145,8 @@ async function foundryHtml(html: string, key: string, inside: Set<string>, opts:
         if (!opts.pictures) continue;
         try {
           const img = doc.createElement('img');
-          img.setAttribute('src', await picture(el.getAttribute('src') ?? ''));
+          const src = await picture(el.getAttribute('src') ?? '');
+          img.setAttribute('src', opts.codex ? opts.codex.keep(src) : src);
           img.setAttribute('alt', el.getAttribute('alt') ?? '');
           for (const k of ['width', 'height']) if (/^\d+$/.test(el.getAttribute(k) ?? '')) img.setAttribute(k, el.getAttribute(k)!);
           if (el.dataset.portrait) img.setAttribute('style', PORTRAIT);
@@ -206,7 +212,8 @@ async function notePage(item: ExportItem, raw: string, ctx: PageContext, inside:
   const isMap = item.meta?.type === 'map';
   // The picture of a map has no fog on it, so players would get all of it.
   const fogged = isMap && a.data.fog === true;
-  if (a.imageUrl && !(fogged && player)) {
+  // A Codex sheet has a place of its own for its picture.
+  if (a.imageUrl && !opts.codex && !(fogged && player)) {
     const img = `<img src="${escapeHtml(a.imageUrl)}" alt="${escapeHtml(item.name)}"${isMap ? '' : ' data-portrait="1"'}>`;
     parts.push(fogged ? `<aside class="secret"><p>${img}</p></aside>` : isMap ? `<p>${img}</p>` : img);
   }
@@ -222,7 +229,7 @@ async function notePage(item: ExportItem, raw: string, ctx: PageContext, inside:
   parts.push(a.html);
   const html = parts.join('\n');
   // A note players can't see at all is a secret from top to bottom.
-  const hidden = opts.gm && item.meta && (!item.meta.publish || item.meta.gm);
+  const hidden = opts.gm && !opts.codex && item.meta && (!item.meta.publish || item.meta.gm);
   return foundryHtml(hidden ? `<aside class="secret">${html}</aside>` : html, item.key, inside, opts, missed);
 }
 
@@ -266,11 +273,79 @@ export async function exportPages(items: ExportItem[], ctx: PageContext, opts: O
   return { pages, missed };
 }
 
-export function saveJournal(name: string, pages: JournalPage[]) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(journalData(name, pages), null, 1)], { type: 'application/json' }));
+/** Notes as Campaign Codex sheets. What players may read and what only the GM may are made apart from each other. */
+export async function exportCodex(name: string, items: ExportItem[], ctx: PageContext, opts: { gm: boolean; pictures: boolean }, onStep?: (done: number) => void): Promise<{ file: CodexFile; missed: string[] }> {
+  const wide = widePlaces(ctx.notes ?? []);
+  const missed: string[] = [];
+  const pictures: CodexFile['pictures'] = {};
+  const keep = (src: string) => {
+    const file = pictureName(src);
+    if (!file) return src;
+    pictures[file] = src;
+    return codexPicture(file);
+  };
+  const sheets: CodexSheet[] = [];
+  for (const item of items) {
+    onStep?.(sheets.length);
+    const meta = item.meta;
+    if (!meta || !codexKind(meta, wide)) continue;
+    const raw = await api.read(item.key);
+    const { data } = splitFrontmatter(raw);
+    const kind = codexKind(meta, wide, data.location_type)!;
+    const none = new Set<string>();
+    const info = await notePage(item, raw, ctx, none, { gm: false, pictures: opts.pictures, codex: { keep } }, missed);
+    const notes = opts.gm ? secretsOf(await notePage(item, raw, ctx, none, { gm: true, pictures: opts.pictures, codex: { keep } }, [])) : '';
+    let image: string | null = null;
+    const art = opts.pictures ? ctx.fileUrl(meta.image) ?? ctx.fileUrl(meta.arms ?? null) : null;
+    if (art) {
+      const src = await picture(art).catch(() => (missed.push(item.name), null));
+      image = src && (pictureName(src) ? keep(src).replace(/^[^:]+:/, '') : null);
+    }
+    sheets.push({
+      key: item.key,
+      kind,
+      name: item.name,
+      visible: meta.publish && !meta.gm,
+      info,
+      notes,
+      image,
+      links: codexLinks(meta, data, ctx.lookup),
+      ...(kind === 'quest' ? { quest: { state: questState(data.status), objectives: [...objectivesOf(info, true), ...objectivesOf(notes, false)] } } : {}),
+    });
+  }
+  return { file: { format: 'worldforge-codex', version: 1, name, sheets, pictures }, missed };
+}
+
+const inBox = (html: string) => {
+  const box = document.implementation.createHTMLDocument('').createElement('div');
+  box.innerHTML = html;
+  return box;
+};
+/** Only what is in secret blocks, without the blocks. */
+function secretsOf(html: string): string {
+  return [...inBox(html).querySelectorAll('section.secret')]
+    .filter((s) => !s.parentElement?.closest('section.secret'))
+    .map((s) => s.innerHTML.trim())
+    .filter(Boolean)
+    .join('\n<hr>\n');
+}
+/** Tick boxes, as the steps of a quest. */
+const objectivesOf = (html: string, visible: boolean): CodexObjective[] =>
+  [...inBox(html).querySelectorAll('li')].flatMap((li) => {
+    const own = li.cloneNode(true) as HTMLElement;
+    own.querySelectorAll('ul, ol').forEach((l) => l.remove());
+    const m = /^\s*([☑☐])\s*([\s\S]+)$/.exec((own.textContent ?? '').replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, '$1'));
+    return m ? [{ text: m[2].replace(/\s+/g, ' ').trim(), done: m[1] === '☑', visible }] : [];
+  });
+
+export const saveJournal = (name: string, pages: JournalPage[]) => saveJson(journalFileName(name), JSON.stringify(journalData(name, pages), null, 1));
+export const saveCodex = (file: CodexFile) => saveJson(codexFileName(file.name), JSON.stringify(file));
+
+function saveJson(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = journalFileName(name);
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -440,7 +440,7 @@ stats:
 
 ### Export to Foundry
 
-**Export to Foundry** is on every note and handout, on folder pages, and on a session's recap on the campaign page (**Export recap**). It saves a journal file that Foundry reads by itself, with no module to install:
+**Export to Foundry** is on every note and handout, on folder pages, on the World overview for everything at once, and on a session's recap on the campaign page (**Export recap**). It saves a journal file that Foundry reads by itself, with no module to install:
 
 1. In Foundry's Journal tab, create a journal entry (any name).
 2. Right-click it, choose **Import Data**, and pick the file. This replaces what was in that entry.
@@ -453,6 +453,30 @@ stats:
 - **Copy HTML** copies one note, to paste into a journal page you already have.
 
 It is a copy, so export again after changing a note. Table Companion 0.8 has a **Handouts** tab that shows players the imported journals they may read.
+
+#### Campaign Codex
+
+With the [Campaign Codex](https://campaigncodex.wgtngm.com) module (7.1 or later), choose **Campaign Codex sheets** in the same dialog. This needs a small add-on in Foundry, once: in the setup screen choose **Install Module**, paste the address below, and turn on **Worldforge for Campaign Codex** in your world.
+
+`https://raw.githubusercontent.com/DarrenJPotts/world-forge/main/foundry/worldforge-codex/module.json`
+
+Then choose **Import from Worldforge** in Foundry's Journal tab and pick the file.
+
+| In Worldforge | In Codex |
+| --- | --- |
+| Character | NPC |
+| Organization | Faction |
+| Settlement, location | Location |
+| A region or country, a location of such a kind (`location_type: Kingdom`), or one that other places name as their `region` | Region |
+| Building | Entry |
+| Quest | Quest, with its tick boxes as objectives |
+
+- **Links** come from the details: where somebody lives, allies, family and members, what a place lies in, who gave a quest. Relationships only the GM knows are not made into links. They stay in the text of the GM's notes.
+- **Secrets** go on the sheet's **GM Notes** page, and what players may read goes on its first page. Every sheet starts closed to players. While importing you can open the ones whose articles players can read, and an article you hide later is closed again.
+- **Importing again** updates the same sheets. What you changed in Foundry (text, picture, how a quest stands) is kept and listed, unless you tick **Replace what I changed in Foundry**. Shops' stock, rewards and links you made or removed there are never touched. A note that was renamed or moved in Worldforge counts as a new one.
+- Pictures are stored in the world's folder, under `worldforge`.
+
+The add-on is in `foundry/worldforge-codex`. After changing it, raise its version and run `npm run foundry:pack`.
 
 ### Quick switcher
 

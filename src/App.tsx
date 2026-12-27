@@ -671,6 +671,8 @@ export default function App() {
     startExport(node.label, all(node).filter((n) => !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix)).map(itemOf));
   };
 
+  const exportWorld = () => index && startExport(campaignTitle, index.notes.filter((n) => !n.drawing && !n.path.toLowerCase().startsWith(templatesPrefix)).map(itemOf));
+
   const dirty = !!doc && doc.text !== doc.saved;
   const showingNote = view.kind === 'note';
   if (view.kind === 'screen') return <ScreenPage notes={index?.notes ?? []} ctx={ctx} />;
@@ -923,6 +925,11 @@ export default function App() {
           </div>
         ) : !showingNote && pageHtml ? (
           <div className="workspace mode-read page-with-tools">
+            {view.kind === 'world' && !playerView && (
+              <div className="page-tools">
+                <button onClick={exportWorld} title="Save every article for Foundry, as a journal or as Campaign Codex sheets">Export to Foundry</button>
+              </div>
+            )}
             {(view.kind === 'category' || view.kind === 'folder') && !playerView && categoryNode && (
               <div className="page-tools">
                 {!categoryNode.folder && categoryNode.type && <button onClick={() => setNewNote({ title: '', type: categoryNode.type! })}>+ New article here</button>}
