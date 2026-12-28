@@ -374,7 +374,8 @@ In any of the text boxes, type `[[` to link another note.
 
 **Coats of arms**, under **Make**, designs shields for houses, orders, towns and people. Start one there, or with **+ Coat of arms** above a faction, settlement or character.
 
-- **The field**: one colour, or divided in any of 17 ways, in heraldic colours, furs or a colour of your own.
+- **The field**: one colour, or divided in any of 17 ways, in heraldic colours or a colour of your own.
+- **Patterns**: any colour, on the field, a band or a charge, can have one of 19 patterns on it: ermine, vair, checks, stripes, waves, lattice, bricks, scales, stars, lilies, scrollwork and more. Choose both its colours and its size.
 - **Charges**: about 390 drawings to search (beasts, birds, plants, weapons, buildings…), or a picture of your own. Choose how many, where, and their colours; drag them about on the shield. The detailed ones, first in each group, are shaded and have up to four colours each: a griffin's body, its wings, and its beak and claws.
 - **Bands**: chiefs, chevrons, crosses, borders and the rest, with straight, wavy or battlemented edges, and charges on them.
 - **Finish**: smooth, battered or cloth, in worn or bright colours or as an ink drawing. Something can go above the shield, and a motto below.

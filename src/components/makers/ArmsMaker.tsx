@@ -3,8 +3,8 @@ import { api, armsApi, armsHref, noteHref } from '../../api';
 import { startArms, svgUrl } from '../../arms';
 import { unsaved } from '../../unsaved';
 import {
-  BANDS, blazon, chargeAt, creditsOf, CUTS, FINISHES, hardToSee, LINES, lookupIn, markId, newArms, newBand, newCharge, paintName, PALETTES, pictureBox, PLACES, readArms, renderArms, renderDrawing, SHAPES, startPaints, surprise, TINCTURES, WAYS,
-  type Arms, type Band, type Charge, type LineId, type Lookup, type Mark, type Paint,
+  BANDS, blazon, chargeAt, creditsOf, CUTS, FINISHES, hardToSee, isMetal, LINES, lookupIn, markId, newArms, newBand, newCharge, paintName, PALETTES, patterned, patternOf, PATTERNS, pictureBox, PLACES, readArms, renderArms, renderDrawing, SHAPES, startPaints, surprise, TINCTURES, withPattern, WAYS,
+  type Arms, type Band, type Charge, type LineId, type Lookup, type Mark, type Paint, type PatternSize,
 } from '../../../shared/arms';
 import { DRAWN, loadBorrowed, type Drawing } from '../../../shared/armsDrawn';
 import { setFrontmatterField } from '../../../shared/frontmatter';
@@ -327,8 +327,7 @@ function Open(props: Props & { path: string }) {
 const clear = (arms: Arms, place = 'field'): Paint => {
   const { cut } = arms.field;
   const paints = place === 'right' ? [arms.field.paints[1]] : place === 'left' ? [arms.field.paints[0]] : arms.field.paints;
-  const metal = (p: Paint) => ['or', 'argent', 'ermine', 'erminois'].includes(p);
-  return metal(paints[0]) && (cut === 'plain' || metal(paints[1] ?? paints[0])) ? 'gules' : paints[0] === 'or' ? 'argent' : 'or';
+  return isMetal(paints[0]) && (cut === 'plain' || isMetal(paints[1] ?? paints[0])) ? 'gules' : [paints[0], patternOf(paints[0])?.base].includes('or') ? 'argent' : 'or';
 };
 
 /** On a shield split down the middle, the half that is still empty. */
@@ -406,7 +405,7 @@ function Ground({ arms, change, drawings, lookup }: { arms: Arms; change: Change
   // Enough colours for the way it is cut, all different: silver beside a colour, blue beside gold or silver.
   const filled = (count: number, from = field.paints): Paint[] => {
     const out = from.slice(0, count);
-    for (const p of ['or', 'argent'].includes(out[0]) ? ['azure', 'gules', 'argent', 'or', 'sable'] : ['argent', 'gules', 'azure', 'or', 'sable']) if (out.length < count && !out.includes(p)) out.push(p);
+    for (const p of isMetal(out[0]) ? ['azure', 'gules', 'argent', 'or', 'sable'] : ['argent', 'gules', 'azure', 'or', 'sable']) if (out.length < count && !out.includes(p)) out.push(p);
     return out;
   };
   const plain = bare(arms);
@@ -584,19 +583,19 @@ function Pop({ button, className, children }: { button: (open: boolean, toggle: 
 
 const SWATCHES = new Map<string, string>();
 /** How a paint looks: its colour, or a scrap of its pattern. */
-function swatch(paint: Paint, palette: string): CSSProperties {
+function swatch(paint: Paint, palette: string, zoom = 170): CSSProperties {
   if (paint === 'counter') return { background: 'linear-gradient(135deg, #ddd 50%, #333 50%)' };
   const p = PALETTES.find((x) => x.id === palette)!;
   const flat = paint.startsWith('#') ? paint : palette === 'ink' ? undefined : p.colours[paint];
   if (flat) return { background: flat };
   const key = `${palette}:${paint}`;
+  // Dragging about in the colour chooser passes through hundreds.
+  if (SWATCHES.size > 600) SWATCHES.clear();
   if (!SWATCHES.has(key)) SWATCHES.set(key, svgUrl(renderArms({ ...newArms(), shape: 'banner', palette, finish: 'smooth', field: { cut: 'plain', paints: [paint], line: 'straight', count: 6 } }, lookupIn(), { design: false })));
-  return { background: `url("${SWATCHES.get(key)}") center / 170%` };
+  return { background: `url("${SWATCHES.get(key)}") center / ${zoom}%` };
 }
 
 function PaintPick({ label, value, palette, onPick, counter }: { label: string; value: Paint; palette: string; onPick: (p: Paint) => void; counter?: boolean }) {
-  const all = [...TINCTURES.map((t) => t.id), ...(counter ? ['counter'] : [])];
-  const now = PALETTES.find((x) => x.id === palette)!.colours[value] ?? (value.startsWith('#') ? value : '#888888');
   return (
     <Pop
       className="ar-paints"
@@ -606,15 +605,42 @@ function PaintPick({ label, value, palette, onPick, counter }: { label: string; 
         </button>
       )}
     >
-      {(close) => (
-        <>
-          {all.map((p) => (
-            <button key={p} type="button" className={p === value ? 'active' : ''} onClick={() => (onPick(p), close())}><i style={swatch(p, palette)} />{paintName(p, true)}</button>
-          ))}
-          <label><input type="color" value={now} onChange={(e) => onPick(e.target.value)} /> Your own colour</label>
-        </>
-      )}
+      {(close) => <PaintPanel value={value} palette={palette} counter={counter} onPick={onPick} close={close} />}
     </Pop>
+  );
+}
+
+const COLOURS = TINCTURES.filter((t) => t.kind !== 'fur').map((t) => t.id);
+const SIZES: { id: PatternSize; name: string }[] = [{ id: 's', name: 'Small' }, { id: 'm', name: 'Medium' }, { id: 'l', name: 'Large' }];
+
+/** A colour, with or without a pattern on it. With one, the colours below are for whichever of its two is chosen. */
+function PaintPanel({ value, palette, counter, onPick, close }: { value: Paint; palette: string; counter?: boolean; onPick: (p: Paint) => void; close: () => void }) {
+  const [part, setPart] = useState<'base' | 'mark'>('mark');
+  const had = patternOf(value);
+  const now = had ? had[part] : value;
+  const pick = (c: Paint) => onPick(had ? patterned({ ...had, [part]: c }) : c);
+  return (
+    <>
+      <div className="ar-patterns" role="group" aria-label="Pattern">
+        <button type="button" className={had ? '' : 'active'} aria-pressed={!had} title="No pattern" aria-label="No pattern" onClick={() => had && onPick(had.base)}><i style={swatch(had?.base ?? value, palette)} /></button>
+        {PATTERNS.map((p) => {
+          const on = had?.pattern === p.id;
+          return <button key={p.id} type="button" className={on ? 'active' : ''} aria-pressed={on} title={p.name} aria-label={p.name} onClick={() => (onPick(withPattern(value, p.id)), !had && setPart('mark'))}><i style={swatch(withPattern(value, p.id), palette, 260)} /></button>;
+        })}
+      </div>
+      {had && (
+        <div className="ar-two">
+          {(['base', 'mark'] as const).map((k) => (
+            <button key={k} type="button" className={k === part ? 'active' : ''} aria-pressed={k === part} onClick={() => setPart(k)}><i style={swatch(had[k], palette)} /><span><small>{k === 'base' ? 'Behind' : 'Pattern'}</small>{paintName(had[k], true)}</span></button>
+          ))}
+          <button type="button" onClick={() => onPick(patterned({ ...had, base: had.mark, mark: had.base }))}>Swap</button>
+          <div className="segmented" role="group" aria-label="Size of the pattern">{SIZES.map((s) => <button key={s.id} type="button" className={s.id === had.size ? 'active' : ''} aria-pressed={s.id === had.size} onClick={() => onPick(patterned({ ...had, size: s.id }))}>{s.name}</button>)}</div>
+        </div>
+      )}
+      {COLOURS.map((c) => <button key={c} type="button" className={c === now ? 'active' : ''} aria-pressed={c === now} onClick={() => (pick(c), !had && close())}><i style={swatch(c, palette)} />{paintName(c, true)}</button>)}
+      {counter && <button type="button" className={value === 'counter' ? 'wide active' : 'wide'} onClick={() => (onPick('counter'), close())}><i style={swatch('counter', palette)} />{paintName('counter', true)}</button>}
+      <label><input type="color" value={PALETTES.find((x) => x.id === palette)!.colours[now] ?? (now.startsWith('#') ? now : '#888888')} onChange={(e) => pick(e.target.value)} /> Your own colour</label>
+    </>
   );
 }
 

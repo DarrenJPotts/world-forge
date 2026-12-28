@@ -5,7 +5,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
-import { BANDS, blazon, chargeAt, creditsOf, CUTS, hardToSee, isArms, LINES, lookupIn, makeArms, newArms, newBand, newCharge, PLACES, readArms, renderArms, SHAPES, startPaints, surprise, WAYS, type Arms } from '../shared/arms';
+import { PATTERNS, patterned, patternOf, paintName, withPattern, BANDS, blazon, chargeAt, creditsOf, CUTS, hardToSee, isArms, LINES, lookupIn, makeArms, newArms, newBand, newCharge, PLACES, readArms, renderArms, SHAPES, startPaints, surprise, WAYS, type Arms } from '../shared/arms';
 import { DRAWN, loadBorrowed } from '../shared/armsDrawn';
 import { renderArticle } from '../shared/render';
 import { createApp } from '../server/app';
@@ -86,6 +86,38 @@ test('it is described the way a herald would', () => {
   assert.equal(blazon(harrow(), lookup), 'Per pale Azure and Argent, to dexter a tower Argent, gate and window Sable, to sinister an uprooted tree Gules, trunk and roots brown.');
   const a: Arms = { ...newArms(), field: { ...newArms().field, paints: ['gules'] }, marks: [{ ...newBand('chevron', 'or'), line: 'engrailed' }, { ...newCharge('star', ['argent']), count: 3 }] };
   assert.match(blazon(a, lookup), /^Gules, a chevron engrailed Or between three \w+ Argent\.$/);
+});
+
+test('any two colours go in any pattern, small or large, and are kept', () => {
+  const on = (paint: string): Arms => ({ ...harrow(), palette: 'worn', field: { ...newArms().field, paints: [paint] } });
+  for (const p of PATTERNS) for (const size of ['s', 'm', 'l'] as const) for (const [base, mark] of [['gules', 'or'], ['#123456', 'vert']]) {
+    const paint = patterned({ pattern: p.id, base, mark, size });
+    assert.deepEqual(patternOf(paint), { pattern: p.id, base, mark, size });
+    for (const palette of ['worn', 'ink']) {
+      const svg = renderArms({ ...on(paint), palette }, lookup);
+      assert.doesNotMatch(svg, /NaN|undefined/);
+      assert.equal(readArms(svg)!.field.paints[0], paint);
+      // What it is filled with is there, by a name that is safe in an address.
+      const id = /fill="url\(#([^)]+)\)"/.exec(svg)![1];
+      assert.match(id, /^[\w-]+$/);
+      assert.ok(svg.includes(`<pattern id="${id}"`), id);
+    }
+  }
+  for (const bad of ['vair/argent', 'vair/argent/ermine', 'vair/argent/"><script>', 'nope/or/gules', 'vair/or/gules/x', 'vair/or/gules/s/s', 'constructor']) assert.equal(patternOf(bad), null, bad);
+  assert.deepEqual(makeArms(on('vair/or/url(#x)'))!.field.paints, ['argent']);
+});
+
+test('a pattern keeps the colour it is put on, and is named as a herald would', () => {
+  assert.equal(withPattern('argent', 'ermine'), 'ermine');
+  assert.equal(withPattern('argent', 'vair'), 'vair');
+  assert.equal(patternOf(withPattern('vert', 'chequy'))!.base, 'vert');
+  // Another pattern on one that has one: the same two colours.
+  assert.equal(withPattern('chequy/vert/or/l', 'fretty'), 'fretty/vert/or/l');
+  for (const p of PATTERNS) for (const c of ['or', 'argent', 'gules', 'azure', 'sable', '#ffffff', '#000000']) { const w = patternOf(withPattern(c, p.id))!; assert.ok(w.base === c && w.mark !== c, `${p.id} ${c}`); }
+  assert.equal(paintName('fretty/azure/or'), 'Azure fretty Or');
+  assert.equal(paintName('chequy/gules/argent', true), 'Checks, red and silver');
+  const split: Arms = { ...newArms(), field: { cut: 'pale', paints: ['vair/argent/gules', 'azure'], line: 'straight', count: 6 } };
+  assert.equal(blazon(split, lookup), 'Per pale Vairy Argent and Gules, and Azure.');
 });
 
 test('it says when a charge will be hard to make out', () => {

@@ -6,7 +6,7 @@
 import { DRAWN, seeded, type Drawing, type LayerFill } from './armsDrawn';
 import { escapeHtml } from './markdown';
 
-/** A tincture's id, a colour like "#7a1f2b", or "counter" (the field's colours swapped). */
+/** A tincture's id, a colour like "#7a1f2b", "counter" (the field's colours swapped), or a pattern in two of those colours: "vair/argent/gules", with "/s" or "/l" after it for small or large. */
 export type Paint = string;
 
 export interface Tincture {
@@ -39,6 +39,71 @@ export const TINCTURES: Tincture[] = [
   { id: 'potent', name: 'Potent', blazon: 'Potent', kind: 'fur' },
 ];
 const TINCTURE = new Map(TINCTURES.map((t) => [t.id, t]));
+
+/** Patterns any two colours can go in. `words`: what a herald writes, with A for the colour behind and B for the pattern's. */
+export const PATTERNS: { id: string; name: string; words: string; /** Covers about half, so neither colour is the one behind. */ even?: boolean; w: number; h: number; /** B's shapes, or its lines when `stroke` says how thick. */ d: string; stroke?: number; /** A thin dark edge along the lines. */ edged?: boolean }[] = [
+  { id: 'ermine', name: 'Ermine spots', words: 'A ermined B', w: 100, h: 130, d: '' },
+  { id: 'vair', name: 'Vair', words: 'Vairy A and B', even: true, w: 80, h: 120, d: 'M0 60V54L20 42V18L40 2L60 18V42L80 54V60ZM40 120V114L60 102V78L80 62V120ZM40 120V114L20 102V78L0 62V120Z' },
+  { id: 'potent', name: 'Potent', words: 'Potenty A and B', even: true, w: 80, h: 80, d: 'M30 0H50V20H70V40H10V20H30ZM0 40H10V60H30V80H0ZM80 40H70V60H50V80H80Z' },
+  { id: 'chequy', name: 'Checks', words: 'chequy A and B', even: true, w: 80, h: 80, d: 'M0 0H40V40H0ZM40 40H80V80H40Z' },
+  { id: 'lozengy', name: 'Diamonds', words: 'lozengy A and B', even: true, w: 70, h: 100, d: 'M35 0L70 50L35 100L0 50Z' },
+  { id: 'paly', name: 'Upright stripes', words: 'paly A and B', even: true, w: 80, h: 80, d: 'M40 0H80V80H40Z' },
+  { id: 'barry', name: 'Level stripes', words: 'barry A and B', even: true, w: 80, h: 80, d: 'M0 40H80V80H0Z' },
+  { id: 'bendy', name: 'Slanted stripes', words: 'bendy A and B', even: true, w: 80, h: 80, d: 'M0 0H40L80 40V80ZM0 40L40 80H0Z' },
+  { id: 'bendy-sinister', name: 'Back-slanted stripes', words: 'bendy sinister A and B', even: true, w: 80, h: 80, d: 'M80 0H40L0 40V80ZM80 40L40 80H80Z' },
+  { id: 'chevronny', name: 'Zigzags', words: 'chevronny A and B', even: true, w: 80, h: 80, d: 'M0 40L40 0L80 40V80L40 40L0 80Z' },
+  { id: 'wavy', name: 'Waves', words: 'barry wavy A and B', even: true, w: 80, h: 80, d: 'M0 20Q20 0 40 20T80 20V60Q60 80 40 60T0 60Z' },
+  { id: 'fretty', name: 'Lattice', words: 'A fretty B', w: 90, h: 90, d: 'M-20 -20L110 110M110 -20L-20 110', stroke: 13, edged: true },
+  { id: 'masoned', name: 'Bricks', words: 'A masoned B', w: 100, h: 80, d: 'M-5 20H105M-5 60H105M25 20V60M75 60V85M75 -5V20', stroke: 6 },
+  { id: 'papellony', name: 'Scales', words: 'A papellony B', w: 80, h: 80, d: 'M0 0A40 40 0 0 0 80 0M-40 40A40 40 0 0 0 40 40M40 40A40 40 0 0 0 120 40M-40 -40A40 40 0 0 0 40 -40M40 -40A40 40 0 0 0 120 -40', stroke: 8 },
+  { id: 'dots', name: 'Dots', words: 'A semy of roundels B', w: 90, h: 90, d: 'M7 22.5a15.5 15.5 0 1 0 31 0a15.5 15.5 0 1 0 -31 0ZM52 67.5a15.5 15.5 0 1 0 31 0a15.5 15.5 0 1 0 -31 0Z' },
+  { id: 'stars', name: 'Stars', words: 'A semy of mullets B', w: 100, h: 100, d: [25, 75].map((c) => `M${c} ${c - 21}l5.2 14.4l15.3 .5l-12.1 9.3l4.3 14.7l-12.7 -8.6l-12.7 8.6l4.3 -14.7l-12.1 -9.3l15.3 -.5Z`).join('') },
+  { id: 'crosses', name: 'Crosses', words: 'A crusilly B', w: 100, h: 100, d: [25, 75].map((c) => `M${c - 5} ${c - 19}h10v14h14v10h-14v14h-10v-14h-14v-10h14Z`).join('') },
+  { id: 'lilies', name: 'Lilies', words: 'A semy of fleurs-de-lis B', w: 100, h: 120, d: [[25, 30], [75, 90]].map(([x, y]) => `M${x} ${y - 26}c8 9 9 17 4 28c2 -10 8 -17 14 -15c7 3 5 13 -3 13c1 -3 0 -5 -2 -4c-4 2 -6 6 -6 10h6v5h-7c1 6 3 9 7 12c-6 1 -10 0 -13 4c-3 -4 -7 -3 -13 -4c4 -3 6 -6 7 -12h-7v-5h6c0 -4 -2 -8 -6 -10c-2 -1 -3 1 -2 4c-8 0 -10 -10 -3 -13c6 -2 12 5 14 15c-5 -11 -4 -19 4 -28Z`).join('') },
+  { id: 'diapered', name: 'Scrollwork', words: 'A diapered B', w: 120, h: 120, d: 'M60 18A42 42 0 1 1 59.9 18M60 60C40 50 46 30 60 34C74 30 80 50 60 60C70 40 90 46 86 60C90 74 70 80 60 60C80 70 74 90 60 86C46 90 40 70 60 60C50 80 30 74 34 60C30 46 50 40 60 60M0 12A12 12 0 0 0 12 0M108 0A12 12 0 0 0 120 12M120 108A12 12 0 0 0 108 120M12 120A12 12 0 0 0 0 108M0 24Q14 24 24 0M120 24Q106 24 96 0M120 96Q106 96 96 120M0 96Q14 96 24 120', stroke: 4 },
+];
+const PATTERN = new Map(PATTERNS.map((p) => [p.id, p]));
+export type PatternSize = 's' | 'm' | 'l';
+export interface Patterned {
+  pattern: string;
+  base: Paint;
+  mark: Paint;
+  size: PatternSize;
+}
+
+/** The furs heralds have a word for, as the pattern and colours they are. */
+const FURS = new Map([['ermine', 'ermine/argent/sable'], ['ermines', 'ermine/sable/argent'], ['erminois', 'ermine/or/sable'], ['vair', 'vair/argent/azure'], ['potent', 'potent/argent/azure']]);
+const oneColour = (p: string) => /^#[0-9a-f]{6}$/i.test(p) || (TINCTURE.has(p) && !FURS.has(p));
+
+/** The pattern in a paint and its two colours; null for one colour. */
+export function patternOf(paint: Paint): Patterned | null {
+  const [pattern, base, mark, size = 'm', ...rest] = (FURS.get(paint) ?? paint).split('/');
+  return PATTERN.has(pattern) && oneColour(base ?? '') && oneColour(mark ?? '') && /^[sml]$/.test(size) && !rest.length ? { pattern, base, mark, size: size as PatternSize } : null;
+}
+
+/** A pattern as a paint: by its own name when it is one of the furs. */
+export function patterned({ pattern, base, mark, size }: Patterned): Paint {
+  const id = `${pattern}/${base}/${mark}`;
+  return size === 'm' ? [...FURS].find(([, f]) => f === id)?.[0] ?? id : `${id}/${size}`;
+}
+
+const METALS = new Set(['or', 'argent']);
+/** Whether it counts as gold or silver to someone choosing what to put on it. */
+export function isMetal(paint: Paint): boolean {
+  const p = patternOf(paint);
+  return p ? METALS.has(p.base) && (!PATTERN.get(p.pattern)!.even || METALS.has(p.mark)) : METALS.has(paint);
+}
+
+/** Puts a pattern on a paint, in a second colour that shows up; one that has a pattern already keeps its colours. */
+export function withPattern(paint: Paint, pattern: string): Paint {
+  const had = patternOf(paint);
+  if (had) return patterned({ ...had, pattern });
+  const base = oneColour(paint) ? paint : 'argent';
+  const fur = pattern === 'vair' || pattern === 'potent', dark = pattern === 'ermine' || pattern === 'masoned';
+  const light = METALS.has(base) || (base[0] === '#' && brightness(base) > 140);
+  return patterned({ pattern, base, mark: light ? (fur ? 'azure' : dark ? 'sable' : 'gules') : pattern === 'masoned' && base !== 'sable' ? 'sable' : fur || dark ? 'argent' : 'or', size: 'm' });
+}
+const brightness = (hex: string) => [0.3, 0.59, 0.11].reduce((sum, k, i) => sum + k * parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16), 0);
 
 type Colours = Record<string, string>;
 export const PALETTES: { id: string; name: string; line: string; colours: Colours }[] = [
@@ -205,7 +270,7 @@ export const newCharge = (charge: string, paints: Paint[] = ['or'], place = 'fie
 /** What stands out on a charge that is already in a part's usual colour: a gold lion's claws are red, a red one's blue. */
 const INSTEAD: Record<string, Paint> = { or: 'gules', gules: 'azure', sable: 'argent', argent: 'sable', wood: 'or' };
 /** A charge's colours when it is first picked: the first kept, the rest as it is usually drawn. */
-export const startPaints = (d: Drawing | undefined, first: Paint): Paint[] => [first, ...(d?.colours ?? []).map((c) => (c === '=' ? first : c === first ? INSTEAD[c] ?? c : c))];
+export const startPaints = (d: Drawing | undefined, first: Paint): Paint[] => [first, ...(d?.colours ?? []).map((c) => (c === '=' ? first : c === (patternOf(first)?.base ?? first) ? INSTEAD[c] ?? c : c))];
 
 // ---------------------------------------------------------------------------
 // Drawing
@@ -280,7 +345,6 @@ const HATCH: Record<string, string> = {
   wood: '<path d="M4 0V10M12 6V24M20 0V8M20 14V24"/>',
   stone: '<path d="M0 6H10M14 18H24"/>',
 };
-const FURS: Record<string, [string, string]> = { ermine: ['argent', 'sable'], ermines: ['sable', 'argent'], erminois: ['or', 'sable'], vair: ['argent', 'azure'], potent: ['argent', 'azure'] };
 const SPOT = 'M0 -24C5 -12 12 6 17 22C10 17 6 19 0 27C-6 19 -10 17 -17 22C-12 6 -5 -12 0 -24ZM0 -40l5 7l-5 7l-5 -7ZM-12 -29l5 7l-5 7l-5 -7ZM12 -29l5 7l-5 7l-5 -7Z';
 
 /** What to put in `fill` for a paint, with any pattern it needs. */
@@ -288,14 +352,19 @@ function fillOf(paint: Paint, defs: Defs): string {
   if (/^#[0-9a-f]{6}$/i.test(paint)) return paint;
   const { palette, items, key } = defs;
   const ink = palette.id === 'ink';
-  const id = `${key}-${paint}`;
+  const id = `${key}-${paint.replace(/[^\w-]+/g, '-')}`;
   const pattern = (size: string, inner: string) => (items.set(id, `<pattern id="${id}" patternUnits="userSpaceOnUse" ${size}>${inner}</pattern>`), `url(#${id})`);
-  const fur = FURS[paint];
-  if (fur) {
-    const [base, mark] = fur.map((c) => (ink ? (c === 'argent' || c === 'or' ? palette.colours[c] : palette.line) : palette.colours[c]));
-    if (paint === 'vair') return pattern('width="80" height="120"', `<path fill="${base}" d="M0 0H80V120H0Z"/><path fill="${mark}" d="M0 60V54L20 42V18L40 2L60 18V42L80 54V60ZM40 120V114L60 102V78L80 62V120ZM40 120V114L20 102V78L0 62V120Z"/>`);
-    if (paint === 'potent') return pattern('width="80" height="80"', `<path fill="${base}" d="M0 0H80V80H0Z"/><path fill="${mark}" d="M0 0H80V20H60V40H20V20H0ZM0 60H20V40H0ZM60 40H80V60H60ZM40 80V60H100V80ZM-20 80V60H40V80Z"/>`);
-    return pattern('width="100" height="130"', `<path fill="${base}" d="M0 0H100V130H0Z"/><g fill="${mark}"><path transform="translate(25 42)" d="${SPOT}"/><path transform="translate(75 107)" d="${SPOT}"/></g>`);
+  const p = patternOf(paint);
+  if (p) {
+    const { w, h, d, stroke, edged } = PATTERN.get(p.pattern)!;
+    // In ink there is only paper and line, and a grey when both colours would come out the same.
+    const shown = (c: Paint) => (c[0] === '#' ? c : !ink ? palette.colours[c] : METALS.has(c) ? palette.colours[c] : palette.line);
+    const base = shown(p.base);
+    const mark = shown(p.mark) === base && p.mark !== p.base ? '#9b8a6e' : shown(p.mark);
+    const lines = (colour: string, width: number) => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}"/>`;
+    const inner = p.pattern === 'ermine' ? `<g fill="${mark}"><path transform="translate(25 42)" d="${SPOT}"/><path transform="translate(75 107)" d="${SPOT}"/></g>`
+      : stroke ? `${edged ? lines(palette.line, stroke + 4) : ''}${lines(mark, stroke)}` : `<path fill="${mark}" d="${d}"/>`;
+    return pattern(`width="${w}" height="${h}"${p.size === 'm' ? '' : ` patternTransform="scale(${p.size === 's' ? 0.6 : 1.7})"`}`, `<path fill="${base}" d="M0 0H${w}V${h}H0Z"/>${inner}`);
   }
   const colour = palette.colours[paint] ?? palette.colours.argent;
   if (!ink || !HATCH[paint]) return colour;
@@ -728,8 +797,16 @@ function mottoSvg(text: string, defs: Defs): string {
 
 const NUMBER = ['no', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const an = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
-export const paintName = (p: Paint, plain = false): string => (p === 'counter' ? (plain ? 'Swapped with the field' : 'counterchanged') : TINCTURE.get(p)?.[plain ? 'name' : 'blazon'] ?? (plain ? 'Your own colour' : 'proper'));
-const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+export function paintName(p: Paint, plain = false): string {
+  if (p === 'counter') return plain ? 'Swapped with the field' : 'counterchanged';
+  const known = TINCTURE.get(p), pat = known ? null : patternOf(p);
+  if (!pat) return known?.[plain ? 'name' : 'blazon'] ?? (plain ? 'Your own colour' : 'proper');
+  const [a, b] = [pat.base, pat.mark].map((c) => paintName(c, plain));
+  const { name, words } = PATTERN.get(pat.pattern)!;
+  return plain ? `${name}, ${a.toLowerCase()} and ${b.toLowerCase()}` : words.replace(/\b[AB]\b/g, (m) => (m === 'A' ? a : b));
+}
+/** With a comma before the last when one has an "and" of its own. */
+const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')}${items.some((i) => / and /.test(i)) ? ',' : ''} and ${items[items.length - 1]}`);
 const lineWord = (l: LineId) => (l === 'straight' ? '' : ` ${l}`);
 
 function chargeWords(c: { charge: string; paints: Paint[]; count: number }, lookup: Lookup): string {
@@ -833,7 +910,7 @@ export const isArms = (svg: string) => svg.slice(0, 400).includes(MARK);
 
 const num = (v: unknown, low: number, high: number, usual: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(low, Math.min(high, v)) : usual);
 const oneOf = (v: unknown, ids: { id: string }[], usual: string) => (typeof v === 'string' && ids.some((x) => x.id === v) ? v : usual);
-const paint = (v: unknown): Paint => (typeof v === 'string' && (TINCTURE.has(v) || v === 'counter' || /^#[0-9a-f]{6}$/i.test(v)) ? v : 'argent');
+const paint = (v: unknown): Paint => (typeof v === 'string' && (TINCTURE.has(v) || v === 'counter' || /^#[0-9a-f]{6}$/i.test(v) || patternOf(v)) ? v : 'argent');
 const paintsOf = (v: unknown): Paint[] => (Array.isArray(v) && v.length ? v.slice(0, 4).map(paint) : ['argent']);
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 

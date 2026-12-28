@@ -1310,6 +1310,19 @@ span.mk-roll { width: 22px; }
 .tb-page .ar-pop button { display: flex; align-items: center; gap: 8px; padding: 4px 9px 4px 5px; border-color: transparent; background: none; font-size: 13px; text-align: left; }
 .tb-page .ar-pop button:is(:hover, .active) { background: var(--bg-3); border-color: var(--line); }
 .ar-paints i { width: 22px; height: 22px; }
+.ar-patterns, .ar-two, .ar-paints > .wide { grid-column: 1 / -1; }
+.ar-patterns, .ar-two { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-bottom: 7px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
+/* Doesn't widen the panel: they wrap at the width of the colours. */
+.ar-patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); width: 0; min-width: 100%; }
+.tb-page .ar-pop .ar-patterns button { justify-content: center; padding: 3px; min-height: 0; }
+.tb-page .ar-pop .ar-patterns button.active { border-color: var(--accent); }
+.ar-patterns i { width: 32px; height: 32px; }
+.ar-two { width: 0; min-width: 100%; gap: 6px; }
+.tb-page .ar-pop .ar-two > button { border-color: var(--line); line-height: 1.2; }
+.tb-page .ar-pop .ar-two > button.active { border-color: var(--accent); }
+.tb-page .ar-pop .ar-two > button:nth-child(3) { padding: 8px 10px; }
+.ar-two small { display: block; color: var(--muted); font-size: 11px; }
+.tb-page .ar-pop .segmented button { padding: 6px 10px; border: 0; }
 .ar-paints label { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 7px 5px 2px; font-size: 13px; }
 .tb-page .ar-paints input { width: 40px; height: 26px; padding: 2px; }
 .ar-bands { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 2px; width: min(446px, 90cqw); }
@@ -1371,7 +1384,7 @@ span.mk-roll { width: 22px; }
   .app, .app.assistant-open { --left: 0px; --right: 0px; height: 100dvh; }
   .app > .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 35; width: min(330px, 86vw); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.5); }
   .nav-shade { display: block; position: fixed; inset: 0; z-index: 34; border: 0; border-radius: 0; background: rgba(0, 0, 0, 0.55); }
-  .panes > .side-frame, .tab-split, .segmented button:nth-child(2) { display: none; }
+  .panes > .side-frame, .tab-split, .segmented[aria-label="Layout"] button:nth-child(2) { display: none; }
   .workspace.mode-split { grid-template-columns: minmax(0, 1fr); }
   .workspace.mode-split > :first-child:not(:only-child) { display: none; }
   .toolbar { flex-wrap: wrap; gap: 8px; padding: 6px 10px; }
