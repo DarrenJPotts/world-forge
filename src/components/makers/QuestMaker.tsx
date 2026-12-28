@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, noteHref } from '../../api';
-import { addScene, fresh, gmParts, headTitle, newId, removeScene, renameScene, sameTitle, SCENE_LABELS, sceneFlow, scenesOf, type PartOf } from '../../../shared/makers';
+import { api, makeHref } from '../../api';
+import { addScene, fresh, gmParts, headTitle, newId, removeScene, renameScene, sameTitle, SCENE_LABELS, sceneFlow, scenesOf, scenesToCome, type PartOf } from '../../../shared/makers';
 import type { Frontmatter } from '../../../shared/markdown';
 import { addScenes, isPrep, prepCandidates } from '../../../shared/prep';
 import { linkFor } from '../../../shared/resolver';
@@ -51,14 +51,10 @@ export function QuestForm(props: TableProps & { path: string; title: string; mak
   const lastScene = parts.findLastIndex((p) => p.kind === 'scene');
   const steps = parts.findIndex((p) => p.kind === 'text' && p.head !== null && /^(steps|scenes|situations|stages)\b/i.test(headTitle(p.head)));
   const addAfter = lastScene >= 0 ? lastScene : steps;
-  const toCome = () => scenes.filter((s) => !s.done).map((s) => ({
-    title: headTitle(s.head),
-    lines: [...(s.text.trim() ? [...s.text.trim().split('\n'), ''] : []), ...s.blocks.filter((b) => b.text.trim()).flatMap((b) => [`**${b.label}**`, ...b.text.trim().split('\n'), '']), ...(s.leads.length ? [`**Leads to:** ${s.leads.join(', ')}`] : [])],
-  }));
   const addButtons = (
     <div key="add-scene" className="mk-adds">
       <button type="button" className="mk-add" onClick={add}>+ Scene</button>
-      {scenes.length > 0 && <ToPrep {...props} place={linkFor(props.path, props.notes)} scenes={toCome} what="scene" />}
+      {scenes.length > 0 && <ToPrep {...props} place={linkFor(props.path, props.notes)} scenes={() => scenesToCome(parts)} what="scene" />}
     </div>
   );
 
@@ -222,8 +218,8 @@ export function ToPrep({ notes, place, scenes, what, onError, onUploaded }: Tabl
       onError(`Could not add them: ${(e as Error).message}`);
     }
   };
-  if (!preps) return <><button type="button" onClick={() => void look()}>Add to a session prep…</button>{said && <span className="muted small" role="status">{said.text} <a href={noteHref(said.path)}>{name(said.path)}</a>.</span>}</>;
-  if (!preps.length) return <span className="muted small">There is no session prep yet. Make one with + New, from the “Session prep” template.</span>;
+  if (!preps) return <><button type="button" onClick={() => void look()}>Add to a session prep…</button>{said && <span className="muted small" role="status">{said.text} <a href={makeHref('session', said.path)}>{name(said.path)}</a>.</span>}</>;
+  if (!preps.length) return <span className="muted small">There is no session prep yet. Make one under Make, Session prep.</span>;
   return (
     <>
       <select value={to} aria-label="Session prep" onChange={(e) => setTo(e.target.value)}>{preps.map((p) => <option key={p} value={p}>{name(p)}</option>)}</select>

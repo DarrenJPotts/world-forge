@@ -38,23 +38,26 @@ import { itemOf, type ExportItem } from './journalExport';
 import { CampaignPage } from './components/CampaignPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FightPage } from './components/FightPage';
+import { RulesPage } from './components/RulesPage';
 import { PlannerPage } from './components/PlannerPage';
 import { QuestsPage } from './components/QuestsPage';
 import { FactionsPage } from './components/FactionsPage';
 import { NamesPage } from './components/NamesPage';
 import { GuidePage } from './components/GuidePage';
 import { TimelineTools } from './components/TimelineTools';
-import { pins as pinStore, session as sessionStore, togglePin as togglePinned, useShared } from './table';
+import { pins as pinStore, session as sessionStore, togglePin as togglePinned, useShared, useSystem } from './table';
 import { planRename } from '../shared/rename';
 import { unsaved } from './unsaved';
 import { ArmsPage } from './components/makers/ArmsMaker';
-import { MAKER_NAMES, MakerPage } from './components/makers/MakerPage';
+import { MAKER_NAMES } from './components/makers/kinds';
+import { MakerPage } from './components/makers/MakerPage';
 import { syncScroll } from './components/scrollSync';
 import type { EditorView } from '@codemirror/view';
 import { TabBar } from './components/TabBar';
 import { closeOthers, moveTab, navigate, NO_TABS, type Tabs } from './components/tabs';
 
 import { boardPages, PAGES } from './app/pages';
+import { setDiceSystem } from '../shared/interactive';
 import { EMBED, findHome, FLOAT, FOREIGN_TAB, isPhone, parseHash, SIDE, TAB_DRAG, TOOLS, type View } from './app/route';
 import { usePanes } from './app/usePanes';
 import { useWorld } from './app/useWorld';
@@ -81,6 +84,8 @@ function PanelIcon({ side }: { side: 'left' | 'right' }) {
 
 export default function App() {
   const [info, setInfo] = useState<VaultInfo | null>(null);
+  const system = useSystem();
+  useEffect(() => setDiceSystem(system), [system]);
   const [index, setIndex] = useState<VaultIndex | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const [view, setView] = useState<View>({ kind: 'note' });
@@ -889,6 +894,7 @@ export default function App() {
             {view.tool === 'boards' && <BoardsPage {...toolProps(ctx, index)} />}
             {view.tool === 'planner' && <PlannerPage {...toolProps(ctx, index)} />}
             {view.tool === 'fight' && <FightPage {...toolProps(ctx, index)} />}
+            {view.tool === 'rules' && <RulesPage {...toolProps(ctx, index)} />}
             {view.tool === 'quests' && <QuestsPage {...toolProps(ctx, index)} />}
             {view.tool === 'names' && <NamesPage {...toolProps(ctx, index)} />}
             {view.tool === 'guide' && <GuidePage {...toolProps(ctx, index)} />}

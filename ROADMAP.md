@@ -17,4 +17,5 @@ See the README for each of these.
 - **Handouts**: letters, book pages, posters and more, with envelopes to open.
 - **Running the game**: campaign page, planner boards, fights with initiative cards, quest board.
 - **Random tables and dice**, and **Dragonbane stat blocks**.
+- **Dragonbane and Draw Steel**: the rules in short, and fights, dice, monsters and encounters that go by them.
 - **Export to Foundry**: notes, folders, recaps and handouts as journals.

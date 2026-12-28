@@ -1,13 +1,14 @@
 /**
- * What is on the table: fights, planner boards, the session's jottings and pinned notes, kept in the vault (.worldforge/table/*.json)
+ * What is on the table: fights, planner boards, the session's jottings, pinned notes and which game's rules to use, kept in the vault (.worldforge/table/*.json)
  * so every window shows the same thing.
  */
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import express, { type Express } from 'express';
+import { systemOf, type SystemId } from '../shared/rules';
 import { HttpError, type Vault } from './vault';
 
-const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide', 'suggestions']);
+const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide', 'suggestions', 'rules']);
 
 /** Notes keep their place on boards, in fights and among the pins when they are renamed or moved. */
 export function renameIn(value: unknown, renames: Map<string, string>, from: string, to: string): unknown {
@@ -15,6 +16,16 @@ export function renameIn(value: unknown, renames: Map<string, string>, from: str
   if (Array.isArray(value)) return value.map((v) => renameIn(v, renames, from, to));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, k === 'text' || k === 'name' ? v : renameIn(v, renames, from, to)]));
   return value;
+}
+
+/** Which game's rules the vault goes by, as chosen on the Rules page. */
+export async function vaultSystem(vault: Vault): Promise<SystemId> {
+  const raw = await fsp.readFile(path.join(vault.root, '.worldforge', 'table', 'rules.json'), 'utf8').catch(() => 'null');
+  try {
+    return systemOf((JSON.parse(raw) as { system?: unknown } | null)?.system);
+  } catch {
+    return systemOf(null);
+  }
 }
 
 export function mountTable(app: Express, vault: Vault) {
@@ -57,7 +68,8 @@ export function mountTable(app: Express, vault: Vault) {
   });
 
   vault.events.on('renamed', ({ renames, from, to }: { renames: Map<string, string>; from: string; to: string }) => {
-    for (const name of STATES)
+    // The choice of rules is a word of ours, not a note's.
+    for (const name of STATES) if (name !== 'rules')
       void inTurn(name, async () => {
         const raw = await fsp.readFile(fileOf(name), 'utf8').catch(() => null);
         if (!raw) return;

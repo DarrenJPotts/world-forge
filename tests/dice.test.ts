@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDice, rollCheck, rollDice, rowFor, rowRange } from '../shared/dice';
+import { parseDice, rollCheck, rollDice, rollPower, rowFor, rowRange } from '../shared/dice';
 import { renderMarkdown, type RenderEnv } from '../shared/markdown';
 import { hasStats, renderStatBlock, renderStatFence } from '../shared/statblock';
 
@@ -16,11 +16,32 @@ test('dice are read and rolled', () => {
 });
 
 test('skill rolls: at or under succeeds, 1 is a dragon, 20 a demon', () => {
-  assert.equal(rollCheck(14, null, seq(13 / 20)).outcome, 'success');
-  assert.equal(rollCheck(14, null, seq(14 / 20)).outcome, 'failure');
-  assert.equal(rollCheck(20, null, seq(0.99)).outcome, 'demon');
-  assert.equal(rollCheck(3, 'boon', seq(0.9, 0)).outcome, 'dragon');
-  assert.equal(rollCheck(14, 'bane', seq(0, 0.7)).value, 15);
+  assert.equal(rollCheck(14, 0, seq(13 / 20)).outcome, 'success');
+  assert.equal(rollCheck(14, 0, seq(14 / 20)).outcome, 'failure');
+  assert.equal(rollCheck(20, 0, seq(0.99)).outcome, 'demon');
+  assert.equal(rollCheck(3, 1, seq(0.9, 0)).outcome, 'dragon');
+  assert.equal(rollCheck(14, -1, seq(0, 0.7)).value, 15);
+});
+
+test('boons and banes stack, cancel out, and can be added to a roll already made', () => {
+  const d = (n: number) => (n - 1) / 20;
+  const three = rollCheck(10, 2, seq(d(15), d(9), d(12)));
+  assert.deepEqual([three.rolls, three.value, three.outcome], [[15, 9, 12], 9, 'success']);
+  // One boon fewer uses the dice there are; a bane turns to the higher of them.
+  assert.equal(rollCheck(10, 1, seq(), three.rolls).value, 9);
+  assert.equal(rollCheck(10, 0, seq(), three.rolls).value, 15);
+  assert.equal(rollCheck(10, -1, seq(), three.rolls).value, 15);
+  assert.deepEqual(rollCheck(10, 1, seq(d(1)), [15]).rolls, [15, 1]);
+});
+
+test('power rolls: three tiers, edges and banes, and a natural 19', () => {
+  const at = (a: number, b: number, bonus = 0, net = 0) => rollPower(bonus, net, undefined, [a, b]);
+  assert.deepEqual([at(5, 6).tier, at(6, 6).tier, at(8, 8).tier, at(9, 8).tier], [1, 2, 2, 3]);
+  assert.deepEqual([at(5, 5, 2).total, at(5, 5, 2).tier], [12, 2]);
+  assert.deepEqual([at(5, 5, 0, 1).total, at(5, 5, 0, 1).tier, at(6, 6, 0, -1).tier], [12, 2, 1]);
+  // A double moves the tier and adds nothing.
+  assert.deepEqual([at(5, 5, 0, 2).total, at(5, 5, 0, 2).tier, at(9, 8, 0, -2).tier, at(9, 8, 0, 5).tier], [10, 2, 2, 3]);
+  assert.deepEqual([at(10, 9, -5, -2).tier, at(10, 9).natural, at(9, 9).natural], [3, true, false]);
 });
 
 test('a roll finds its row', () => {

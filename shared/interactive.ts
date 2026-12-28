@@ -6,7 +6,7 @@
 
 import { initTravel } from './travel';
 import { initWeb } from './webview';
-import { rollCheck, rollDice, rowFor } from './dice';
+import { rollCheck, rollDice, rollPower, rowFor, type PowerRoll } from './dice';
 
 // Zoom/pan per map image survives re-renders while you type in the editor.
 const mapViews = new Map<string, { s: number; x: number; y: number }>();
@@ -95,13 +95,24 @@ function watchDice() {
   );
 }
 
+let system = '';
+/** Which rules the vault uses, for the tray's own buttons. The player site leaves it alone. */
+export function setDiceSystem(id: string) {
+  system = id;
+  if (tray) quickDice(tray);
+}
+function quickDice(el: HTMLElement) {
+  el.querySelector('.wa-tray-quick')!.innerHTML = `${[4, 6, 8, 10, 12, 20, 100].map((n) => `<button type="button" class="wa-dice" data-roll="d${n}">d${n}</button>`).join('')}${system === 'drawsteel' ? '<button type="button" class="wa-dice" data-roll="2d10" title="2d10, read as a tier">Power roll</button>' : ''}`;
+}
+
 /** The tray, made when first needed. */
 export function openDiceTray(): HTMLElement {
   if (!tray) {
     tray = document.createElement('section');
     tray.className = 'wa-tray';
     tray.setAttribute('aria-label', 'Dice');
-    tray.innerHTML = `<header><strong>Dice</strong><button type="button" data-close aria-label="Close the dice">×</button></header><form><input placeholder="2d6+3" aria-label="Dice to roll" autocomplete="off" spellcheck="false"><button type="submit">Roll</button></form><div class="wa-tray-quick">${[4, 6, 8, 10, 12, 20, 100].map((n) => `<button type="button" class="wa-dice" data-roll="d${n}">d${n}</button>`).join('')}</div><ol aria-live="polite"></ol>`;
+    tray.innerHTML = `<header><strong>Dice</strong><button type="button" data-close aria-label="Close the dice">×</button></header><form><input placeholder="2d6+3" aria-label="Dice to roll" autocomplete="off" spellcheck="false"><button type="submit">Roll</button></form><div class="wa-tray-quick"></div><ol aria-live="polite"></ol>`;
+    quickDice(tray);
     tray.addEventListener('click', (e) => {
       if ((e.target as Element).closest('[data-close]')) tray!.hidden = true;
     });
@@ -158,17 +169,88 @@ function tableName(table: Element): string {
 }
 
 function rollButton(btn: HTMLElement, e: MouseEvent) {
-  if (btn.dataset.check) {
-    const mode = e.shiftKey ? 'boon' : e.altKey ? 'bane' : null;
-    const r = rollCheck(Number(btn.dataset.check), mode);
-    const said = { dragon: 'Dragon!', success: 'Success', failure: 'Failure', demon: 'Demon!' }[r.outcome];
-    addRoll(`${btn.dataset.name} ${btn.dataset.check}${mode ? ` (${mode})` : ''}`, `${r.value} · ${said}`, mode ? r.rolls.join(' and ') : '', undefined, r.outcome);
-    return;
-  }
+  // Shift and Alt are quick ways to the buttons under the roll.
+  const net = e.shiftKey ? 1 : e.altKey ? -1 : 0;
+  if (btn.dataset.check) return rollSkill(btn.dataset.name!, Number(btn.dataset.check), net, !btn.dataset.npc);
+  if (btn.dataset.power !== undefined) return rollTiers(btn.dataset.name || 'Power roll', Number(btn.dataset.power) || 0, net, btn.closest('.wa-power'));
   const table = btn.dataset.table ? btn.closest('table') : null;
   if (table) return rollTable(table, btn.dataset.roll!);
+  // In Draw Steel, 2d10 in the text is a power roll.
+  const power = system === 'drawsteel' && /^2d10([+-]\d+)?$/.exec(btn.dataset.roll!);
+  if (power) return rollTiers('Power roll', Number(power[1] ?? 0), net, null);
   const r = rollDice(btn.dataset.roll!);
   if (r) addRoll(btn.textContent!.trim(), String(r.total), r.detail);
+}
+
+/** A roll in the tray that can still change: `draw` fills its line, and again after each button. */
+function liveRoll(draw: (li: HTMLLIElement) => void) {
+  const list = openDiceTray().querySelector('ol')!;
+  const li = document.createElement('li');
+  draw(li);
+  list.prepend(li);
+  while (list.children.length > 20) list.lastElementChild!.remove();
+  list.scrollTop = 0;
+}
+const more = (label: string, title: string, act: () => void, disabled = false) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.title = title;
+  b.disabled = disabled;
+  b.addEventListener('click', act);
+  return b;
+};
+function fillRoll(li: HTMLLIElement, tone: string, what: string, result: string, detail: string, buttons: HTMLElement[]) {
+  // Kept on the same button, for whoever is using the keyboard.
+  const at = [...li.querySelectorAll('.wa-tray-more button')].indexOf(document.activeElement as Element);
+  li.className = tone;
+  li.innerHTML = `<span class="wa-tray-what">${esc(what)}</span><strong>${esc(result)}</strong>${detail ? `<small>${esc(detail)}</small>` : ''}`;
+  const row = document.createElement('div');
+  row.className = 'wa-tray-more';
+  row.append(...buttons);
+  li.append(row);
+  if (at >= 0) (row.children[at] as HTMLElement | undefined)?.focus();
+}
+const times = (n: number, one: string) => (Math.abs(n) === 1 ? one : `${Math.abs(n)} ${one}s`);
+
+/** Dragonbane: a skill roll, with boons and banes to add and one push. */
+function rollSkill(name: string, target: number, net: number, canPush: boolean) {
+  let r = rollCheck(target, net);
+  let pushed = false;
+  const said = { dragon: 'Dragon!', success: 'Success', failure: 'Failure', demon: 'Demon!' };
+  liveRoll(function draw(li) {
+    const change = (n: number) => () => ((r = rollCheck(target, n, Math.random, r.rolls)), draw(li));
+    const used = r.rolls.slice(0, 1 + Math.abs(r.net));
+    fillRoll(li, r.outcome, `${name} ${target}${r.net ? ` (${times(r.net, r.net > 0 ? 'boon' : 'bane')})` : ''}${pushed ? ', pushed' : ''}`, `${r.value} · ${said[r.outcome]}`, `${used.length > 1 ? used.join(', ') : ''}${pushed ? `${used.length > 1 ? '. ' : ''}Take a condition.` : ''}`, [
+      more('+ Boon', 'One more boon on this roll', change(r.net + 1), r.net >= 5),
+      more('+ Bane', 'One more bane on this roll', change(r.net - 1), r.net <= -5),
+      ...(r.outcome === 'failure' && !pushed && canPush ? [more('Push', 'Roll again and take a condition. The new roll stands.', () => ((pushed = true), (r = rollCheck(target, r.net)), draw(li)))] : []),
+    ]);
+  });
+}
+
+/** Draw Steel: a power roll. In an ability, the row it lands on lights up. */
+function rollTiers(name: string, bonus: number, net: number, ability: Element | null) {
+  let r: PowerRoll = rollPower(bonus, net);
+  const said = ['', 'edge', 'double edge'];
+  liveRoll(function draw(li) {
+    const change = (n: number) => () => ((r = rollPower(bonus, n, Math.random, r.dice)), draw(li));
+    const mode = r.net ? ` (${r.net > 0 ? said[r.net] : said[-r.net].replace('edge', 'bane')})` : '';
+    const row = ability?.querySelector(`[data-tier="${r.tier}"]`);
+    ability?.querySelectorAll('.wa-rolled').forEach((x) => x.classList.remove('wa-rolled'));
+    row?.classList.add('wa-rolled');
+    fillRoll(li, `tier${r.tier}`, `${name}${mode}`, `${r.total} · Tier ${r.tier}`, `${r.dice.join(' + ')}${bonus ? ` ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)}` : ''}${Math.abs(r.net) === 1 ? ` ${r.net < 0 ? '−' : '+'} 2` : ''}${r.natural ? `. Natural ${r.dice[0] + r.dice[1]}!` : ''}`, [
+      more('+ Edge', 'One more edge on this roll', change(r.net + 1), r.net >= 2),
+      more('+ Bane', 'One more bane on this roll', change(r.net - 1), r.net <= -2),
+    ]);
+    const text = row?.querySelector('dd')?.textContent?.trim();
+    if (text) {
+      const p = document.createElement('div');
+      p.className = 'wa-tray-row';
+      p.textContent = text;
+      li.querySelector('.wa-tray-more')!.before(p);
+    }
+  });
 }
 
 /** Rolls on a table, then on any table on the same page that the result links to ("[[#Casualties]]"). */
@@ -223,7 +305,7 @@ function initPools(block: HTMLElement) {
   const cells: [string, HTMLElement][] = block.matches('table')
     ? [...block.querySelectorAll('tr')].flatMap((tr): [string, HTMLElement][] => {
         const name = tr.children[0]?.textContent?.trim().toUpperCase() ?? '';
-        return (name === 'HP' || name === 'WP') && tr.children[1] ? [[name, tr.children[1] as HTMLElement]] : [];
+        return (name === 'HP' || name === 'WP' || name === 'STAMINA') && tr.children[1] ? [[name, tr.children[1] as HTMLElement]] : [];
       })
     : [...block.querySelectorAll<HTMLElement>('[data-pool]')].map((d) => [d.dataset.pool!, d.querySelector('dd')!]);
   const page = `${block.closest<HTMLElement>('[data-page]')?.dataset.page ?? foldPage()}#${block.dataset.stat ?? 'table'}`;

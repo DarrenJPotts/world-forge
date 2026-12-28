@@ -7,6 +7,8 @@ import { DATA_DIR, deleteProvider, fetchModels, getProvider, listProviders, prov
 import { TOOLS, ToolError, WRITE_TOOLS, prepareWrite, runReadTool, validateInput, type ToolSpec } from './assistant-tools';
 import { codexStatus, handleMcpMessage, runCodex } from './assistant-codex';
 import { readClaudian } from './assistant-claudian';
+import { SYSTEMS } from '../shared/rules';
+import { vaultSystem } from './table';
 import { HttpError, type Vault } from './vault';
 
 /**
@@ -50,11 +52,9 @@ Writing notes:
 - Quests are type: quest with status (Rumour, Active, On hold, Completed, Failed), quest_giver,
   location, reward, and their steps as "- [ ]" tick boxes.
 - Prepared fights are type: encounter with publish: false and a foes list: "[[Creature]] x3"
-  takes its numbers from that note, "2 Guards (12 HP)" gives them there. They can also have an objective,
+  takes its numbers from that note. They can also have an objective,
   waves: a list like "Round 3 | [[Creature]] x2", and clocks: a list like "The gate holds | 0/4".
-- Creatures can have a stats: map (ferocity, size, movement, armour, hp, wp, skills, traits, and
-  attacks as "Name! | What happens. 2D8 damage."), drawn as a stat block. Player characters have
-  player: Name. House rules are type: rule.
+- Player characters have player: Name. House rules are type: rule, and go before the book's.
 - A table whose first heading is a die (| d6 | Result |) can be rolled on, and so can dice in the text.
 - New notes should follow a template from the vault's templates folder when one fits.
 
@@ -336,7 +336,7 @@ export function mountAssistant(app: Express, vault: Vault) {
     send({ type: 'chat', chatId: chat.id, model });
 
     const tools = mode === 'plan' ? TOOLS.filter((t) => !WRITE_TOOLS.has(t.name)) : TOOLS;
-    const system = mode === 'plan' ? `${SYSTEM}\n\n${PLAN}` : SYSTEM;
+    const system = [SYSTEM, SYSTEMS[await vaultSystem(vault)].assistant, ...(mode === 'plan' ? [PLAN] : [])].join('\n\n');
     const started = Date.now();
     let tokens = 0;
 

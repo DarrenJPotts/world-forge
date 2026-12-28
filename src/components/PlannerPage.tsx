@@ -7,6 +7,7 @@ import { planner, useShared, type Board, type BoardPanel, type PanelKind } from 
 import { FightPage } from './FightPage';
 import { NotePanel } from './NotePanel';
 import { QuestsPage } from './QuestsPage';
+import { RulesPage } from './RulesPage';
 import { PartyList, type TableProps } from './tableParts';
 
 const id = () => Math.random().toString(36).slice(2, 10);
@@ -14,6 +15,7 @@ const KINDS: Record<Exclude<PanelKind, 'note'>, { name: string; w: number; h: nu
   party: { name: 'Party', w: 4, h: 9 },
   fight: { name: 'Fight', w: 7, h: 12 },
   quests: { name: 'Quests', w: 4, h: 9 },
+  rules: { name: 'Rules', w: 4, h: 12 },
   jot: { name: 'Jottings', w: 4, h: 6 },
 };
 const COLS = 12;
@@ -146,6 +148,7 @@ export function PlannerPage(props: TableProps) {
                     {p.kind === 'party' && <PartyList {...props} />}
                     {p.kind === 'fight' && <FightPage {...props} compact />}
                     {p.kind === 'quests' && <QuestsPage {...props} compact />}
+                    {p.kind === 'rules' && <RulesPage {...props} compact />}
                     {p.kind === 'jot' && <textarea className="tb-jot" value={p.text ?? ''} placeholder="Names you made up, things to remember…" aria-label="Jottings" onChange={(e) => editPanel(p.id, { text: e.target.value })} />}
                   </div>
                 </>

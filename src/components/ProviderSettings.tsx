@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { assistantApi } from '../api';
 import { PROVIDER_PRESETS, type ProviderInfo, type ProviderKind } from '../../shared/assistant';
+import { groupBy } from '../../shared/groups';
+import { Options } from './Options';
 
 interface Draft {
   id?: string;
@@ -163,11 +165,7 @@ export function ProviderSettings({ onClose, onChanged }: { onClose: () => void; 
               <label>
                 Service
                 <select value={draft.presetId} onChange={(e) => (setDraft(fromPreset(e.target.value)), setAvailable(null), setStatus(null))}>
-                  {PROVIDER_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  <Options groups={groupBy(PROVIDER_PRESETS, (p) => (p.id === 'custom' ? 'Other' : /localhost/.test(p.baseURL) ? 'On this computer' : 'Online'))} of={(p) => ({ value: p.id, name: p.name })} />
                 </select>
               </label>
             )}

@@ -12,7 +12,7 @@ import { inlineRoll, journalData, journalFileName, journalId, pageLink, type Jou
 import { renderHandout, type PageContext } from '../shared/layout';
 import { escapeHtml, splitFrontmatter, type RenderEnv } from '../shared/markdown';
 import { renderArticle } from '../shared/render';
-import { hasStats, renderStatBlock, renderStatFence } from '../shared/statblock';
+import { hasStats, isStatFence, renderStatBlock, renderStatFence } from '../shared/statblock';
 import type { NoteMeta } from '../shared/types';
 
 export interface ExportItem {
@@ -205,7 +205,7 @@ async function notePage(item: ExportItem, raw: string, ctx: PageContext, inside:
     },
     resolveFile: ctx.env.resolveFile,
     dice: true,
-    renderBlock: (lang, source) => (lang === 'statblock' ? renderStatFence(source, item.name, env, player) : null),
+    renderBlock: (lang, source) => (isStatFence(lang) ? renderStatFence(source, item.name, env, player) : null),
   };
   const a = renderArticle(raw, env, { player, name: item.name });
   const parts: string[] = [];

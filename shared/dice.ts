@@ -1,5 +1,5 @@
 /**
- * Dice: "2d6+3", rolls against a skill, and tables whose first column is a die
+ * Dice: "2d6+3", rolls against a skill, power rolls, and tables whose first column is a die
  * ("| d6 | Event |"). The page scripts roll them; nothing is rolled when a page is made.
  */
 
@@ -53,16 +53,49 @@ export function rollDice(expr: string, rng: Rng = Math.random): Roll | null {
 }
 
 export interface CheckRoll {
+  /** Every die thrown so far. Only the first `1 + |net|` of them count. */
   rolls: number[];
   value: number;
   outcome: 'dragon' | 'success' | 'failure' | 'demon';
+  /** Boons less banes. */
+  net: number;
 }
 
-/** A Dragonbane skill roll: d20 at or under the skill. A boon keeps the lower of two dice, a bane the higher. */
-export function rollCheck(target: number, mode: 'boon' | 'bane' | null = null, rng: Rng = Math.random): CheckRoll {
-  const rolls = mode ? [die(20, rng), die(20, rng)] : [die(20, rng)];
-  const value = mode === 'bane' ? Math.max(...rolls) : Math.min(...rolls);
-  return { rolls, value, outcome: value === 1 ? 'dragon' : value === 20 ? 'demon' : value <= target ? 'success' : 'failure' };
+/**
+ * A Dragonbane skill roll: d20 at or under the skill. Each boon adds a die and keeps the lowest, each
+ * bane adds one and keeps the highest, and one of each cancel out. `rolls` are dice already thrown,
+ * so that a boon remembered afterwards adds a die to the same roll.
+ */
+export function rollCheck(target: number, net = 0, rng: Rng = Math.random, rolls: number[] = []): CheckRoll {
+  const all = [...rolls];
+  while (all.length < 1 + Math.abs(net)) all.push(die(20, rng));
+  const used = all.slice(0, 1 + Math.abs(net));
+  const value = net < 0 ? Math.max(...used) : Math.min(...used);
+  return { rolls: all, value, net, outcome: value === 1 ? 'dragon' : value === 20 ? 'demon' : value <= target ? 'success' : 'failure' };
+}
+
+export interface PowerRoll {
+  dice: [number, number];
+  bonus: number;
+  /** Edges less banes, from 2 (a double edge) to -2 (a double bane). */
+  net: number;
+  total: number;
+  tier: 1 | 2 | 3;
+  /** 19 or 20 on the dice, before anything is added. */
+  natural: boolean;
+}
+
+/**
+ * A Draw Steel power roll: 2d10 and a bonus, read as one of three tiers. One edge or bane is worth 2;
+ * a double edge or double bane moves the result a whole tier instead.
+ */
+export function rollPower(bonus: number, net = 0, rng: Rng = Math.random, dice: [number, number] = [die(10, rng), die(10, rng)]): PowerRoll {
+  const n = Math.max(-2, Math.min(2, net));
+  const natural = dice[0] + dice[1] >= 19;
+  const total = dice[0] + dice[1] + bonus + (Math.abs(n) === 1 ? n * 2 : 0);
+  const by = Math.abs(n) === 2 ? n / 2 : 0;
+  const tier = natural ? 3 : Math.max(1, Math.min(3, (total >= 17 ? 3 : total >= 12 ? 2 : 1) + by));
+  return { dice, bonus, net: n, total, tier: tier as 1 | 2 | 3, natural };
 }
 
 /** The rolls a table row stands for: "3", "1–2", "4 - 6 Wolves", "00", "11+". Null for other text. */

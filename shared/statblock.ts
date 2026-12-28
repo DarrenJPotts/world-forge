@@ -12,10 +12,13 @@
  *     attacks:
  *       - Claws! | Hits everyone within 2 metres. 2D8 slashing damage.
  *
+ * Draw Steel's are in dsblock.ts, and are told apart by what is in them.
+ *
  * Attacks become a table to roll on. A plain "| Stat | Value |" table in a note is
  * recognised too (isStatTable) and drawn in the same style.
  */
 import YAML from 'yaml';
+import { isDrawSteel, renderDrawSteel } from './dsblock';
 import { escapeHtml, renderInline, type RenderEnv } from './markdown';
 
 type Rec = Record<string, unknown>;
@@ -37,14 +40,16 @@ export const nameOf = (key: string) => NAMES.find(([, re]) => re.test(key.trim()
 /** Whether a two-column table is a stat block: two or more of its rows are named like one. */
 export function isStatTable(firstCells: string[]): boolean {
   const known = new Set(firstCells.map((c) => nameOf(c.replace(/[*_`:]/g, ''))).filter(Boolean));
-  return known.size >= 2 && (known.has('HP') || known.has('Ferocity'));
+  if (known.size >= 2 && (known.has('HP') || known.has('Ferocity'))) return true;
+  return isDrawSteel(Object.fromEntries(firstCells.map((c) => [c, 1])));
 }
 
 /** Skill names with their level, as rolled against: "AWARENESS 14". */
 export const SKILL_TEXT_RE = /(?<![\w-])(\p{Lu}[\p{Lu} &'-]*\p{Lu}) (\d{1,2})(?![\w%.]|\s?(?:metres|meters|m|HP|WP)\b)/gu;
 
-export const checkButton = (name: string, target: number) =>
-  `<button type="button" class="wa-dice wa-check" data-check="${target}" data-name="${escapeHtml(name)}" title="Roll ${escapeHtml(name)}: ${target} or under on a d20 (Shift+click: boon, Alt+click: bane)">${escapeHtml(name)} ${target}</button>`;
+/** `npc`: monsters can't push a roll, so the tray doesn't offer it. */
+export const checkButton = (name: string, target: number, npc = false) =>
+  `<button type="button" class="wa-dice wa-check" data-check="${target}" data-name="${escapeHtml(name)}"${npc ? ' data-npc="1"' : ''} title="Roll ${escapeHtml(name)}: ${target} or under on a d20 (Shift+click: boon, Alt+click: bane)">${escapeHtml(name)} ${target}</button>`;
 
 /** `skills:` as a map, a list, or "Awareness 14, Sneaking 12". */
 export function skillsOf(v: unknown): [string, number][] {
@@ -76,7 +81,9 @@ export function hasStats(v: unknown): v is Rec {
   return isRec(v) && Object.values(v).some((x) => x != null && x !== '');
 }
 
-export function renderStatBlock(title: string, stats: Rec, env: RenderEnv): string {
+export const renderStatBlock = (title: string, stats: Rec, env: RenderEnv): string => (isDrawSteel(stats) ? renderDrawSteel : renderDragonbane)(title, stats, env);
+
+function renderDragonbane(title: string, stats: Rec, env: RenderEnv): string {
   const rows: string[] = [];
   const attrs: string[] = [];
   const get = (re: RegExp) => Object.entries(stats).find(([k]) => re.test(k.trim()))?.[1];
@@ -106,11 +113,14 @@ export function renderStatBlock(title: string, stats: Rec, env: RenderEnv): stri
           .join('')}</tbody></table>`;
   return `<section class="wa-stat" data-stat="${escapeHtml(title)}"><h3 class="wa-stat-title">${escapeHtml(text(stats.name) || title)}</h3>${rows.length ? `<dl class="wa-stat-main">${rows.join('')}</dl>` : ''}${
     attrs.length ? `<dl class="wa-stat-attrs">${attrs.join('')}</dl>` : ''
-  }${skills.length ? `<p class="wa-stat-skills"><b>Skills</b> ${skills.map(([n, v]) => checkButton(n, v)).join(' ')}</p>` : ''}${other.map(([k, v]) => `<p><b>${escapeHtml(k)}.</b> ${renderInline(v, env)}</p>`).join('')}${named(
+  }${skills.length ? `<p class="wa-stat-skills"><b>Skills</b> ${skills.map(([n, v]) => checkButton(n, v, known.some(([k]) => k === 'Ferocity'))).join(' ')}</p>` : ''}${other.map(([k, v]) => `<p><b>${escapeHtml(k)}.</b> ${renderInline(v, env)}</p>`).join('')}${named(
     'Traits',
     [...entriesOf(get(/^traits?$/i)), ...entriesOf(get(/^(abilities|heroic[ _]abilities)$/i))],
   )}${named('Gear', [...entriesOf(get(/^weapons?$/i)), ...entriesOf(get(/^gear$/i))])}${attackHtml}${named('Notes', entriesOf(get(/^notes?$/i)))}</section>`;
 }
+
+/** Blocks drawn as a stat block; the ds- ones are the Draw Steel Elements plugin's. */
+export const isStatFence = (lang: string) => lang === 'statblock' || lang === 'ds-statblock' || lang === 'ds-sb';
 
 /** A ```statblock block. Null when it isn't readable; the GM then sees the usual notice. */
 export function renderStatFence(source: string, title: string, env: RenderEnv, player: boolean): string | null {

@@ -21,7 +21,7 @@ export function useKept<T>(value: T, same: (a: T, b: T) => boolean): [T, (v: T) 
 }
 
 /** A box for Markdown that grows with its text. "[[" offers the names of notes. */
-export function Area(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hideLabel?: boolean; rows?: number }) {
+export function Area(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hideLabel?: boolean; rows?: number; autoFocus?: boolean; /** "/" typed on a line of its own: the text above it, and below. */ onSlash?: (before: string, after: string) => void }) {
   const notes = useContext(Names);
   const box = useRef<HTMLTextAreaElement>(null);
   const [typed, setTyped] = useState<{ from: number; to: number; word: string } | null>(null);
@@ -67,7 +67,15 @@ export function Area(props: { label: string; value: string; onChange: (v: string
         aria-label={props.hideLabel ? props.label : undefined}
         value={prompt === null ? props.value : ''}
         placeholder={prompt || props.placeholder}
-        onChange={(e) => (props.onChange(e.target.value), look())}
+        autoFocus={props.autoFocus}
+        onChange={(e) => {
+          const { value, selectionStart: at } = e.target;
+          const from = value.lastIndexOf('\n', at - 1) + 1;
+          const end = value.indexOf('\n', at);
+          if (props.onSlash && value.slice(from, end < 0 ? undefined : end) === '/' && value.length > props.value.length) return props.onSlash(value.slice(0, from), end < 0 ? '' : value.slice(end + 1));
+          props.onChange(value);
+          look();
+        }}
         onKeyDown={onKey}
         onClick={look}
         onBlur={() => setTyped(null)}

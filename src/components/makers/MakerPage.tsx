@@ -2,12 +2,12 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, makeHref, noteHref } from '../../api';
 import { parseFoe, partyOf, questsByState } from '../../../shared/campaign';
 import { setFrontmatterField } from '../../../shared/frontmatter';
-import { HANDOUT_STYLES, newHandout } from '../../../shared/handout';
+import { HANDOUT_STYLES } from '../../../shared/handout';
 import { defaultFolder, renderArticlePage } from '../../../shared/layout';
-import { LORE_TYPES, loreKind, type LoreKind } from '../../../shared/lore';
-import { NEW_NOTE, TIERS, type Maker } from '../../../shared/makers';
+import { LORE_TYPES, loreKind } from '../../../shared/lore';
+import { TIERS, type Maker } from '../../../shared/makers';
 import { splitFrontmatter } from '../../../shared/markdown';
-import { BUILTIN_TEMPLATES, safeFileName } from '../../../shared/templates';
+import { safeFileName } from '../../../shared/templates';
 import { isArchived, typeSingular, type NoteMeta } from '../../../shared/types';
 import { PagePane } from '../Preview';
 import { editNote, type TableProps } from '../tableParts';
@@ -20,27 +20,12 @@ import { LoreCard, LoreForm } from './LoreMaker';
 import { NamePicker } from './NamePicker';
 import { AbilityNames, PathForm, PathTable } from './PathMaker';
 import { QuestForm } from './QuestMaker';
+import { isLore, MAKER_NAMES, startOf } from './kinds';
+import { SessionForm, SessionStart, preps } from './SessionMaker';
 import { TableForm } from './TableMaker';
 import { useMaker } from './useMaker';
-
-const LORE = Object.keys(LORE_TYPES);
-const isLore = (m: Maker): m is LoreKind => LORE.includes(m);
-
-export const MAKER_NAMES: Record<Maker, { one: string; many: string; blurb: string; folder: string; type: string }> = {
-  person: { one: 'Person', many: 'People', blurb: 'What they want, what they hide, how they talk and who they know.', folder: 'Characters', type: 'character' },
-  place: { one: 'Place', many: 'Places', blurb: 'Who rules, what they trade, what’s wrong there, and what people say.', folder: 'Locations', type: 'settlement' },
-  culture: { one: 'Culture', many: 'Cultures', blurb: 'Peoples and their customs, and the names their children get.', folder: 'Cultures', type: 'culture' },
-  religion: { one: 'Religion', many: 'Religions', blurb: 'Faiths and gods, and who follows them.', folder: 'Religions', type: 'religion' },
-  species: { one: 'Species', many: 'Species', blurb: 'Who shares the world, and where they are found.', folder: 'Species', type: 'species' },
-  language: { one: 'Language', many: 'Languages', blurb: 'Who speaks it, and a list of words that new place names are made from.', folder: 'Languages', type: 'language' },
-  table: { one: 'Table', many: 'Tables', blurb: 'Rumours, loot and anything else to roll for.', folder: 'Tables', type: 'table' },
-  path: { one: 'Heroic path', many: 'Heroic paths', blurb: 'What each path teaches at each tier, and who follows it.', folder: 'Heroic Paths', type: 'heroic-path' },
-  item: { one: 'Item', many: 'Items', blurb: 'Relics, weapons and curiosities: their powers, what they cost, and a card to hand over.', folder: 'Items', type: 'item' },
-  quest: { one: 'Quest', many: 'Quest builder', blurb: 'A quest as scenes, and what leads to what.', folder: 'Quests', type: 'quest' },
-  creature: { one: 'Creature', many: 'Monsters', blurb: 'Creatures and their numbers, traits and attacks, ready for a fight.', folder: 'Bestiary', type: 'creature' },
-  encounter: { one: 'Encounter', many: 'Encounters', blurb: 'Fights prepared ahead: who is there, who comes later, what is at stake, and roughly how hard it will be.', folder: 'Encounters', type: 'encounter' },
-  handout: { one: 'Handout', many: 'Handouts', blurb: 'Letters, book pages, wanted posters and other things to hand over, drawn as the thing itself.', folder: 'Handouts', type: 'handout' },
-};
+import { noteGroups } from '../../../shared/groups';
+import { Options } from '../Options';
 
 type Props = TableProps & { maker: Maker; path?: string; onPresent: (path: string) => void; onExport: (note: NoteMeta) => void; onRename: (path: string) => void; onDuplicate: (path: string) => void; onNotice: (text: string) => void };
 
@@ -74,7 +59,7 @@ function Open(props: Props & { path: string }) {
         <button type="button" onClick={() => props.onDuplicate(path)}>Duplicate</button>
         <a className="button" href={noteHref(path)}>Open the note</a>
         <label className="mk-check" title="Whether players see it, on their site and in Player view">
-          <input type="checkbox" checked={shown} onChange={(e) => making.setField('publish', e.target.checked)} /> {shown && maker === 'quest' && making.parts.some((p) => p.kind === 'scene') ? 'Players can see it, scenes too' : 'Players can see it'}
+          <input type="checkbox" checked={shown} onChange={(e) => making.setField('publish', e.target.checked)} /> {shown && (maker === 'quest' || maker === 'session') && making.parts.some((p) => p.kind === 'scene') ? 'Players can see it, scenes too' : 'Players can see it'}
         </label>
         <span className="muted small" role="status">{making.dirty ? 'Saving…' : 'Saved'}</span>
         {making.undo && <span className="mk-undo" role="status">{making.undo.what} <button type="button" className="tb-link" onClick={making.undo.run}>Undo</button></span>}
@@ -82,6 +67,7 @@ function Open(props: Props & { path: string }) {
       </header>
       <div className="mk-split">
         <div className="mk-form">
+          {maker === 'session' && <SessionForm {...form} title={title} />}
           {maker === 'path' && <PathForm {...form} />}
           {maker === 'item' && <ItemForm {...form} />}
           {maker === 'quest' && <QuestForm {...form} title={title} />}
@@ -118,14 +104,16 @@ function Library(props: Props) {
   const [old, setOld] = useState(false);
   // People and other things with a Ferocity fight like creatures do; the party doesn't.
   const party = useMemo(() => new Set(partyOf(notes)), [notes]);
-  const mine = useMemo(() => notes.filter((n) => !n.drawing && (maker === 'path' ? n.heroicPath : isLore(maker) ? loreKind(n.type) === maker : n.type === maker || (maker === 'creature' && n.combat?.ferocity !== undefined && !!n.type && n.type !== 'session' && !party.has(n)))).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })), [notes, maker, party]);
+  const mine = useMemo(() => maker === 'session' ? preps(notes) : notes.filter((n) => !n.drawing && (maker === 'path' ? n.heroicPath : isLore(maker) ? loreKind(n.type) === maker : n.type === maker || (maker === 'creature' && (n.combat?.ferocity !== undefined || n.combat?.ev !== undefined) && !!n.type && n.type !== 'session' && !party.has(n)))).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })), [notes, maker, party]);
   // Folders like Old and Archive are put away, but one press away.
   const away = (n: NoteMeta) => isArchived(n.path) || /(^|\/)old\//i.test(n.path);
   const live = mine.filter((n) => old || !away(n));
   const hidden = mine.filter(away).length;
   const open = (n: NoteMeta) => makeHref(maker, n.path);
   const groups: [string, NoteMeta[]][] =
-    maker === 'quest'
+    maker === 'session'
+      ? [['', live]]
+      : maker === 'quest'
       ? questsByState(live).filter((g) => g.quests.length).map((g) => [g.name, g.quests])
       : maker === 'creature'
         ? ([['Creatures', live.filter((n) => n.type === 'creature')], ['Others who fight', live.filter((n) => n.type !== 'creature')]] as [string, NoteMeta[]][]).filter(([, l]) => l.length)
@@ -143,9 +131,10 @@ function Library(props: Props) {
         )}
         {maker === 'quest' && <a className="button" href="#/quests">Quest board</a>}
         {maker === 'encounter' && <a className="button" href="#/fight">Fights</a>}
+        {maker === 'session' && <a className="button" href="#/session">Run session</a>}
       </header>
       <p className="muted">{about.blurb}</p>
-      <Start {...props} mine={mine} />
+      {maker === 'session' ? <SessionStart {...props} mine={mine} /> : <Start {...props} mine={mine} />}
       {compare && maker === 'path' ? (
         <PathTable paths={live} open={open} />
       ) : compare && maker === 'creature' ? (
@@ -177,6 +166,13 @@ function Library(props: Props) {
                   )}
                   {maker === 'handout' && <HandoutCard note={n} href={open(n)} ctx={ctx} />}
                   {isLore(maker) && <LoreCard note={n} notes={notes} href={open(n)} ctx={ctx} />}
+                  {maker === 'session' && (
+                    <>
+                      <a href={open(n)}>{n.title}</a>
+                      {n.date && <small>{n.date}</small>}
+                      {n.summary && <p>{n.summary}</p>}
+                    </>
+                  )}
                   {maker === 'table' && (
                     <>
                       <a href={open(n)}>{n.title}</a>
@@ -237,7 +233,7 @@ function Start({ maker, notes, ctx, mine, onError, onUploaded }: Props & { mine:
     const where = (folder ?? usual).replace(/\\/g, '/').split('/').map(safeFileName).filter(Boolean).join('/');
     const path = `${where ? `${where}/` : ''}${file}.md`;
     try {
-      await api.create(path, maker === 'handout' ? newHandout(style) : isLore(maker) ? BUILTIN_TEMPLATES.find((t) => t.id === type)!.content : NEW_NOTE[maker]);
+      await api.create(path, startOf(maker, file, type, style));
       await onUploaded();
       window.location.hash = makeHref(maker, path);
     } catch (err) {
@@ -273,7 +269,7 @@ function Start({ maker, notes, ctx, mine, onError, onUploaded }: Props & { mine:
           <span>Or use a note you have</span>
           <select value="" onChange={(e) => void adopt(e.target.value)}>
             <option value="">Choose a note…</option>
-            {others.map((n) => <option key={n.path} value={n.path}>{n.title}</option>)}
+            <Options groups={noteGroups(others)} of={(n) => ({ value: n.path, name: n.title })} />
           </select>
         </label>
       )}

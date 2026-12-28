@@ -7,9 +7,8 @@ import { isArchived, type NoteMeta } from '../../shared/types';
 import type { ExportItem } from '../journalExport';
 import { session as sessionStore } from '../table';
 import { boardForSession, openBoard } from './PlannerPage';
+import { houseRules } from './RulesPage';
 import { editNote, PartyList, type TableProps } from './tableParts';
-
-const RULE_RE = /\b(house ?rules?|homebrew|rules)\b/i;
 
 /** The campaign at a glance: its sessions down the middle, the party, quests and house rules beside them. */
 export function CampaignPage(props: TableProps & { title: string; onExport: (items: ExportItem[]) => void }) {
@@ -17,7 +16,7 @@ export function CampaignPage(props: TableProps & { title: string; onExport: (ite
   const sessions = useMemo(() => sessionList(notes.filter((n) => !isArchived(n.path))), [notes]);
   const byPath = useMemo(() => new Map(notes.map((n) => [n.path, n])), [notes]);
   const quests = questsByState(notes).filter((g) => g.id === 'active').flatMap((g) => g.quests);
-  const rules = notes.filter((n) => !isArchived(n.path) && (n.type === 'rule' || RULE_RE.test(n.title))).sort((a, b) => a.title.localeCompare(b.title));
+  const rules = houseRules(notes);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [writing, setWriting] = useState<string | null>(null);
 

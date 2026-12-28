@@ -67,10 +67,11 @@ test('the Session prep and Quest templates', async () => {
   // A prep note joins the Sessions category, and its recap field feeds the Session log.
   assert.match(prep.content, /^type: session$/m);
   assert.match(prep.content, /^recap:$/m);
-  assert.match(prep.content, /^publish: true$/m);
+  // It has more in it than GM sections, so it is kept from players; the recap reaches them all the same.
+  assert.match(prep.content, /^publish: false$/m);
   assert.deepEqual(
     [...prep.content.matchAll(/^# (.+)$/gm)].map((m) => m[1]),
-    ['Session Info', 'GM Notes', '1. The Characters', '2. Strong Start', '3. Scenes', '4. Secrets & Clues', 'Session Notes'],
+    ['Session Info', 'Strong Start', 'The Characters', 'Scenes', 'Clues to Drop', 'At Hand', 'Session Notes'],
   );
   const quest = BUILTIN_TEMPLATES.find((t) => t.id === 'quest')!;
   assert.match(quest.content, /^type: quest$/m);

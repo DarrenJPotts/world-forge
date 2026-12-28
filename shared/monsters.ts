@@ -4,11 +4,15 @@
  */
 import YAML from 'yaml';
 import { foeLines, foeNote, linkText, parseFoe, type CombatStats } from './campaign';
+import { dsNameOf, isDrawSteel } from './dsblock';
+import { organizationOf, typical } from './drawsteel';
 import { DICE_TEXT_RE, parseDice, rowRange } from './dice';
 import { editFrontmatter } from './frontmatter';
 import { splitFrontmatter, type Frontmatter } from './markdown';
 import { entriesOf, nameOf, skillsOf } from './statblock';
 import { readParts, type Part, type PartOf } from './makers';
+import type { Organization } from './drawsteel';
+import type { SystemId } from './rules';
 import type { NoteMeta } from './types';
 
 export interface Named {
@@ -23,8 +27,11 @@ export interface Named {
 /** The numbers every creature has, and those only some do. */
 export const SHEET_NUMBERS = ['Ferocity', 'HP', 'Armour', 'Movement', 'Size'] as const;
 export const SHEET_MORE = ['WP', 'Damage bonus'] as const;
-const LISTS_RE = { skills: /^skills?$/i, traits: /^traits?$/i, attacks: /^attacks?$/i };
-export type SheetList = 'traits' | 'attacks';
+/** Draw Steel's: what a creature is, its numbers, its characteristics, and what only some have. */
+export const DS_NUMBERS = ['Stamina', 'Speed', 'Size', 'Stability', 'Free strike'] as const;
+export const DS_MORE = ['Keywords', 'Movement', 'Immunity', 'Weakness', 'With captain'] as const;
+const LISTS_RE = { skills: /^skills?$/i, traits: /^traits?$/i, attacks: /^attacks?$/i, abilities: /^abilities$/i, villain_actions: /^villain[ _]actions?$/i };
+export type SheetList = 'traits' | 'attacks' | 'abilities' | 'villain_actions';
 
 export interface Sheet {
   numbers: Record<string, string>;
@@ -51,6 +58,86 @@ export function readSheet(data: Frontmatter): Sheet {
     attacks: entriesOf(get(LISTS_RE.attacks)),
     open: stats.public === true,
   };
+}
+
+/** Whose sheet a creature is on: its own numbers say, or else the vault's rules do. */
+export function sheetSystem(data: Frontmatter, vault: SystemId): SystemId {
+  if (isDrawSteel(data.stats)) return 'drawsteel';
+  const stats = data.stats && typeof data.stats === 'object' ? Object.keys(data.stats) : [];
+  return stats.some((k) => /^(ferocity|hp|hit points?|wp|damage[ _]bonus|armou?r( rating)?)$/i.test(k)) ? 'dragonbane' : vault;
+}
+
+/** A Draw Steel creature's sheet. */
+export interface DsSheet {
+  numbers: Record<string, string>;
+  abilities: Named[];
+  villain: Named[];
+  traits: Named[];
+  open: boolean;
+  /** Abilities written as the Obsidian plugin's `features:`, which are changed in the note. */
+  elsewhere: boolean;
+}
+export function readDsSheet(data: Frontmatter): DsSheet {
+  const stats = data.stats && typeof data.stats === 'object' && !Array.isArray(data.stats) ? (data.stats as Record<string, unknown>) : {};
+  const get = (re: RegExp) => Object.entries(stats).find(([k]) => re.test(k.trim()))?.[1];
+  const numbers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(stats)) {
+    const name = dsNameOf(k);
+    if (name && v != null && (typeof v !== 'object' || Array.isArray(v))) numbers[name] = Array.isArray(v) ? v.join(', ') : String(v);
+  }
+  const mapped = (v: unknown) => Array.isArray(v) && v.some((x) => x && typeof x === 'object');
+  const list = (re: RegExp) => (mapped(get(re)) ? [] : entriesOf(get(re)));
+  return {
+    numbers,
+    abilities: list(LISTS_RE.abilities),
+    villain: list(LISTS_RE.villain_actions),
+    traits: list(LISTS_RE.traits),
+    open: stats.public === true,
+    elsewhere: get(/^features$/i) !== undefined || mapped(get(LISTS_RE.abilities)) || mapped(get(LISTS_RE.traits)) || mapped(get(LISTS_RE.villain_actions)),
+  };
+}
+export const isEmptyDs = (s: DsSheet) => !Object.keys(s.numbers).length && !s.abilities.length && !s.villain.length && !s.traits.length && !s.elsewhere;
+
+export function setDsNumber(raw: string, name: string, value: string): string {
+  const v = value.trim();
+  return editStats(raw, (stats) => {
+    const key = keyIn(stats, (k) => dsNameOf(k) === name, name.toLowerCase().replace(/ /g, '_'));
+    if (v) stats.set(key, /^[-+]?\d{1,4}$/.test(v) ? Number(v) : v);
+    else stats.delete(key);
+  });
+}
+
+/** A new creature with the numbers its kind usually has, one ability to rename, and what leaders and solos get. */
+export function putTypical(raw: string, level: number, organization: Organization, role: string): string {
+  const t = typical(level, organization, role);
+  const alone = organization === 'Leader' || organization === 'Solo';
+  const ranged = /artillery|controller|hexer|support/i.test(role);
+  const numbers: Record<string, string> = {
+    Level: String(level), Organization: organization, Role: alone ? '' : role, EV: String(t.ev), Stamina: String(t.stamina), Speed: '5', Size: organization === 'Solo' ? '2' : '1M', Stability: '0', 'Free strike': String(t.freeStrike),
+    Might: String(ranged ? 0 : t.best), Agility: '0', Reason: String(ranged ? t.best : 0), Intuition: '0', Presence: '0',
+  };
+  let next = Object.entries(numbers).reduce((r, [k, v]) => setDsNumber(r, k, v), raw);
+  next = setNamed(next, 'abilities', [{ name: 'Signature attack', text: `Main action · ${ranged ? 'Ranged 10' : 'Melee 1'} · ${organization === 'Minion' ? 'One creature for each minion' : alone || organization === 'Elite' ? 'Two creatures' : 'One creature'}\nPower roll +${t.best}\n11 or lower: ${t.damage[0]} damage\n12-16: ${t.damage[1]} damage\n17+: ${t.damage[2]} damage` }]);
+  if (organization === 'Solo') next = setNamed(next, 'traits', [{ name: 'Solo', text: 'It takes two turns each round, not one after the other. At the end of a turn it can take 5 damage to end an effect that a saving throw would end.' }]);
+  if (alone) next = setNamed(next, 'villain_actions', ['First', 'Second', 'Third'].map((n) => ({ name: `${n} villain action`, text: 'What it does, once in the fight, at the end of someone else’s turn.' })));
+  return next;
+}
+
+/** What a Draw Steel creature still lacks. */
+export function dsGaps(s: DsSheet): string[] {
+  const out: string[] = [];
+  const kind = organizationOf(s.numbers.Organization ?? s.numbers.Role);
+  if (!s.numbers.Stamina) out.push('No Stamina yet, so it can’t join a fight.');
+  if (!s.numbers.EV) out.push('No EV yet, so it isn’t counted when you build an encounter.');
+  if (!s.numbers.Level) out.push('No level yet.');
+  if (!kind) out.push('Not yet a minion, horde, platoon, elite, leader or solo.');
+  if (!s.elsewhere) {
+    if (!s.abilities.length) out.push('No abilities yet.');
+    const empty = s.abilities.filter((a) => !a.text.trim()).map((a) => a.name || 'An ability');
+    if (empty.length) out.push(`${empty.join(', ')} ${empty.length > 1 ? 'don’t' : 'doesn’t'} say what happens.`);
+    if ((kind === 'Leader' || kind === 'Solo') && s.villain.length !== 3) out.push(`${kind === 'Leader' ? 'Leaders' : 'Solos'} have three villain actions; this one has ${s.villain.length || 'none'}.`);
+  }
+  return out;
 }
 
 export const isEmptySheet = (s: Sheet) => !Object.keys(s.numbers).length && !s.skills && !s.traits.length && !s.attacks.length;
@@ -218,11 +305,11 @@ export interface EncounterPlan {
 export const readFoe = (line: string): Foe => ({ ...parseFoe(line), src: line });
 
 /** `isNote`: whether a note has that name, which makes it a link. */
-export function foeLine(f: Foe, isNote: (name: string) => boolean): string {
+export function foeLine(f: Foe, isNote: (name: string) => boolean, health = 'HP'): string {
   if (f.src !== undefined) return f.src;
   const name = f.name.replace(/[,|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!name) return '';
-  const hp = f.hp ? ` (${f.hp} HP)` : '';
+  const hp = f.hp ? ` (${f.hp} ${health})` : '';
   if (isNote(name)) return `[[${name}]]${f.count > 1 ? ` x${f.count}` : ''}${hp}`;
   return `${f.count > 1 ? `${f.count} ` : ''}${name}${hp}`;
 }

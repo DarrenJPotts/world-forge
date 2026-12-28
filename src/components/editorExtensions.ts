@@ -36,6 +36,7 @@ export const SLASH_COMMANDS: Slash[] = [
   { name: 'readaloud', aliases: ['boxed', 'description'], detail: 'Boxed text to read aloud', snippet: '> [!example] Read aloud\n> ${}', section: BLOCKS },
   { name: 'table', detail: 'Table', snippet: '| ${Column} | Column |\n| --- | --- |\n|  |  |\n', section: BLOCKS },
   { name: 'statblock', aliases: ['stats', 'monster'], detail: 'Creature stats table', snippet: '| ${Creature} | |\n| --- | --- |\n| Ferocity | 1 |\n| Size | Normal |\n| Movement | 10 |\n| Armor | 0 |\n| HP | 10 |\n| Attacks | ${} |\n', section: BLOCKS },
+  { name: 'drawsteel', aliases: ['draw steel', 'stats', 'monster'], detail: 'Draw Steel stat block', snippet: '```statblock\nname: ${Creature}\nlevel: 1\norganization: Platoon\nrole: Brute\nev: 6\nstamina: 40\nspeed: 5\nsize: 1M\nstability: 0\nfree_strike: 4\nmight: 2\nagility: 0\nreason: 0\nintuition: 0\npresence: 0\nabilities:\n  - |-\n    Slam | Main action · Melee 1 · One creature\n    Power roll +2\n    11 or lower: 6 damage\n    12-16: 9 damage\n    17+: 12 damage\n```\n${}', section: BLOCKS },
   { name: 'divider', aliases: ['hr', 'rule'], detail: 'Ornamental divider', snippet: '\n***\n${}', section: BLOCKS },
   { name: 'h2', aliases: ['heading'], detail: 'Section heading', snippet: '## ${Heading}\n', section: TEXT },
   { name: 'h3', detail: 'Sub-heading', snippet: '### ${Heading}\n', section: TEXT },

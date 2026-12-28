@@ -9,6 +9,8 @@ import { createResolver, type Resolver } from '../../shared/resolver';
 import { typeSingular, type NoteMeta } from '../../shared/types';
 import { dragsFile, pictureIn, uploadPicture } from '../uploadPicture';
 import { ImagePicker, imageLink } from './ImagePicker';
+import { byKind } from '../../shared/groups';
+import { Options } from './Options';
 
 type Value = string | number | boolean | string[] | null;
 
@@ -272,7 +274,7 @@ export function DetailsForm(props: DetailsProps) {
                 <select value={type ?? ''} aria-label="Kind of article" onChange={(e) => set('type', e.target.value || null)}>
                   <option value="">Article</option>
                   {type && !TYPE_CHOICES.some((t) => t.id === type) && <option value={type}>{typeSingular(type)}</option>}
-                  {TYPE_CHOICES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  <Options groups={byKind(TYPE_CHOICES, (t) => t.id)} of={(t) => ({ value: t.id, name: t.name })} />
                 </select>
               </Row>
               <Row name="Players">

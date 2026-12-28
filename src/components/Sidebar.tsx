@@ -403,6 +403,7 @@ export function Sidebar(props: {
               ['#/campaign', 'Campaign'],
               ['#/planner', 'Planner'],
               ['#/fight', 'Fights'],
+              ['#/rules', 'Rules'],
               ['#/quests', 'Quests'],
               ['#/factions', 'What’s going on'],
               ['#/boards', 'Whiteboards'],
@@ -419,6 +420,7 @@ export function Sidebar(props: {
               ['#/guide', 'What’s missing'],
             ])}
             {gm && navGroup('make', 'Make', [
+              ['#/make/session', 'Session prep'],
               ['#/make/path', 'Heroic paths'],
               ['#/make/item', 'Items'],
               ['#/make/quest', 'Quest builder'],

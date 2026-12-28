@@ -9,12 +9,13 @@ import YAML from 'yaml';
 import { DICE_HEAD_RE } from './dice';
 import { editFrontmatter } from './frontmatter';
 import { isSecretHeading, secretFor, splitFrontmatter, type Frontmatter } from './markdown';
-import { SCENE_BOX, SCENE_BOX_RE } from './prep';
+import type { PrepScene } from './prep';
+import { isScenes, SCENE_BOX, SCENE_BOX_RE } from './prep';
 import { isStatTable } from './statblock';
 
 /** A handout is kept whole: its form (shared/handout.ts) changes the text itself, not parts of it. */
-export type Maker = 'path' | 'item' | 'quest' | 'creature' | 'encounter' | 'handout' | 'table' | import('./lore').LoreKind;
-export const MAKERS: Maker[] = ['person', 'place', 'culture', 'religion', 'species', 'language', 'path', 'item', 'quest', 'creature', 'encounter', 'handout', 'table'];
+export type Maker = 'session' | 'path' | 'item' | 'quest' | 'creature' | 'encounter' | 'handout' | 'table' | import('./lore').LoreKind;
+export const MAKERS: Maker[] = ['session', 'person', 'place', 'culture', 'religion', 'species', 'language', 'path', 'item', 'quest', 'creature', 'encounter', 'handout', 'table'];
 
 /** Text with the lines it was read from; a changed one has no `src`. */
 export interface Chunk {
@@ -326,6 +327,13 @@ function readScene(head: string, lines: string[]): PartOf<'scene'> {
   return { id: newId(), kind: 'scene', head, done, text: textOf(text), blocks: blocks.map((b) => ({ label: b.label, text: textOf(b.lines) })), leads, src: [head, ...lines] };
 }
 
+/** A scene of a session prep, whose text is read as blocks (shared/blocks.ts). */
+function readPrepScene(head: string, lines: string[]): PartOf<'scene'> {
+  const at = lines.findIndex((l) => l.trim());
+  const box = at < 0 ? null : SCENE_BOX_RE.exec(lines[at]);
+  return { id: newId(), kind: 'scene', head, done: box ? box[1] !== ' ' : null, text: textOf(box ? lines.slice(at + 1) : lines), blocks: [], leads: [], src: [head, ...lines] };
+}
+
 function sceneLines(s: PartOf<'scene'>): string[] {
   if (s.src) return s.src;
   const text = linesOf(s.text);
@@ -441,6 +449,7 @@ export function readParts(raw: string, maker: Maker): Part[] {
   };
 
   if (maker === 'creature') return list.flatMap(readCreature);
+  if (maker === 'session') return readPrep(list);
 
   let first = 0;
   if (maker === 'path') {
@@ -483,6 +492,33 @@ export function readParts(raw: string, maker: Maker): Part[] {
     } else text(s);
   }
   return parts;
+}
+
+/** A session prep: its scenes under the places they are in, and everything else as text. */
+function readPrep(list: Section[]): Part[] {
+  const text = (s: Section): Part => ({ id: newId(), kind: 'text', head: s.head, text: textOf(s.lines), src: s.head === null ? s.lines : [s.head, ...s.lines] });
+  const at = list.findIndex((s) => s.head !== null && isScenes(headTitle(s.head)));
+  if (at < 0) return list.map(text);
+  let end = at + 1;
+  while (end < list.length && list[end].level > list[at].level) end++;
+  const place = Math.min(...list.slice(at + 1, end).map((s) => s.level));
+  const boxed = (s: Section) => s.lines.some((l) => SCENE_BOX_RE.test(l));
+  const out = list.slice(0, at + 1).map(text);
+  for (let i = at + 1; i < end; i++) {
+    const s = list[i];
+    let to = i + 1;
+    while (to < end && list[to].level > s.level) to++;
+    const inside = list.slice(i + 1, to);
+    const own = textOf(s.lines.filter((l) => !SCENE_BOX_RE.test(l)));
+    // A heading with a box and nothing else groups the scenes under it that have boxes of their own.
+    const group = boxed(s) ? !own && inside.some(boxed) : s.level === place ? inside.length > 0 || !own : inside.length > 0 && !own;
+    if (group) out.push(text(s));
+    else {
+      out.push(readPrepScene(s.head!, [...s.lines, ...inside.flatMap((x) => [x.head!, ...x.lines])]));
+      i = to - 1;
+    }
+  }
+  return [...out, ...list.slice(end).map(text)];
 }
 
 function partLines(p: Part): string[] {
@@ -700,6 +736,79 @@ export function removeScene(parts: Part[], id: number): Part[] {
   return parts.filter((p) => p.id !== id).map((p) => (p.kind === 'scene' && p.leads.some((l) => sameTitle(l, gone)) ? fresh(p, { leads: p.leads.filter((l) => !sameTitle(l, gone)) }) : p));
 }
 
+/** A quest's scenes not yet done, as they are copied into a session prep. */
+export const scenesToCome = (parts: Part[]): PrepScene[] =>
+  scenesOf(parts).filter((s) => !s.done).map((s) => ({
+    title: headTitle(s.head),
+    lines: [...(s.text.trim() ? [...s.text.trim().split('\n'), ''] : []), ...s.blocks.filter((b) => b.text.trim()).flatMap((b) => [`**${b.label}**`, ...b.text.trim().split('\n'), '']), ...(s.leads.length ? [`**Leads to:** ${s.leads.join(', ')}`] : [])],
+  }));
+
+// ---------------------------------------------------------------------------
+// Session preps
+// ---------------------------------------------------------------------------
+
+/** Where a prep's scenes are among its parts: from the Scenes heading (`at`) up to `end`. */
+export function sceneSpan(parts: Part[]): { at: number; end: number } | null {
+  const at = parts.findIndex((p) => p.kind === 'text' && p.head !== null && isScenes(headTitle(p.head)));
+  if (at < 0) return null;
+  const level = headLevel((parts[at] as PartOf<'text'>).head!);
+  let end = at + 1;
+  while (end < parts.length && 'head' in parts[end] && headLevel((parts[end] as PartOf<'text'>).head ?? '') > level) end++;
+  return { at, end };
+}
+
+const withScenes = (parts: Part[]): Part[] =>
+  sceneSpan(parts) ? parts : addPart(parts, { id: newId(), kind: 'text', head: '# Scenes', text: '' }, /^(\d+\s*[.):-]\s*)?(clues|secrets|rumou?rs|at hand|session notes?|(gm|dm)\b)/i);
+
+/** Puts a scene at `index`, its heading and those inside it made smaller where the place it is in needs that. */
+function putScene(parts: Part[], scene: PartOf<'scene'>, index: number): Part[] {
+  let up = index - 1;
+  while (up >= 0 && parts[up].kind !== 'text') up--;
+  const over = headLevel((parts[up] as PartOf<'text'> | undefined)?.head ?? '');
+  const now = headLevel(scene.head);
+  const by = now > over ? 0 : Math.min(6, Math.max(over + 1, 4)) - now;
+  const deeper = (l: string) => l.replace(/^#{1,6}(?=\s)/, (h) => '#'.repeat(Math.min(6, h.length + by)));
+  const put = fresh(scene, by ? { head: deeper(scene.head), text: scene.text.split('\n').map(deeper).join('\n') } : {});
+  return [...parts.slice(0, index), put, ...parts.slice(index)];
+}
+
+/** Adds a scene at the end of a place, or after all the others. */
+export function addPrepScene(parts: Part[], title: string, place?: number): Part[] {
+  const list = withScenes(parts);
+  const { at, end } = sceneSpan(list)!;
+  const from = place === undefined ? at : list.findIndex((p) => p.id === place);
+  let to = place === undefined ? end : from + 1;
+  while (place !== undefined && to < end && list[to].kind === 'scene') to++;
+  return putScene(list, newScene(title), to);
+}
+
+/** Adds a heading to put scenes under. */
+export function addPlace(parts: Part[], title: string): Part[] {
+  const list = withScenes(parts);
+  const { at, end } = sceneSpan(list)!;
+  const levels = list.slice(at + 1, end).flatMap((p) => (p.kind === 'text' && p.head ? [headLevel(p.head)] : []));
+  const level = Math.min(6, levels.length ? Math.min(...levels) : headLevel((list[at] as PartOf<'text'>).head!) + 1);
+  return [...list.slice(0, end), { id: newId(), kind: 'text', head: `${'#'.repeat(level)} ${title}`, text: '' }, ...list.slice(end)];
+}
+
+/** Moves a scene to just before or after another one, or to the top of a place. */
+export function placeScene(parts: Part[], id: number, by: number, where: 'before' | 'after'): Part[] {
+  const scene = parts.find((p): p is PartOf<'scene'> => p.id === id && p.kind === 'scene');
+  if (!scene || id === by) return parts;
+  const rest = parts.filter((p) => p.id !== id);
+  const at = rest.findIndex((p) => p.id === by);
+  return at < 0 ? parts : putScene(rest, scene, at + (where === 'after' ? 1 : 0));
+}
+
+/** One step up or down, out of one place and into the next; null at either end. */
+export function stepScene(parts: Part[], id: number, by: 1 | -1): Part[] | null {
+  const span = sceneSpan(parts);
+  const at = parts.findIndex((p) => p.id === id);
+  const next = parts[at + by];
+  if (!span || at < 0 || !next || at + by <= span.at || at + by >= span.end) return null;
+  return placeScene(parts, id, next.id, by < 0 ? 'before' : 'after');
+}
+
 export interface Flow {
   /** Column and row of each scene; null for one nothing leads to or from. */
   at: ({ col: number; row: number } | null)[];
@@ -737,7 +846,8 @@ export function sceneFlow(scenes: Pick<PartOf<'scene'>, 'head' | 'leads'>[]): Fl
 
 const details = (type: string, fields: string[]) => ['---', `type: ${type}`, 'publish: false', 'summary:', 'image:', ...fields, 'tags: []', '---', ''].join('\n');
 
-export const NEW_NOTE: Record<Exclude<Maker, 'handout' | import('./lore').LoreKind>, string> = {
+/** Handouts, session preps and the world's articles start from templates of their own. */
+export const NEW_NOTE: Record<Exclude<Maker, 'session' | 'handout' | import('./lore').LoreKind>, string> = {
   table: '---\ntype: table\npublish: false\nsummary:\ntags: []\n---\n\n| d6 | Result |\n| --- | --- |\n',
   path: `${details('heroic-path', [])}\n**Type:**\n\n%% Who follows this path, and what they are like in a fight. %%\n\n${TIERS.map((t) => `#### ${t.name}\n`).join('\n')}`,
   item: `${details('item', ['item_type:', 'rarity:', 'owner:', 'creator:'])}\n%% What it looks like, and how it feels to hold. %%\n\n## Powers\n\n## Consequences\n\n%% What using it does to its bearer. Leave this empty for a harmless item. %%\n\n## History\n\n%% Where it has been. %%\n\n## GM Notes\n\n%% True properties and curses. Players never see this section. %%\n`,
@@ -745,3 +855,21 @@ export const NEW_NOTE: Record<Exclude<Maker, 'handout' | import('./lore').LoreKi
   creature: `${details('creature', ['habitat:', 'diet:', 'danger_level:', 'stats:'])}\n%% What it looks like, and how they know it is near. %%\n\n## Habitat\n\n%% Where it lives, and what lives with it. %%\n\n## Lore\n\n%% What people believe about it, right or wrong. %%\n\n## GM Notes\n\n%% How it fights, what it wants, when it runs and what it is weak to. Players never see this section. %%\n`,
   encounter: `${details('encounter', ['location:', 'objective:', 'foes:', 'waves:', 'clocks:'])}\n## The ground\n\n%% Where it happens: cover, light, things to climb, break or fall off. %%\n\n## What they want\n\n%% How they fight, and when they run. %%\n\n## If the party wins\n\n%% What is saved, and what it cost. %%\n\n## If the party loses\n\n%% What happens then, so that the story goes on. %%\n\n## Loot\n`,
 };
+
+/** The places of a prep as they are set out: those with smaller places in them are a heading over these. */
+export function placeGroups(parts: Part[]): [string, { id: number; name: string }[]][] {
+  const span = sceneSpan(parts);
+  if (!span) return [];
+  const places = parts.slice(span.at + 1, span.end).filter((p): p is PartOf<'text'> => p.kind === 'text' && p.head !== null);
+  const level = (p: PartOf<'text'>) => /^\s*(#+)/.exec(p.head!)?.[1].length ?? 0;
+  const top = Math.min(...places.map(level));
+  const groups: [string, { id: number; name: string }[]][] = [];
+  places.forEach((p, i) => {
+    const name = headTitle(p.head!);
+    const next = places[i + 1];
+    if (level(p) > top && groups.length) groups[groups.length - 1][1].push({ id: p.id, name });
+    else if (next && level(next) > top) groups.push([name, [{ id: p.id, name: 'Not in a smaller group' }]]);
+    else groups.push(['', [{ id: p.id, name }]]);
+  });
+  return groups;
+}

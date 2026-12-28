@@ -351,7 +351,7 @@ md.use(container, 'secret', {
 // Their contents are never output, so plugin config can't leak onto the player site.
 const PLUGIN_BLOCKS = new Set([
   'leaflet', 'dataview', 'dataviewjs', 'tasks', 'compressed-json', 'json-excalidraw', 'excalidraw',
-  'chart', 'meta-bind', 'statblock', 'encounter', 'dice', 'timeline', 'calendarium',
+  'chart', 'meta-bind', 'statblock', 'ds-statblock', 'ds-sb', 'encounter', 'dice', 'timeline', 'calendarium',
 ]);
 const defaultFence = md.renderer.rules.fence!;
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {

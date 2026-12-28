@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, noteHref } from '../api';
+import { api, makeHref, noteHref } from '../api';
 import { dockDiceTray } from '../../shared/interactive';
 import { addSessionNotes } from '../../shared/prep';
 import type { SearchHit } from '../../shared/search';
@@ -10,11 +10,14 @@ import { WorldDate } from './CalendarPage';
 import { FightPage } from './FightPage';
 import { NotePanel, type GoTo } from './NotePanel';
 import { QuestsPage } from './QuestsPage';
+import { RulesPage } from './RulesPage';
 import { PlayersPanel, ShowButtons } from './PlayersPanel';
 import { putOnScreen, setPlaying } from '../players';
 import { editNote, PartyList, type TableProps } from './tableParts';
+import { byTens } from '../../shared/groups';
+import { Options } from './Options';
 
-const SIDE = { party: 'Party', fight: 'Fight', quests: 'Quests', players: 'Players' } as const;
+const SIDE = { party: 'Party', fight: 'Fight', quests: 'Quests', rules: 'Rules', players: 'Players' } as const;
 
 /** Everything for the table on one screen: the prep, whoever is there, the fight, dice, notes and a search. */
 export function SessionPage(props: TableProps & { onOpenScreen: () => void }) {
@@ -66,7 +69,7 @@ export function SessionPage(props: TableProps & { onOpenScreen: () => void }) {
       <header className="tb-head">
         <h1>Run session</h1>
         <select value={s.key} aria-label="Session" onChange={(e) => { const key = e.target.value; setPart(null); setSaved(''); sessionStore.set((v) => ({ ...v, open: key === sessions[0].key ? null : key })); }}>
-          {sessions.map((x) => <option key={x.key} value={x.key}>{x.endNumber ? `${x.number}–${x.endNumber}` : x.number}. {x.title}</option>)}
+          <Options groups={byTens(sessions)} of={(x) => ({ value: x.key, name: `${x.endNumber ? `${x.number}–${x.endNumber}` : x.number}. ${x.title}` })} />
         </select>
         <WorldDate {...props} />
         <LookUp onOpen={(h) => open(h.path, h.found)} />
@@ -91,6 +94,7 @@ export function SessionPage(props: TableProps & { onOpenScreen: () => void }) {
                 </nav>
               )}
               {back && note && <ShowButtons note={note} onError={props.onError} onChanged={props.onUploaded} />}
+              {!back && note?.type === 'session' && <a href={makeHref('session', at)} title="Add scenes, tables and fights to it">Edit prep</a>}
               <a href={noteHref(at)} title="Open its page, to edit it" aria-label={`Open the page of ${note?.title ?? 'this note'}`}>↗</a>
             </header>
           )}
@@ -116,6 +120,7 @@ export function SessionPage(props: TableProps & { onOpenScreen: () => void }) {
           {shown === 'party' && <PartyList {...props} />}
           {shown === 'fight' && <FightPage {...props} compact />}
           {shown === 'quests' && <QuestsPage {...props} compact />}
+          {shown === 'rules' && <RulesPage {...props} compact />}
           {shown === 'players' && <PlayersPanel {...props} parts={parts} sessionName={sessionName} />}
         </div>
       </section>

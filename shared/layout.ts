@@ -5,7 +5,7 @@
 import { escapeHtml, parseLinkInner, slugify, type RenderEnv, renderMarkdown, splitFrontmatter } from './markdown';
 import { renderArticle, renderInfoboxRows, type RenderedArticle } from './render';
 import { firstLeaflet, mapPlace, ownMap, renderLeaflet, renderMap } from './maps';
-import { hasStats, renderStatBlock, renderStatFence } from './statblock';
+import { hasStats, isStatFence, renderStatBlock, renderStatFence } from './statblock';
 import { basename } from './resolver';
 import { calendarNote, formatDay, readCalendar } from './calendar';
 import { renderCalendar } from './calendarView';
@@ -115,7 +115,7 @@ function articleEnv(ctx: PageContext, player: boolean, title = 'Stat block', sel
     ...ctx.env,
     dice: true,
     viewer: player ? ctx.viewer ?? null : null,
-    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player, self, ...(first && first === source.trim() ? { data: own!.data } : {}) }) : lang === 'statblock' ? renderStatFence(source, title, env, player) : null),
+    renderBlock: (lang, source) => (lang === 'leaflet' ? renderLeaflet(source, ctx, { player, self, ...(first && first === source.trim() ? { data: own!.data } : {}) }) : isStatFence(lang) ? renderStatFence(source, title, env, player) : null),
   };
   return env;
 }

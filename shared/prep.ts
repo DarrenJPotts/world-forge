@@ -14,7 +14,7 @@ const FRONTMATTER_RE = /^\uFEFF?---\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
 const named = (re: RegExp) => (title: string) => re.test(title.replace(/[*_`~]/g, '').replace(/^\s*\d+\s*[.):-]\s*/, '').trim());
 const isInfo = named(/^(session info|previously|where we left off)\b/i);
 const isStart = named(/^strong start\b/i);
-const isScenes = named(/^scenes\b/i);
+export const isScenes = named(/^scenes\b/i);
 
 interface Section {
   level: number;
@@ -75,7 +75,7 @@ function openScenes(list: Section[]): Section[] {
     const scene =
       s.level === place
         ? endOf(inner, i) === i + 1 && s.text.some((l) => l.trim()) // a place with text and no scenes of its own
-        : inner[up].level === place;
+        : up < 0 || inner[up].level === place; // one before the first place stands on its own
     if (!scene || box) out.push(s);
     else out.push({ ...s, text: [SCENE_BOX, '', ...s.text.slice(s.text.findIndex((l) => l.trim()) < 0 ? s.text.length : s.text.findIndex((l) => l.trim()))] });
   }

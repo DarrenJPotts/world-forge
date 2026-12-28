@@ -12,6 +12,8 @@ import { isArchived, type NoteMeta } from '../../../shared/types';
 import { imageLink } from '../ImagePicker';
 import { editNote, type TableProps } from '../tableParts';
 import { Order } from './fields';
+import { noteGroups } from '../../../shared/groups';
+import { Options } from '../Options';
 
 type Props = TableProps & { path?: string; onRename: (path: string) => void; onDuplicate: (path: string) => void; onDelete: (path: string) => void };
 
@@ -301,7 +303,7 @@ function Open(props: Props & { path: string }) {
               <span>Give them to</span>
               <select value="" onChange={(e) => void give(e.target.value)}>
                 <option value="">Choose a note…</option>
-                {notes.filter((n) => !n.drawing && !of.includes(n) && !isArchived(n.path)).sort((a, b) => a.title.localeCompare(b.title)).map((n) => <option key={n.path} value={n.path}>{n.title}{n.arms ? ' (replaces theirs)' : ''}</option>)}
+                <Options groups={noteGroups(notes.filter((n) => !n.drawing && !of.includes(n) && !isArchived(n.path)))} of={(n) => ({ value: n.path, name: `${n.title}${n.arms ? ' (replaces theirs)' : ''}` })} />
               </select>
             </label>
           </section>

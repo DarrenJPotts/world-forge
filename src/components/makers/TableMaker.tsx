@@ -7,8 +7,14 @@ import { dieFor, FROM_WORLD, fromWorld, isPlain, numbered, readTable, withRows, 
 import type { TableProps } from '../tableParts';
 import { Area, Detail, Line, Order, TextSection, useKept } from './fields';
 import type { Making } from './useMaker';
+import type { Group } from '../../../shared/groups';
+import { Options } from '../Options';
 
-const IDEA_NAMES: Partial<Record<IdeaKind, string>> = { rumour: 'Rumours', loot: 'Loot', trouble: 'Troubles', shop: 'Shops', want: 'What people want', secret: 'Secrets', work: 'Trades', custom: 'Customs' };
+const IDEAS: Group<[IdeaKind, string]>[] = [
+  ['People', [['want', 'What people want'], ['secret', 'Secrets'], ['work', 'Trades']]],
+  ['Around town', [['rumour', 'Rumours'], ['shop', 'Shops'], ['custom', 'Customs']]],
+  ['On the road', [['trouble', 'Troubles'], ['loot', 'Loot']]],
+];
 const swap = (list: TableRow[], i: number, by: number) => list.map((r, n) => (n === i ? list[i + by] : n === i + by ? list[i] : r));
 type P = PartOf<'text'>;
 const cellsOf = (t: RollTable) => JSON.stringify([t.die, t.head, ...t.rows.flatMap((r) => [r.roll, r.text])].map((c) => c.trim()));
@@ -75,7 +81,7 @@ export function TableForm(props: TableProps & { path: string; making: Making; da
         </select>
         <select value="" aria-label="Add ideas" onChange={(e) => e.target.value && add(someIdeas(e.target.value as IdeaKind, 6, table.rows.map((r) => r.text)))}>
           <option value="">Add six ideas…</option>
-          {Object.entries(IDEA_NAMES).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+          <Options groups={IDEAS} of={([value, name]) => ({ value, name })} />
         </select>
         {!plain && table.rows.length > 0 && table.rows.length <= 100 && <button type="button" title="Shares the numbers out evenly over the rows" onClick={() => set({ ...table, die: `d${dieFor(table.rows.length)}`, rows: numbered(table.rows) }, 'Numbered the rows again.')}>Number the rows again</button>}
       </div>

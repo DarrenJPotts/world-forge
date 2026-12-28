@@ -28,6 +28,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Campaign', detail: 'Page', href: '#/campaign', keys: 'sessions party house rules' },
   { label: 'Planner', detail: 'Page', href: '#/planner', keys: 'board gm screen session' },
   { label: 'Fights', detail: 'Page', href: '#/fight', keys: 'encounter initiative combat hp' },
+  { label: 'Rules', detail: 'Page', href: '#/rules', keys: 'game system dragonbane draw steel conditions reference house rules gm screen' },
   { label: 'Quests', detail: 'Page', href: '#/quests', keys: 'quest tracker' },
   { label: 'What’s going on', detail: 'Page', href: '#/factions', keys: 'factions goals progress clocks fronts agenda' },
   { label: 'People', detail: 'Maker', href: '#/make/person', keys: 'person maker character npc want secret voice' },

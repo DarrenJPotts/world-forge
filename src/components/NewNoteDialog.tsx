@@ -4,28 +4,22 @@ import { BUILTIN_TEMPLATES, applyTemplate, safeFileName } from '../../shared/tem
 import type { NoteMeta } from '../../shared/types';
 import { defaultFolder } from '../../shared/layout';
 import { HANDOUT_STYLES, newHandout } from '../../shared/handout';
-import { goingOn, withGoingOn } from '../../shared/factions';
-import { linkFor } from '../../shared/resolver';
-import { carryOver, isPrep, prepCandidates, sessionNumber } from '../../shared/prep';
+import { prepCandidates, sessionNumber } from '../../shared/prep';
+import { findPrep, startPrep } from '../prep';
+import { byKind, type Group } from '../../shared/groups';
+import { Options } from './Options';
 
 interface Choice {
   id: string;
   name: string;
+  /** The kind of article it makes; empty for a blank one and for the vault's own. */
+  type: string;
   folder: string;
   load: () => Promise<string>;
 }
 
 /** "a\\b/ c /" → "a/b/c", each part made safe as a file name. */
 const cleanPath = (p: string) => p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/').map(safeFileName).filter(Boolean).join('/');
-
-/** The last session's prep: the first candidate laid out as one. Looks at a handful, not the whole vault. */
-async function findPrep(paths: string[]): Promise<{ path: string; raw: string } | null> {
-  for (const path of paths.slice(0, 12)) {
-    const raw = await api.read(path).catch(() => '');
-    if (isPrep(raw)) return { path, raw };
-  }
-  return null;
-}
 
 export function NewNoteDialog(props: {
   initialTitle: string;
@@ -46,9 +40,9 @@ export function NewNoteDialog(props: {
     const prefix = props.templatesFolder.toLowerCase() + '/';
     const vaultTemplates = props.notes
       .filter((n) => n.path.toLowerCase().startsWith(prefix))
-      .map((n) => ({ id: `vault:${n.path}`, name: `${n.title} (vault template)`, folder: '', load: () => api.read(n.path) }));
+      .map((n) => ({ id: `vault:${n.path}`, name: n.title, type: '', folder: '', load: () => api.read(n.path) }));
     const typeOf = (content: string) => /^type:\s*(\S+)/m.exec(content)?.[1].toLowerCase() ?? '';
-    return [...BUILTIN_TEMPLATES.map((t) => ({ id: t.id, name: t.name, folder: defaultFolder(typeOf(t.content), t.folder, props.notes), load: async () => t.content })), ...vaultTemplates];
+    return [...BUILTIN_TEMPLATES.map((t) => ({ id: t.id, name: t.name, type: typeOf(t.content), folder: defaultFolder(typeOf(t.content), t.folder, props.notes), load: async () => t.content })), ...vaultTemplates];
   }, [props.notes, props.templatesFolder]);
 
   const [title, setTitle] = useState(props.initialTitle);
@@ -123,12 +117,7 @@ export function NewNoteDialog(props: {
       const choice = choices.find((c) => c.id === templateId) ?? choices[0];
       let content = applyTemplate(await choice.load(), name);
       if (choice.id === 'handout') content = newHandout(handoutStyle, props.handoutText);
-      if (isSessionPrep && carry) {
-        const last = await findPrep(candidates);
-        if (last) content = carryOver(last.raw, content);
-      }
-      // What the factions have done since the last prep.
-      if (isSessionPrep) content = withGoingOn(content, goingOn(props.notes, (p) => linkFor(p, props.notes), (await findPrep(candidates))?.raw ?? null));
+      if (isSessionPrep) content = await startPrep(path, content, candidates, carry, props.notes);
       // Keep it in the category it was made from.
       if (type && !typeTemplate && choice.id === 'blank') content = content.replace(/^---\n/, `---\ntype: ${type}\n`);
       await props.onCreate(path, content);
@@ -163,9 +152,7 @@ export function NewNoteDialog(props: {
         <label>
           Template
           <select value={templateId} onChange={(e) => pickTemplate(e.target.value)}>
-            {choices.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
+            <Options groups={[['', choices.filter((c) => c.id === 'blank')], ['Your templates', choices.filter((c) => c.id.startsWith('vault:'))], ...byKind(choices.filter((c) => c.type), (c) => c.type)].filter(([, list]) => list.length) as Group<Choice>[]} of={(c) => ({ value: c.id, name: c.name })} />
           </select>
         </label>
         {templateId === 'handout' && (

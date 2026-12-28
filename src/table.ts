@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { newEncounter, type Encounter } from '../shared/campaign';
+import { systemOf, type SystemId } from '../shared/rules';
 import type { Suggestions } from '../shared/suggestions';
 
 const ME = Math.random().toString(36).slice(2);
@@ -79,7 +80,7 @@ export interface Fights {
   open: string | null;
 }
 
-export type PanelKind = 'note' | 'party' | 'fight' | 'quests' | 'jot';
+export type PanelKind = 'note' | 'party' | 'fight' | 'quests' | 'rules' | 'jot';
 export interface BoardPanel {
   id: string;
   kind: PanelKind;
@@ -126,12 +127,17 @@ export function useShared<T extends object>(s: Shared<T>): T {
   return useSyncExternalStore(s.subscribe, s.get);
 }
 
+/** Whose rules this vault plays by (see shared/rules.ts). */
+export const rules = new Shared<{ system?: string }>('rules', {});
+export const useSystem = (): SystemId => systemOf(useShared(rules).system);
+export const systemNow = (): SystemId => systemOf(rules.get().system);
+
 /** The fight being run, made when there is none. */
 export function editFight(change: (e: Encounter) => Encounter) {
   fights.set((f) => {
     const open = f.list.find((e) => e.id === f.open) ?? f.list[0];
     if (open) return { open: open.id, list: f.list.map((e) => (e.id === open.id ? change(e) : e)) };
-    const made = change(newEncounter());
+    const made = change(newEncounter(undefined, systemNow()));
     return { list: [made], open: made.id };
   });
 }

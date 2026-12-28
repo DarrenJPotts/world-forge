@@ -8,6 +8,8 @@ import { isArchived, type NoteMeta } from '../../../shared/types';
 import { editNote, type TableProps } from '../tableParts';
 import { AbilityList, Area, changePart, Detail, Line, Names, TextSection } from './fields';
 import type { Making } from './useMaker';
+import { noteGroups } from '../../../shared/groups';
+import { Options } from '../Options';
 
 export function PathForm(props: TableProps & { path: string; making: Making; data: Frontmatter }) {
   const { making, data } = props;
@@ -110,7 +112,7 @@ function Followers({ path, notes, files, onError }: TableProps & { path: string 
       {others.length > 0 && (
         <select value="" aria-label="Add a character" onChange={(e) => setAdded((a) => [...a, e.target.value])}>
           <option value="">+ Someone else…</option>
-          {others.map((n) => <option key={n.path} value={n.path}>{n.title}</option>)}
+          <Options groups={noteGroups(others)} of={(n) => ({ value: n.path, name: n.title })} />
         </select>
       )}
     </section>

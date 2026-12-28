@@ -9,7 +9,9 @@ import type { NoteMeta } from '../../../shared/types';
 import { shownValue } from '../../../shared/details';
 import { foeFinder, StartFight } from '../FightPage';
 import type { TableProps } from '../tableParts';
-import { DangerNote } from './Danger';
+import { SYSTEMS } from '../../../shared/rules';
+import { useSystem } from '../../table';
+import { BudgetNote, DangerNote } from './Danger';
 import { Area, changePart, Detail, Order, TextSection, useKept } from './fields';
 import { ToPrep } from './QuestMaker';
 import type { Making } from './useMaker';
@@ -20,6 +22,7 @@ const OBJECTIVES = ['Hold them off until help comes', 'Get someone out alive', '
 export function EncounterForm(props: TableProps & { path: string; title: string; making: Making; data: Frontmatter }) {
   const { making, data, notes } = props;
   const { parts, edit, setField, details } = making;
+  const system = useSystem();
   const gm = gmParts(parts);
   const find = useMemo(() => foeFinder(notes), [notes]);
   const isNote = (name: string) => !!find(name);
@@ -50,9 +53,10 @@ export function EncounterForm(props: TableProps & { path: string; title: string;
         <Detail name="objective" label="What the party is trying to do" type="encounter" data={data} onSet={setField} placeholder="Get the ferryman out alive" choices={OBJECTIVES} />
         <Detail name="summary" label="Summary" long type="encounter" data={data} onSet={setField} placeholder="One sentence, shown in lists" />
       </div>
-      <DangerNote notes={notes} groups={[lines, ...plan.waves.map((w) => w.foes)].map((l) => fightersOf(l, find))} />
+      {system === 'drawsteel' ? <BudgetNote notes={notes} foes={[lines, ...plan.waves.map((w) => w.foes)].flatMap((l) => fightersOf(l, find))} /> : <DangerNote notes={notes} groups={[lines, ...plan.waves.map((w) => w.foes)].map((l) => fightersOf(l, find))} />}
       <section className="mk-section">
         <h2>Who is there</h2>
+        {system === 'drawsteel' && <p className="muted small">Each line is a group that takes its turn together. Minions fight in squads of up to eight.</p>}
         <Foes lines={lines} names={names} find={find} onSet={(l, undoable) => set('foes', l, undoable)} isNote={isNote} />
       </section>
       <section className="mk-section">
@@ -81,7 +85,8 @@ export function EncounterForm(props: TableProps & { path: string; title: string;
 type Find = (name: string) => NoteMeta | null;
 
 function Foes({ lines, names, find, isNote, onSet }: { lines: string[]; names: string; find: Find; isNote: (name: string) => boolean; onSet: (lines: string[], undoable?: string) => void }) {
-  const write = (l: Foe[]) => l.map((f) => foeLine(f, isNote)).filter(Boolean);
+  const { health } = SYSTEMS[useSystem()];
+  const write = (l: Foe[]) => l.map((f) => foeLine(f, isNote, health)).filter(Boolean);
   const [list, setList] = useKept(useMemo(() => lines.map(readFoe), [lines.join('\n')]), (a, b) => write(a).join('\n') === write(b).join('\n'));
   const set = (next: Foe[], undoable?: string) => (setList(next), onSet(write(next), undoable));
   const change = (i: number, c: Partial<Foe>) => set(list.map((f, k) => (k === i ? { ...f, ...c, src: undefined } : f)));
@@ -93,7 +98,7 @@ function Foes({ lines, names, find, isNote, onSet }: { lines: string[]; names: s
           <div key={i} className="mk-foe">
             <input type="number" min={1} max={30} value={f.count} aria-label={`How many of ${f.name || 'them'}`} onChange={(e) => e.target.value !== '' && change(i, { count: Math.max(1, Math.min(30, Math.round(Number(e.target.value)))) })} />
             <input className="mk-name" value={f.name} list={names} placeholder="A creature, or any name" aria-label="Who" autoFocus={!f.name} onChange={(e) => change(i, { name: e.target.value })} />
-            <label title={note?.combat ? 'Leave empty to use the number in its note' : 'Hit points of each'}><input type="number" min={1} value={f.hp ?? ''} placeholder={note?.combat ? String(note.combat.hp) : '–'} aria-label={`Hit points of ${f.name || 'each'}`} onChange={(e) => change(i, { hp: Math.round(Number(e.target.value)) || null })} /> HP</label>
+            <label title={note?.combat ? 'Leave empty to use the number in its note' : `${health} of each`}><input type="number" min={1} value={f.hp ?? ''} placeholder={note?.combat ? String(note.combat.hp) : '–'} aria-label={`${health} of ${f.name || 'each'}`} onChange={(e) => change(i, { hp: Math.round(Number(e.target.value)) || null })} /> {health}</label>
             {note ? <a href={note.type === 'creature' ? makeHref('creature', note.path) : noteHref(note.path)} title={note.title}>Open</a> : <span />}
             <button type="button" className="quiet" aria-label={`Remove ${f.name || 'this'}`} title="Remove" onClick={() => set(list.filter((_, k) => k !== i), `Removed ${f.name || 'it'}.`)}>×</button>
           </div>

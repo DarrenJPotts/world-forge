@@ -566,6 +566,14 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 .wa-stat td:first-child, .wa-stat th:first-child { width: 58px; text-align: center; }
 .wa-body .wa-stat-table { border: 1px solid var(--gold); border-top-width: 4px; }
 .wa-body .wa-stat-table td:first-child { width: 150px; font: 700 12px/1.8 var(--wa-heading); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.wa-stat .wa-stat-about { margin: -4px 0 8px; color: var(--ink-soft); }
+.wa-ability { margin: 10px 0; }
+.wa-ability-about { color: var(--ink-soft); }
+.wa-power { margin: 6px 0; padding: 7px 12px; background: var(--paper); border-left: 3px solid var(--gold); }
+.wa-stat .wa-power dl { display: grid; gap: 2px; margin-top: 5px; padding: 0; border: 0; }
+.wa-stat .wa-power dl > div { display: grid; grid-template-columns: 52px minmax(0, 1fr); padding: 1px 4px; }
+.wa-stat .wa-power dt { letter-spacing: 0; white-space: nowrap; }
+.wa-power .wa-rolled { background: rgba(150, 166, 170, 0.19); }
 .wa-pool { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; white-space: nowrap; }
 .wa-pool button { width: 22px; height: 22px; padding: 0; border: 1px solid var(--paper-edge); border-radius: 4px; background: var(--paper-dark); color: var(--ink); font: 700 14px/1 var(--wa-sans); cursor: pointer; }
 .wa-pool button:hover { border-color: var(--gold); }
@@ -589,6 +597,12 @@ a.wa-fperson:hover .wa-fname { color: var(--link-hover); }
 .wa-tray-what { color: var(--ink-soft); }
 .wa-tray li.success > strong, .wa-tray li.dragon > strong { color: #8fce9f; }
 .wa-tray li.failure > strong, .wa-tray li.demon > strong { color: var(--red); }
+.wa-tray li.tier3 > strong { color: #8fce9f; }
+.wa-tray li.tier1 > strong { color: var(--red); }
+.wa-tray-more { clear: both; display: flex; flex-wrap: wrap; gap: 5px; padding-top: 5px; }
+.wa-tray-more button { padding: 2px 9px; border: 1px solid var(--paper-edge); border-radius: 4px; background: none; color: var(--ink-soft); font: 13px/1.5 var(--wa-sans); cursor: pointer; }
+.wa-tray-more button:hover:not(:disabled) { border-color: var(--gold); color: var(--ink); }
+.wa-tray-more button:disabled { opacity: 0.4; cursor: default; }
 .wa-tray-row { clear: both; }
 .wa-tray-row p { margin: 3px 0 0; }
 .wa-tray-row a { color: var(--link); }

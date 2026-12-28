@@ -7,7 +7,8 @@ A local-first worldbuilding wiki for game masters. You write in plain Markdown, 
 - **World views**: category pages, an automatic timeline, a home page with "Explore the world" tiles, and interactive maps with pins, travel distances and days.
 - **The web of the world**: every note and tie as a graph you can drill into, with factions, plus whole family trees.
 - **At the table**: a session screen, a separate screen for your players, and showing them notes, pictures and map pins as you play.
-- **Makers**: forms for heroic paths, items, quests, monsters, encounters and handouts, with the finished page beside you as you fill them in, and a maker for coats of arms.
+- **Makers**: forms for session prep, heroic paths, items, quests, monsters, encounters and handouts, with the finished page beside you as you fill them in, and a maker for coats of arms.
+- **Your game's rules**: Dragonbane or Draw Steel, for fights, dice, stat blocks, monsters and encounters, with the rules in short to look up.
 - **Nothing lost**: earlier versions of every note, and a daily copy of the vault.
 - **Player view**: one toggle shows exactly what players will see.
 - **Player site**: a static site you can host anywhere (GitHub Pages, Netlify, any web server).
@@ -207,7 +208,7 @@ The panel buttons at each end of the toolbar hide and show the sidebar and the l
 
 Make a new article (or folder) with the **Session prep** template and it starts from the last session's prep: the latest session before the one you name, or the latest of all if the name has no number. Everything is copied except *Where we left off*, the *Strong Start*, and scenes you ticked as complete. Untick **Carry over from …** in the dialog for an empty prep.
 
-Session preps start with `publish: true`, so they go on the player site the next time you build it. GM Notes, Secrets and Session Notes stay hidden; wrap anything else players shouldn't read in `:::secret` … `:::`, or set `publish: false`.
+Session preps start with `publish: false`, so players don't see them. What you write in `recap:` still reaches the Session log. If you do show one to players, GM Notes, Secrets and Session Notes stay hidden, and so does anything in `:::secret` … `:::`.
 
 Each scene has a **Scene complete** box under its heading, which you can tick in the Read view. A box under a smaller heading inside a scene (`- [x] Done` under Day 1, say) leaves out just that part. Scenes from older preps without a box get one when they are carried over.
 
@@ -281,7 +282,8 @@ The **Run the game** group in the sidebar has the pages for prep and for the tab
 - **Run session**: one screen for the table, with your prep on one side and the party, the fight and quests on the other. Search looks through every note and opens it in place, **Back** returns to the spot you left, and quick notes go into the session's note. Dice and the world's date are there too.
 - **Campaign**: every session, newest first, with its recap and scenes, who was there (`attended:`) and who died (`deaths:`), beside the party, active quests and house rules (notes with `type: rule`).
 - **Planner**: a board with your prep, the party, quests, the fight, maps, jottings and any other note side by side. Drag a panel's title to move it and its corner to resize it. Links open inside the panel.
-- **Fights**: initiative cards, hit points and conditions. Everyone draws a card from 1 to 10 each round, and a creature with Ferocity 2 draws two. Click a card, then another, to swap them.
+- **Fights**: turns, hit points and conditions, by the rules of your game (see below).
+- **Rules**: which game you play, its rules in short, and your house rules first. The planner and the session screen can show it too.
 - **Quests**: a board by status. Dragging a card changes `status:` in its note, and `- [ ] tick boxes` in the note show as progress. Quests can have `quest_giver`, `location` and `reward`.
 
 - **Whiteboards**: see below.
@@ -302,6 +304,22 @@ clocks:
 ```
 
 The party is every character note with `player: Name` or `party: true`. If none has either, it is the notes in a Party folder, or in the Characters folder when NPCs have a folder of their own. `party: false`, or `status: Dead` or `Retired`, leaves someone out.
+
+### Dragonbane and Draw Steel
+
+Choose the game on the **Rules** page. The choice is kept with the vault, and Dragonbane is what you have until you choose. Fights already started keep the rules they began with, and a stat block is always drawn as the game it was written for.
+
+| | Dragonbane | Draw Steel |
+| --- | --- | --- |
+| Turns | A card from 1 to 10 each round, two for Ferocity 2. Click a card, then another, to swap them. | The sides take turns. Choose or roll who begins, and press **Turn done**. Foes with the same number act together, and solos act twice. |
+| Kept count of | HP, conditions, and three successes or failures at 0 HP. | Stamina, conditions, winded, dying and dead, Malice each round, hero tokens, and minions as squads of up to eight that share their Stamina. |
+| Dice | Click a skill to roll it, then **+ Boon**, **+ Bane** or **Push**. | Click a power roll to get its tier, then **+ Edge** or **+ Bane**. |
+| Encounters | Roughly how hard the fight is, worked out from hits and damage. | The book's budget: the foes' EV against the heroes, their level and Victories. |
+| New monsters | Start from a beast, a brute, a mob or a sorcerer. | Start from a level, an organization and a role. These are typical numbers worked out from published creatures, not a rule from the book. |
+
+The AI assistant is told which game it is, too.
+
+The rules are short reminders, so you still need the books. Dragonbane belongs to Free League Publishing, who have nothing to do with Worldforge. Worldforge is an independent product published under the DRAW STEEL Creator License and is not affiliated with MCDM Productions, LLC. DRAW STEEL © 2026 MCDM Productions, LLC.
 
 ### Showing players things as you play
 
@@ -364,8 +382,9 @@ held_by:
 
 - **Heroic paths**: the Dedicated Passive, Novice, Journeyman and Master tiers, each with its abilities, willpower costs, ranges and limits. It points out what is missing, such as an ability with no cost. **Compare** puts every path side by side. Tick which tiers each character has under **Who follows it**: that is written in the character's own note (`heroic_paths:`), where only one path at a time can be the dedicated one. A note is a path if it says `type: heroic-path`, or has headings for Novice and Journeyman or Master.
 - **Items**: powers with their costs, consequences or trials to mark off, who holds it and what it is. Tick **Hidden from players** on a power to keep it in a `:::secret` block until it is found out. **Card** shows the item as a card to print, save or copy as a picture. Hidden powers and GM sections are never on it.
+- **Session prep**: the next session, put together from pieces. **+ Add**, or `/` on a line of its own, adds text, a read-aloud box, a table, a table to roll on, a checklist, a secret, or something from your vault: a fight, a creature, a person, a place, an item, a handout. Pick one you have, or type a name to make a new one. Drag pieces and scenes to where you want them. A fight can be started from here, a table rolled on, and a quest's scenes added. A new prep can carry over from the last one (see [Session prep that carries over](#session-prep-that-carries-over)). It is all kept as ordinary Markdown, so you can go on in the editor or in Obsidian, and preps you already have open in it too.
 - **Quest builder**: a quest as scenes, each with what the party finds, checks, loot and what it leads to. A map of the scenes draws itself from that. **Add to a session prep** copies the scenes not yet done into a prep, under the quest's name, leaving out any already there. If players can see the quest, they can read its scenes too.
-- **Monsters**: numbers, skills, traits and a table of attacks, kept in the note's `stats:`. Start from a beast, a brute, a mob, a sorcerer or a creature you already have, then change anything. A creature already written with tables in its note is edited in those tables. It points out rolls where nothing happens, and **Compare** sorts them all by hit points, Ferocity or damage.
+- **Monsters**: numbers, skills, traits and a table of attacks, kept in the note's `stats:`. Start from a beast, a brute, a mob, a sorcerer or a creature you already have, then change anything. A creature already written with tables in its note is edited in those tables. It points out rolls where nothing happens, and **Compare** sorts them all by hit points, Ferocity or damage. Draw Steel creatures have a form of their own, with abilities, villain actions and traits.
 - **Encounters**: what the party is trying to do, who is there, who comes later and when, and clocks for what is running out. It says roughly how hard the fight is for your party, and what it assumed. **Add to a session prep** and **Start this fight** use it from there. Players never see the foes, reinforcements or clocks, even if you publish the note.
 
 In any of the text boxes, type `[[` to link another note.
@@ -438,6 +457,38 @@ stats:
   attacks:
     - Claws! | Hits everyone within 2 metres. 2D8 slashing damage.
 ```
+
+A Draw Steel creature is written the same way. The first line of an ability is its name and what it takes, and the lines after it are its power roll and effects:
+
+```yaml
+stats:
+  level: 1
+  organization: Platoon
+  role: Brute
+  ev: 6
+  stamina: 40
+  speed: 5
+  size: 1L
+  stability: 1
+  free_strike: 4
+  might: 2
+  agility: 0
+  reason: -1
+  intuition: 0
+  presence: 0
+  abilities:
+    - |-
+      Shell Slam | Main action · Melee 1 · One creature
+      Power roll +2
+      11 or lower: 6 damage
+      12-16: 9 damage
+      17+: 12 damage; M < 2 prone
+      2 Malice: Everyone next to the target takes 2 damage.
+  traits:
+    Thick Shell: It can't be moved while it stands in water.
+```
+
+The `ds-statblock` and `ds-sb` blocks of Obsidian's Draw Steel plugin are drawn too, and bring their numbers to a fight. They are the GM's only.
 
 ### Export to Foundry
 
