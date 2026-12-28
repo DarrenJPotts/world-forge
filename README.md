@@ -476,6 +476,21 @@ Then choose **Import from Worldforge** in Foundry's Journal tab and pick the fil
 - **Importing again** updates the same sheets. What you changed in Foundry (text, picture, how a quest stands) is kept and listed, unless you tick **Replace what I changed in Foundry**. Shops' stock, rewards and links you made or removed there are never touched. A note that was renamed or moved in Worldforge counts as a new one.
 - Pictures are stored in the world's folder, under `worldforge`.
 
+##### Bringing changes back
+
+What you change on the sheets in Foundry can go back into your articles. In Foundry's Journal tab choose **Save for Worldforge** (version 1.1 of the add-on). It saves a file with only what changed since the last import. In Worldforge open **From Foundry**, under World, and pick that file.
+
+You see each change beside what the article says now, and choose which to take. Nothing in the vault changes before that, and each article's earlier version is kept.
+
+- **Text and GM notes** go into the line or paragraph they came from. Links stay links, and the rest of the article stays as it is. When Worldforge can't tell where a change belongs, it says so, and you can copy the text.
+- **Quests** bring back how they stand and which objectives are ticked, added or taken out.
+- **Sheets made in Foundry** become new articles in the usual folder for their kind, with GM Notes in a `:::secret` block, and hidden from players if the sheet is. If you already have an article of that name and kind, the two are connected instead. The article remembers its sheet as `foundry_sheet`, so exporting doesn't make a second one.
+- **New names** rename the article, and links to it follow.
+- **What the GM keeps from players stays hidden**: a change that would bring it into the open is not made.
+- Pictures, shop stock, rewards and characters' numbers stay in Foundry.
+
+Sheets imported with version 1.0 of the add-on need one more import before changes to them can be told apart.
+
 The add-on is in `foundry/worldforge-codex`. After changing it, raise its version and run `npm run foundry:pack`.
 
 ### Quick switcher

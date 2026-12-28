@@ -70,6 +70,8 @@ export interface NoteMeta {
   publicChronology?: import('./chronology').Chronology | null;
   /** What its details tie it to: where someone lives, what they believe (shared/lore.ts). */
   ties?: import('./lore').Tie[];
+  /** The Campaign Codex sheet in Foundry that is this note's own (frontmatter `foundry_sheet`). */
+  sheet?: string;
   /** `status:` says they are dead. */
   dead?: true;
   /** For a culture, language or species: example names and words, to make new names from (shared/names.ts). */

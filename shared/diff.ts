@@ -4,7 +4,7 @@ export type DiffPart = { text: string; changed?: boolean };
 export type DiffRow = { kind: 'same' | 'added' | 'removed'; parts: DiffPart[] } | { kind: 'gap'; lines: number };
 
 /** The longest run of things both lists have, in order, as pairs of positions. */
-function common<T>(a: T[], b: T[]): [number, number][] {
+export function common<T>(a: T[], b: T[]): [number, number][] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let end = 0;

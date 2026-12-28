@@ -51,6 +51,8 @@ export type Route =
   | { kind: 'families'; path?: string }
   | { kind: 'backups' }
   | { kind: 'replace' }
+  /** What was changed in Foundry, to put into notes. */
+  | { kind: 'foundry' }
   | { kind: 'publish' }
   | { kind: 'sessions' }
   | null;
@@ -76,6 +78,7 @@ export function parseHash(h = window.location.hash): Route {
   if (h === '#/screen') return { kind: 'screen' };
   if (h === '#/publish') return { kind: 'publish' };
   if (h === '#/replace') return { kind: 'replace' };
+  if (h === '#/foundry') return { kind: 'foundry' };
   if (h === '#/backups') return { kind: 'backups' };
   if (h === '#/sessions') return { kind: 'sessions' };
   return null;

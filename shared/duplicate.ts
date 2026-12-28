@@ -26,7 +26,7 @@ export function copyNote(raw: string, from: string, to: string): string {
   const was = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : parts(from).name;
   const suffix = parts(to).name.slice(bare(parts(from).name).length);
   const now = bare(was) + suffix;
-  const drop = ['aliases', 'alias', 'home'].filter((k) => k in data);
+  const drop = ['aliases', 'alias', 'home', 'foundry_sheet'].filter((k) => k in data);
   const text = drop.length || 'title' in data ? editFrontmatter(raw, (doc) => {
     for (const k of drop) doc.delete(k);
     if (typeof data.title === 'string' && data.title.trim()) doc.set('title', now);

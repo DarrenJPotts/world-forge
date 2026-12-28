@@ -1,10 +1,14 @@
 import { useMemo } from 'react';
-import { diffLines } from '../../shared/diff';
+import { diffLines, type DiffRow } from '../../shared/diff';
 
 /** What changed between two texts: red lines went, green lines came. */
 export function DiffView({ before, after, same = 'Nothing is different.' }: { before: string; after: string; same?: string }) {
   const rows = useMemo(() => diffLines(before, after), [before, after]);
   if (!rows.some((r) => r.kind === 'added' || r.kind === 'removed')) return <p className="muted pad">{same}</p>;
+  return <DiffRows rows={rows} />;
+}
+
+export function DiffRows({ rows }: { rows: DiffRow[] }) {
   return (
     <div className="diff">
       {rows.map((r, i) =>

@@ -436,7 +436,7 @@ export function Sidebar(props: {
               ['#/sessions', 'Session log'],
               ['#/graph', 'Relationships'],
               ['#/families', 'Family trees'],
-              ...(gm ? ([['#/publish', 'Publish'], ['#/health', 'Vault health'], ['#/replace', 'Find and replace'], ['#/backups', 'Backups']] as [string, string][]).filter(([to]) => !props.remote || to === '#/health') : []),
+              ...(gm ? ([['#/publish', 'Publish'], ['#/health', 'Vault health'], ['#/replace', 'Find and replace'], ['#/foundry', 'From Foundry'], ['#/backups', 'Backups']] as [string, string][]).filter(([to]) => !props.remote || to === '#/health') : []),
             ])}
             {recentNotes.length > 0 && (
               <Group id="recent" title="Recent">

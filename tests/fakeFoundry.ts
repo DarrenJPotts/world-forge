@@ -85,6 +85,28 @@ export function fakeFoundry() {
   g.JournalEntry = { create: async (d: Obj) => { const doc = new Doc(d); journal.push(doc); return doc; } };
   g.fromUuid = async (uuid: string) => journal.find((j) => j.uuid === uuid) ?? null;
   g.ui = { notifications: { info() {}, warn() {}, error() {} } };
-  g.game = { user: { isGM: true, id: 'gm' }, world: { id: 'test' }, journal, modules: new Map(), settings: { get: (a: string, b: string) => settings.get(`${a}.${b}`), set: async (a: string, b: string, v: unknown) => settings.set(`${a}.${b}`, v) }, i18n: { localize: (s: string) => s, format: (s: string) => s } };
+  g.game = { user: { isGM: true, id: 'gm' }, world: { id: 'test', title: 'Test' }, journal, modules: new Map(), settings: { get: (a: string, b: string) => settings.get(`${a}.${b}`), set: async (a: string, b: string, v: unknown) => settings.set(`${a}.${b}`, v) }, i18n: { localize: (s: string) => s, format: (s: string) => s } };
   return { journal, stored, game: g.game as Obj, find: (name: string) => journal.find((j) => j.name === name)! };
+}
+
+/** Codex's functions, as the add-on uses them. */
+export function fakeCodex() {
+  const f = fakeFoundry();
+  const calls: string[] = [];
+  const quest = (name: string) => ({ id: randomID(), title: name, inactive: true, completed: false, failed: false, visible: false, questGiverUuid: '', relatedUuids: [], objectives: [], rewardXP: 0 });
+  const make = (type: string) => async (name: string) => {
+    const [i, g] = [randomID(), randomID()];
+    const page = (key: string, _id: string) => ({ _id, name: key, type: 'text', text: { content: '' }, flags: { 'campaign-codex': { contentKey: key } } });
+    return (globalThis as any).JournalEntry.create({ name, flags: { 'campaign-codex': { type, data: type === 'quest' ? { quests: [quest(name)] } : {} } }, pages: [page('info', i), page('notes', g)] });
+  };
+  const link = (fn: string) => async (a: Doc, b: Doc) => void calls.push(`${fn} ${a.name} ${b.name}`);
+  f.game.campaignCodex = {
+    createNPCJournal: (_a: null, n: string) => make('npc')(n), createTagJournal: (_a: null, n: string) => make('tag')(n), createLocationJournal: make('location'), createRegionJournal: make('region'), createShopJournal: make('shop'), createQuestJournal: make('quest'),
+    createDefaultQuestData: quest, initializeJournalRelationships: async (d: Doc) => void calls.push(`quest ${d.name}`),
+    ...Object.fromEntries(['linkNPCToNPC', 'linkLocationToNPC', 'linkRegionToNPC', 'linkShopToNPC', 'linkLocationToShop', 'linkRegionToShop', 'linkRegionToLocation', 'linkRegionToRegion'].map((k) => [k, link(k)])),
+  };
+  const getPage = (d: Doc, key: string) => [...(d.pages as any)].find((p: Doc) => p.getFlag('campaign-codex', 'contentKey') === key);
+  f.game.modules.set('campaign-codex', { api: { journalContentHelper: { getPage, set: (d: Doc, key: string, v: string) => getPage(d, key).update({ 'text.content': v }) } } });
+  const text = (name: string, key = 'info') => getPage(f.find(name), key).text.content as string;
+  return { ...f, calls, text, getPage };
 }

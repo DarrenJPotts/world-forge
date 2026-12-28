@@ -20,6 +20,7 @@ export const PAGES: PageEntry[] = [
   { label: 'Vault health', detail: 'Page', href: '#/health', keys: 'broken links orphans' },
   { label: 'Publish', detail: 'Page', href: '#/publish', keys: 'player site upload online website github share' },
   { label: 'Find and replace', detail: 'Page', href: '#/replace', keys: 'change words everywhere vault rename text' },
+  { label: 'From Foundry', detail: 'Page', href: '#/foundry', keys: 'campaign codex import changes sync back vtt sheets' },
   { label: 'Backups', detail: 'Page', href: '#/backups', keys: 'history restore daily copy versions undo' },
   { label: 'Run session', detail: 'Page', href: '#/session', keys: 'session screen table prep party fight dice notes play' },
   { label: 'Players’ screen', detail: 'Page', href: '#/screen', keys: 'tv second monitor show handout map picture share' },

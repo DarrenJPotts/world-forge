@@ -1384,3 +1384,17 @@ span.mk-roll { width: 22px; }
   input:not([type=checkbox]):not([type=range]):not([type=color]), textarea, select, .cm-content { font-size: 16px !important; }
   .tb-page { padding: 14px 14px 60px; }
 }
+
+/* ---------- From Foundry ---------- */
+.from-foundry .health-sub { margin: 2px 0 6px 28px; }
+.from-foundry .health-sub li { display: block; }
+.from-foundry-change { padding: 4px 0 8px; }
+.from-foundry-change .health-row button { margin-left: auto; }
+.from-foundry-none { width: 20px; flex: none; }
+.from-foundry-lost { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.from-foundry .diff, .from-foundry-lost, .from-foundry details { margin-left: 28px; }
+.from-foundry-bar { position: sticky; top: 0; z-index: 2; padding: 10px 0; background: var(--bg); }
+.from-foundry-made { margin: 26px 0 6px; font: 400 20px/1.2 var(--display); color: var(--accent-2); }
+.from-foundry details { font-size: 13px; }
+.from-foundry details pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border: 1px solid var(--line); background: var(--bg-2); }
+.from-foundry .replace-done p { margin: 0; }

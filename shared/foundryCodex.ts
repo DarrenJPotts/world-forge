@@ -28,6 +28,8 @@ export interface CodexObjective {
 export interface CodexSheet {
   /** The note's path: importing it again changes the same sheet. */
   key: string;
+  /** The sheet that is this note's own, when the note was made from one or has been renamed since. */
+  sheet?: string;
   kind: CodexKind;
   name: string;
   /** Whether players may see the article in Worldforge. */

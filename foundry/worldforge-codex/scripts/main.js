@@ -1,6 +1,6 @@
-import { ID, importSheets, readFile } from './import.js';
+import { collectChanges } from './back.js';
+import { CODEX, ID, importSheets, readFile } from './import.js';
 
-const CODEX = 'campaign-codex';
 const STEPS = { pictures: 'Storing pictures', sheets: 'Making sheets', text: 'Filling them in', links: 'Linking them' };
 const esc = (s) => foundry.utils.escapeHTML(String(s));
 
@@ -51,15 +51,44 @@ async function start() {
   }
 }
 
+/** Saves what was changed here, for Worldforge to show and the GM to choose from. */
+async function save() {
+  const { DialogV2 } = foundry.applications.api;
+  try {
+    const { changed, made, unsure } = collectChanges();
+    if (!changed && !made && !unsure.length) return void ui.notifications.info('Nothing has changed here since the last import from Worldforge.');
+    const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+    const answer = await DialogV2.prompt({
+      window: { title: 'Save for Worldforge' },
+      content: `
+        <p>${changed ? `${n(changed, 'sheet', 'sheets')} changed here since the last import.` : 'No imported sheets changed here since the last import.'}</p>
+        ${made ? `<div class="form-group"><label>Also save ${n(made, 'sheet that was made here, as a new note', 'sheets that were made here, as new notes')}</label><input type="checkbox" name="made" checked></div>` : ''}
+        ${unsure.length ? `<p>Changed, but imported before this add-on could tell what:</p><ul>${unsure.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        <p class="hint">In Worldforge, open <strong>From Foundry</strong> and pick the file. You choose there what goes into your notes. Pictures, stock and rewards stay here.</p>`,
+      ok: { label: 'Save the file', callback: (_event, button) => ({ made: !!button.form.elements.made?.checked }) },
+      rejectClose: false,
+    });
+    if (!answer) return;
+    const { file } = collectChanges(answer);
+    if (!file.sheets.length) return void ui.notifications.info('There was nothing to save.');
+    foundry.utils.saveDataToFile(JSON.stringify(file), 'application/json', `worldforge-changes-${game.world.id}.json`);
+  } catch (e) {
+    console.error(`${ID} |`, e);
+    ui.notifications.error(e.message);
+  }
+}
+
 Hooks.on('renderJournalDirectory', (_app, html) => {
   if (!game.user.isGM) return;
   const root = html instanceof HTMLElement ? html : html[0];
   const header = root?.querySelector('.directory-header');
   if (!header || header.querySelector('.worldforge-import')) return;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'worldforge-import';
-  button.innerHTML = '<i class="fa-solid fa-file-import"></i> Import from Worldforge';
-  button.addEventListener('click', () => void start());
-  header.append(button);
+  for (const [name, icon, label, run] of [['worldforge-import', 'fa-file-import', 'Import from Worldforge', start], ['worldforge-save', 'fa-file-export', 'Save for Worldforge', save]]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = name;
+    button.innerHTML = `<i class="fa-solid ${icon}"></i> ${label}`;
+    button.addEventListener('click', () => void run());
+    header.append(button);
+  }
 });

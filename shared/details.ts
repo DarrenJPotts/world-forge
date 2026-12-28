@@ -12,7 +12,7 @@ export type FieldKind = 'text' | 'long' | 'number' | 'check' | 'link' | 'links' 
 
 /** Fields with a place of their own at the top of the form, or no place in it at all. */
 export const MAIN_FIELDS = ['type', 'publish', 'summary', 'image', 'banner', 'tags', 'aliases', 'quote', 'quote_author'];
-const HIDDEN = new Set(['position', 'cssclasses', 'cssclass', 'excalidraw-plugin', 'image_aspect']);
+const HIDDEN = new Set(['position', 'cssclasses', 'cssclass', 'excalidraw-plugin', 'image_aspect', 'foundry_sheet']);
 
 const PLACES = ['settlement', 'location', 'building'];
 const PEOPLE = ['character'];

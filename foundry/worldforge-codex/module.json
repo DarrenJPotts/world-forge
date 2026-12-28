@@ -1,8 +1,8 @@
 {
   "id": "worldforge-codex",
   "title": "Worldforge for Campaign Codex",
-  "description": "Makes Campaign Codex sheets from a file saved by Worldforge, and updates them when you import it again.",
-  "version": "1.0.0",
+  "description": "Makes Campaign Codex sheets from a file saved by Worldforge, updates them when you import it again, and saves what you changed here for Worldforge.",
+  "version": "1.1.0",
   "authors": [{ "name": "Darren Potts" }],
   "compatibility": { "minimum": "13" },
   "relationships": {

@@ -303,6 +303,7 @@ export async function exportCodex(name: string, items: ExportItem[], ctx: PageCo
     }
     sheets.push({
       key: item.key,
+      ...(typeof data.foundry_sheet === 'string' ? { sheet: data.foundry_sheet } : {}),
       kind,
       name: item.name,
       visible: meta.publish && !meta.gm,

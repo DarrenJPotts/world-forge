@@ -119,6 +119,8 @@ export class Vault {
   private pending = new Set<string>();
   private flush: ReturnType<typeof setTimeout> | null = null;
   private watcher: fs.FSWatcher | null = null;
+  private again?: NodeJS.Timeout;
+  private closed = false;
   /** Keeps what a note says before it is written over (see server/history.ts). */
   keep: ((rel: string, next: string, by: Writer) => Promise<void>) | null = null;
   private publishFolders: string[];
@@ -135,30 +137,50 @@ export class Vault {
     }
     // Every open editor window listens; don't warn about many listeners.
     this.events.setMaxListeners(0);
-    if (opts.watch !== false) {
-      try {
-        this.watcher = fs.watch(this.root, { recursive: true }, (_event, file) => {
-          this.cache = null;
-          const rel = typeof file === 'string' ? file.replace(/\\/g, '/') : '';
-          if (rel && !watchedChange(rel)) return;
-          if (rel) this.pending.add(rel);
-          // One event per burst: saving in Obsidian or moving a folder touches many files at once.
-          if (this.flush) clearTimeout(this.flush);
-          this.flush = setTimeout(() => {
-            this.flush = null;
-            const paths = [...this.pending];
-            this.pending.clear();
-            this.events.emit('change', paths);
-          }, 250);
-        });
-      } catch {
-        // Watching is a nice-to-have; writes through the API still invalidate the cache.
-      }
+    if (opts.watch !== false) this.watch();
+  }
+
+  /** Again after a while, when the folder went away: a drive that was unplugged, or a folder being replaced. */
+  private watchLater(): void {
+    this.watcher?.close();
+    this.watcher = null;
+    this.cache = null;
+    if (this.closed) return;
+    clearTimeout(this.again);
+    this.again = setTimeout(() => {
+      if (!fs.existsSync(this.root)) return this.watchLater();
+      this.watch();
+      this.events.emit('change', []);
+    }, 5000);
+    this.again.unref();
+  }
+
+  private watch(): void {
+    try {
+      this.watcher = fs.watch(this.root, { recursive: true }, (_event, file) => {
+        this.cache = null;
+        const rel = typeof file === 'string' ? file.replace(/\\/g, '/') : '';
+        if (rel && !watchedChange(rel)) return;
+        if (rel) this.pending.add(rel);
+        // One event per burst: saving in Obsidian or moving a folder touches many files at once.
+        if (this.flush) clearTimeout(this.flush);
+        this.flush = setTimeout(() => {
+          this.flush = null;
+          const paths = [...this.pending];
+          this.pending.clear();
+          this.events.emit('change', paths);
+        }, 250);
+      });
+      this.watcher.on('error', () => this.watchLater());
+    } catch {
+      // Watching is a nice-to-have; writes through the API still invalidate the cache.
     }
   }
 
   /** Stops watching the vault folder. */
   close(): void {
+    this.closed = true;
+    clearTimeout(this.again);
     this.watcher?.close();
     this.watcher = null;
     if (this.flush) clearTimeout(this.flush);
@@ -391,6 +413,7 @@ export class Vault {
           }
           const color = /^\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?|[a-z]{3,20})\s*$/i.exec(str(data.color ?? data.colour) ?? '')?.[1];
           if (color) meta.color = color;
+          if (typeof data.foundry_sheet === 'string' && data.foundry_sheet) meta.sheet = data.foundry_sheet;
           const arms = armsTarget(data.arms);
           if (arms) meta.arms = arms;
           const recapRaw = typeof data.recap === 'string' && data.recap.trim() ? data.recap : recapSection(body);

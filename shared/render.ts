@@ -5,7 +5,7 @@ import { dropEmptySections, escapeHtml, renderInline, renderMarkdown, splitFront
 const RESERVED = new Set([
   'type', 'tags', 'aliases', 'publish', 'gm', 'summary', 'title', 'home', 'image', 'banner', 'cover',
   'cssclasses', 'cssclass', 'order', 'position', 'quote', 'quote_author', 'quote-author', 'pins',
-  'year', 'excalidraw-plugin', 'recap', 'reveal_to', 'timeline', 'stats', 'place', 'image_aspect', 'fog', 'revealed', 'regions', 'roads', 'labels', 'layers', 'map_of', 'gm_progress', 'gm_moves', 'map_width',
+  'year', 'excalidraw-plugin', 'recap', 'reveal_to', 'timeline', 'stats', 'place', 'image_aspect', 'fog', 'revealed', 'regions', 'roads', 'labels', 'layers', 'map_of', 'gm_progress', 'gm_moves', 'map_width', 'foundry_sheet',
 ]);
 
 /** A calendar note's own keys are drawn as a calendar (calendarView.ts). */
@@ -16,7 +16,7 @@ export function isSecretKey(key: string): boolean {
   return /^(gm|secret)([_\- ]|$)/i.test(key);
 }
 
-function labelFor(key: string): string {
+export function labelFor(key: string): string {
   // The GM tag already marks gm_/secret_ keys, so the label drops the prefix.
   const spaced = key.replace(/^(gm|secret)[_\- ](?=.)/i, '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);

@@ -6,7 +6,7 @@ import { pack, ZIP } from '../foundry/pack.mjs';
 import { importSheets, readFile } from '../foundry/worldforge-codex/scripts/import.js';
 import { codexKind, codexLink, codexLinks, codexPicture, pictureName, widePlaces, type CodexFile, type CodexSheet } from '../shared/foundryCodex';
 import type { NoteMeta } from '../shared/types';
-import { Doc, fakeFoundry, randomID } from './fakeFoundry';
+import { fakeCodex } from './fakeFoundry';
 
 const note = (path: string, type: string, more: Partial<NoteMeta> = {}) => ({ path, title: path.replace('.md', ''), type, ...more }) as NoteMeta;
 
@@ -30,28 +30,6 @@ const png = 'data:image/png;base64,iVBORw0KGgo=';
 const sheet = (key: string, kind: CodexSheet['kind'], more: Partial<CodexSheet> = {}): CodexSheet => ({ key, kind, name: key.replace('.md', ''), visible: true, info: `<p>${key}</p>`, notes: '', image: null, links: [], ...more });
 const file = (sheets: CodexSheet[], pictures: Record<string, string> = {}): CodexFile => ({ format: 'worldforge-codex', version: 1, name: 'T', sheets, pictures });
 const load = (f: CodexFile) => readFile(JSON.stringify(f));
-
-/** Codex's functions, as the add-on uses them. */
-function fakeCodex() {
-  const f = fakeFoundry();
-  const calls: string[] = [];
-  const quest = (name: string) => ({ id: randomID(), title: name, inactive: true, completed: false, failed: false, visible: false, questGiverUuid: '', relatedUuids: [], objectives: [], rewardXP: 0 });
-  const make = (type: string) => async (name: string) => {
-    const [i, g] = [randomID(), randomID()];
-    const page = (key: string, _id: string) => ({ _id, name: key, type: 'text', text: { content: '' }, flags: { 'campaign-codex': { contentKey: key } } });
-    return (globalThis as any).JournalEntry.create({ name, flags: { 'campaign-codex': { type, data: type === 'quest' ? { quests: [quest(name)] } : {} } }, pages: [page('info', i), page('notes', g)] });
-  };
-  const link = (fn: string) => async (a: Doc, b: Doc) => void calls.push(`${fn} ${a.name} ${b.name}`);
-  f.game.campaignCodex = {
-    createNPCJournal: (_a: null, n: string) => make('npc')(n), createTagJournal: (_a: null, n: string) => make('tag')(n), createLocationJournal: make('location'), createRegionJournal: make('region'), createShopJournal: make('shop'), createQuestJournal: make('quest'),
-    createDefaultQuestData: quest, initializeJournalRelationships: async (d: Doc) => void calls.push(`quest ${d.name}`),
-    ...Object.fromEntries(['linkNPCToNPC', 'linkLocationToNPC', 'linkRegionToNPC', 'linkShopToNPC', 'linkLocationToShop', 'linkRegionToShop', 'linkRegionToLocation', 'linkRegionToRegion'].map((k) => [k, link(k)])),
-  };
-  const getPage = (d: Doc, key: string) => [...(d.pages as any)].find((p: Doc) => p.getFlag('campaign-codex', 'contentKey') === key);
-  f.game.modules.set('campaign-codex', { api: { journalContentHelper: { getPage, set: (d: Doc, key: string, v: string) => getPage(d, key).update({ 'text.content': v }) } } });
-  const text = (name: string, key = 'info') => getPage(f.find(name), key).text.content as string;
-  return { ...f, calls, text, getPage };
-}
 
 test('only files from Worldforge are read, and only pictures are stored', () => {
   assert.throws(() => readFile('{'), /not a Worldforge file/);
