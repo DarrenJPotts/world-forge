@@ -75,6 +75,7 @@ const pagesIn = (el: ParentNode) => [...el.querySelectorAll<HTMLElement>('.ho')]
 
 /** Moves what doesn't fit on a page to new ones after it. */
 function flow(page: HTMLElement): void {
+  const justified = page.classList.contains('ho-newspaper') || page.classList.contains('ho-book');
   for (let n = 0; n < MOST && !fits(page); n++) {
     const next = page.cloneNode(false) as HTMLElement;
     delete next.dataset.page;
@@ -85,12 +86,19 @@ function flow(page: HTMLElement): void {
     // The reward, signature and seal come last, wherever that is.
     while (body.nextElementSibling) rest.parentElement!.append(body.nextElementSibling);
     if (fits(page)) {
-      // A signature doesn't go on a page alone when there is a short line to keep it company.
-      const last = body.lastElementChild;
-      if (last && body.children.length > 1 && (last.textContent ?? '').length < 400) rest.append(last);
+      // A signature doesn't go on a page alone: the last lines go with it.
+      const last = body.lastElementChild as HTMLElement | null;
+      const at = last ? breaks(last) : [];
+      if (last && at.length > 45 && last.tagName === 'P') {
+        const spot = at[at.length - 26];
+        const [head, tail] = [part(last, spot, 'head'), part(last, spot, 'tail')];
+        if (justified) head.classList.add('ho-cut');
+        last.replaceWith(head);
+        rest.append(tail);
+      } else if (last && body.children.length > 1) rest.append(last);
       keepHeadings(body, rest);
     } else {
-      divide(page, body, rest, page.classList.contains('ho-newspaper') || page.classList.contains('ho-book'));
+      divide(page, body, rest, justified);
     }
     page = next;
   }
