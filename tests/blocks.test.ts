@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blankTable, blocksInShort, insertBlock, isDialog, moveBlock, newBlock, readBlocks, removeBlock, withTableRows, writeBlocks, type BlockOf } from '../shared/blocks';
-import { addPlace, addPrepScene, fresh, gmParts, headTitle, placeScene, readParts, scenesOf, sceneSpan, scenesToCome, stepScene, writeParts, type Part, type PartOf } from '../shared/makers';
+import { addPlace, addPrepScene, fresh, gmParts, headTitle, placeScene, promptOf, readParts, scenesOf, sceneSpan, scenesToCome, stepScene, writeParts, type Part, type PartOf } from '../shared/makers';
 import { addScenes, carryOver, isPrep } from '../shared/prep';
 import { rowFor } from '../shared/dice';
-import { SCENE_TEMPLATES } from '../shared/sceneTemplates';
+import { addDay, nextDay, SCENE_TEMPLATES, templateTitle } from '../shared/sceneTemplates';
+import { renderArticle } from '../shared/render';
 import { applyTemplate, BUILTIN_TEMPLATES } from '../shared/templates';
 
 const piece = `Fog over the water.
@@ -246,24 +247,68 @@ test('a subheading does not become a scene when the prep carries over', () => {
 
 test('a scene from a template is one scene, wherever it is put', () => {
   for (const t of SCENE_TEMPLATES) {
+    const title = t.title([]);
     // Under places of every size, by itself, and beside another of the same.
     for (const raw of [prep, '# Notes\n', '# Scenes\n##### Attic\n']) {
       const start = readParts(raw, 'session');
       const place = start.findLast((p) => 'head' in p && p.head && ['Heartlands', 'Attic'].includes(headTitle(p.head)))?.id;
-      const parts = addPrepScene(addPrepScene(start, t.title, place, t.text), t.title, place, t.text);
+      const parts = addPrepScene(addPrepScene(start, title, place, t.text), title, place, t.text);
       const saved = writeParts(raw, parts);
       const read = readParts(saved, 'session');
       assert.deepEqual(shape(read), shape(parts));
       assert.equal(writeParts(saved, read), saved);
-      const mine = scenesOf(read).filter((s) => headTitle(s.head) === t.title);
+      const mine = scenesOf(read).filter((s) => headTitle(s.head) === title);
       assert.deepEqual(mine.map((s) => s.done), [false, false]);
       const next = carryOver(saved, '---\ntype: session\n---\n');
-      assert.equal(scenesOf(readParts(next, 'session')).filter((s) => headTitle(s.head) === t.title).length, 2);
+      assert.equal(scenesOf(readParts(next, 'session')).filter((s) => headTitle(s.head) === title).length, 2);
     }
     assert.equal(writeBlocks(readBlocks(t.text)), t.text);
   }
   const leg = readBlocks(SCENE_TEMPLATES.find((t) => t.name === 'Journey leg')!.text);
-  assert.deepEqual(leg.flatMap((b) => (b.kind === 'heading' ? [b.text] : [])), ['Preparation', 'On the way', 'Camp', 'Arrival']);
-  const events = leg.find((b): b is BlockOf<'table'> => b.kind === 'table')!;
+  assert.deepEqual(leg.flatMap((b) => (b.kind === 'heading' ? [b.text] : [])), ['Before they set out', 'Event', 'Day 1, morning: travel', 'Day 1, afternoon: travel', 'Day 1, evening: spare shift', 'Day 1, night: sleep', 'Arrival', 'Keeping track']);
+  const events = leg.find((b): b is BlockOf<'table'> => b.kind === 'table' && b.head[0] === 'd6')!;
   assert.deepEqual([1, 2, 3, 4, 5, 6].map((n) => events.rows[rowFor(n, events.rows.map((r) => r[0]))]?.[1]), ['Scout', 'Scout', 'Quartermaster', 'Quartermaster', 'Wayfarer', 'Wayfarer']);
+});
+
+test('the next leg of a journey starts where the last one ended', () => {
+  const t = SCENE_TEMPLATES.find((x) => x.name === 'Journey leg')!;
+  const raw = '# Scenes\n## North\n#### Journey Leg: The Ford → [[Old Mill]]\n- [x] Scene complete\n#### The Raid\n- [ ] Scene complete\n## South\n#### Journey Leg: [Start] → [Destination]\n- [ ] Scene complete\n';
+  const parts = readParts(raw, 'session');
+  const at = (name: string) => parts.find((p) => 'head' in p && p.head && headTitle(p.head) === name)!.id;
+  assert.equal(templateTitle(t, parts, at('North')), 'Journey Leg: [[Old Mill]] → [Destination]');
+  assert.equal(templateTitle(t, parts, at('South')), 'Journey Leg: [Start] → [Destination]');
+  assert.equal(templateTitle(t, parts), 'Journey Leg: [[Old Mill]] → [Destination]');
+  assert.equal(templateTitle(t, []), 'Journey Leg: [Start] → [Destination]');
+});
+
+test('the hints of a template are not on the page', () => {
+  for (const t of SCENE_TEMPLATES) {
+    const { html } = renderArticle(`#### A\n\n${t.text}`, { resolveNote: () => null, resolveFile: () => null }, { player: false });
+    assert.doesNotMatch(html, /%%/);
+    // Each has its box to itself, or it would be there as text.
+    const boxes = readBlocks(t.text).flatMap((b) => ('text' in b ? [b.text] : b.kind === 'table' ? b.rows.flat() : []));
+    assert.ok(boxes.every((x) => !x.includes('%%') || promptOf(x) !== null));
+    for (const [, hint] of t.text.matchAll(/%% (.+?) %%/g)) assert.ok(!html.includes(hint), hint);
+  }
+});
+
+test('a day is four shifts, added after the last one', () => {
+  const heads = (text: string) => readBlocks(text).flatMap((b) => (b.kind === 'heading' ? [`${b.level} ${b.text.split(':')[0]}`] : []));
+  const shifts = (n: number, level = 5) => ['morning', 'afternoon', 'evening', 'night'].map((x) => `${level} Day ${n}, ${x}`);
+  const leg = SCENE_TEMPLATES.find((x) => x.name === 'Journey leg')!.text;
+  assert.equal(nextDay(leg), 2);
+  const three = addDay(addDay(leg));
+  assert.deepEqual(heads(three).slice(2), [...shifts(1), ...shifts(2), ...shifts(3), '5 Arrival', '5 Keeping track']);
+  assert.equal(nextDay(three), 4);
+  // What is written stays, with the smaller headings in it.
+  const own = '###### Day 4, night: sleep\n\nWolves.\n\n[[Raid]]';
+  assert.ok(addDay(own).startsWith(`${own}\n\n###### Day 5, morning: travel\n\n%% `));
+  assert.deepEqual(heads(addDay('##### Day 1, night: sleep\n\n###### A dream\n\nFog.\n\n##### Arrival')), ['5 Day 1, night', '6 A dream', ...shifts(2), '5 Arrival']);
+  // Days of another kind are left alone.
+  assert.equal(nextDay('##### Day 1\nRain.'), null);
+  assert.equal(addDay('##### Day 1\nRain.'), '##### Day 1\nRain.');
+  // A shift nobody wrote in is not on the page.
+  const html = (text: string) => renderArticle(`#### A\n\n${text}`, { resolveNote: () => null, resolveFile: () => null }, { player: false }).html;
+  assert.doesNotMatch(html(leg), /Day 1/);
+  assert.match(html(leg.replace(/(Day 1, night: sleep\n\n)%%.*?%%/, '$1Wolves.')), /Day 1, night: sleep<\/h5>\s*<p>Wolves/);
 });

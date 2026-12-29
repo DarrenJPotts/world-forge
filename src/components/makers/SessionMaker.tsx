@@ -7,7 +7,7 @@ import { addPlace, addPrepScene, fresh, gmParts, headTitle, newId, placeGroups, 
 import { isSecretHeading, type Frontmatter } from '../../../shared/markdown';
 import { addScenes, isParty, prepCandidates, sessionNumber } from '../../../shared/prep';
 import { linkFor } from '../../../shared/resolver';
-import { SCENE_TEMPLATES } from '../../../shared/sceneTemplates';
+import { addDay, nextDay, SCENE_TEMPLATES, templateTitle, type SceneTemplate } from '../../../shared/sceneTemplates';
 import { safeFileName } from '../../../shared/templates';
 import type { NoteMeta } from '../../../shared/types';
 import { findPrep, startPrep } from '../../prep';
@@ -79,11 +79,15 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
     while (parts.some((p) => 'head' in p && sameTitle(headTitle(p.head ?? ''), `Scene ${n}`))) n++;
     adding(`Scene ${n}`, (ps) => addPrepScene(ps, `Scene ${n}`, place));
   };
+  const addFrom = (t: SceneTemplate, place?: number) => {
+    const title = templateTitle(t, parts, place);
+    adding(title, (ps) => addPrepScene(ps, title, place, t.text));
+  };
   /** Buttons for a new scene, empty or from a template. */
   const sceneButtons = (place?: number, className?: string) => (
     <>
       <button type="button" className={className} onClick={() => addScene(place)}>+ Scene</button>
-      {SCENE_TEMPLATES.map((t) => <button key={t.name} type="button" className={className} title="A scene with everything to fill in" onClick={() => adding(t.title, (ps) => addPrepScene(ps, t.title, place, t.text))}>+ {t.name}</button>)}
+      {SCENE_TEMPLATES.map((t) => <button key={t.name} type="button" className={className} title="A scene with everything to fill in" onClick={() => addFrom(t, place)}>+ {t.name}</button>)}
     </>
   );
   const addQuest = async (q: NoteMeta) => {
@@ -191,7 +195,9 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
                 level={Math.min(6, levelOf(p.head) + 1)}
                 onQuest={(q) => void addQuest(q)}
                 onChange={(t, undoable) => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: t }), undoable)}
-              />
+              >
+                {nextDay(p.text) !== null && <button type="button" title="Four more shifts, before they arrive" onClick={() => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: addDay(s.text) }), `Added day ${nextDay(p.text)}.`)}>+ Day {nextDay(p.text)}</button>}
+              </Blocks>
             </SceneCard>
           );
         if (p.kind !== 'text') return null;
