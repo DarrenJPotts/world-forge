@@ -92,6 +92,19 @@ test('callouts show their title, or the type when there is none', () => {
   assert.equal(shown('> [!tip]\n> body\n\nx'), 'Tip\nbody\n\nx');
 });
 
+test('what an NPC says is set apart from other quotes', () => {
+  const lines = (doc: string) => {
+    const out: string[] = [];
+    const state = stateOf(doc);
+    buildDecorations(state, [{ from: 0, to: doc.length }], lookups).between(0, doc.length, (from, to, d) => {
+      if (from === to && /cm-lp-dialog(?!-)/.test(d.spec.class ?? '')) out.push(state.doc.lineAt(from).text);
+    });
+    return out;
+  };
+  assert.deepEqual(lines('> [!dialog] [[Ilsa]]\n> Go.\n>\n> *quietly* Now.\n\n> A quote\n'), ['> Go.', '>', '> *quietly* Now.']);
+  assert.equal(shown('> [!dialog] [[Ilsa]]\n> Go.\n\nx'), 'Ilsa\nGo.\n\nx');
+});
+
 test('frontmatter and code are left as written', () => {
   const doc = '---\ntitle: **not bold**\n---\n```\n**raw** [[Ilsa]]\n```\n';
   assert.equal(shown(doc), doc);

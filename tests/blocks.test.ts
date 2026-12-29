@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankTable, blocksInShort, insertBlock, moveBlock, newBlock, readBlocks, removeBlock, withTableRows, writeBlocks, type BlockOf } from '../shared/blocks';
+import { blankTable, blocksInShort, insertBlock, isDialog, moveBlock, newBlock, readBlocks, removeBlock, withTableRows, writeBlocks, type BlockOf } from '../shared/blocks';
 import { addPlace, addPrepScene, fresh, gmParts, headTitle, placeScene, readParts, scenesOf, sceneSpan, scenesToCome, stepScene, writeParts, type Part, type PartOf } from '../shared/makers';
 import { addScenes, carryOver, isPrep } from '../shared/prep';
+import { rowFor } from '../shared/dice';
+import { SCENE_TEMPLATES } from '../shared/sceneTemplates';
 import { applyTemplate, BUILTIN_TEMPLATES } from '../shared/templates';
 
 const piece = `Fog over the water.
@@ -45,6 +47,15 @@ test('text is read as blocks, and comes back as it was', () => {
   assert.match((blocks[6] as BlockOf<'label'>).text, /not \| a table/);
   for (const t of ['', '\n\nA\n\n\n', '%% a hint %%', ':::secret\nnever closed\n| a |\n| - |', '```\nopen', '- [ ]', '**Where we left off:**\n\nThen.\n\nAnd then.', '- a\n- [ ] b\n  - c'])
     assert.equal(writeBlocks(readBlocks(t)), t.trim() ? t : '', JSON.stringify(t));
+});
+
+test('what an NPC says is a box of its own', () => {
+  const text = '> [!dialog] [[Ilsa Varn|Ilsa]]\n> Go. *quietly* Now.';
+  const [b] = readBlocks(text);
+  assert.ok(isDialog(b));
+  assert.equal(writeBlocks([b]), text);
+  assert.equal(blocksInShort(`${text}\n\n> [!dialog]\n> Hm.\n\n> [!example] Read aloud\n> Fog.`), 'Ilsa · dialog · read aloud');
+  assert.equal(writeBlocks([newBlock({ kind: 'read', open: '[!dialog] Ilsa', text: 'Go.\n\nNow.' })]), '> [!dialog] Ilsa\n> Go.\n>\n> Now.');
 });
 
 test('a changed block is written again, and the others are left alone', () => {
@@ -231,4 +242,28 @@ test('a subheading does not become a scene when the prep carries over', () => {
   const next = carryOver(raw, '---\ntype: session\n---\n');
   assert.equal(next.match(/Scene complete/g)!.length, 1);
   assert.deepEqual(scenesOf(readParts(next, 'session')).map((s) => headTitle(s.head)), ['The Mill']);
+});
+
+test('a scene from a template is one scene, wherever it is put', () => {
+  for (const t of SCENE_TEMPLATES) {
+    // Under places of every size, by itself, and beside another of the same.
+    for (const raw of [prep, '# Notes\n', '# Scenes\n##### Attic\n']) {
+      const start = readParts(raw, 'session');
+      const place = start.findLast((p) => 'head' in p && p.head && ['Heartlands', 'Attic'].includes(headTitle(p.head)))?.id;
+      const parts = addPrepScene(addPrepScene(start, t.title, place, t.text), t.title, place, t.text);
+      const saved = writeParts(raw, parts);
+      const read = readParts(saved, 'session');
+      assert.deepEqual(shape(read), shape(parts));
+      assert.equal(writeParts(saved, read), saved);
+      const mine = scenesOf(read).filter((s) => headTitle(s.head) === t.title);
+      assert.deepEqual(mine.map((s) => s.done), [false, false]);
+      const next = carryOver(saved, '---\ntype: session\n---\n');
+      assert.equal(scenesOf(readParts(next, 'session')).filter((s) => headTitle(s.head) === t.title).length, 2);
+    }
+    assert.equal(writeBlocks(readBlocks(t.text)), t.text);
+  }
+  const leg = readBlocks(SCENE_TEMPLATES.find((t) => t.name === 'Journey leg')!.text);
+  assert.deepEqual(leg.flatMap((b) => (b.kind === 'heading' ? [b.text] : [])), ['Preparation', 'On the way', 'Camp', 'Arrival']);
+  const events = leg.find((b): b is BlockOf<'table'> => b.kind === 'table')!;
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((n) => events.rows[rowFor(n, events.rows.map((r) => r[0]))]?.[1]), ['Scout', 'Scout', 'Quartermaster', 'Quartermaster', 'Wayfarer', 'Wayfarer']);
 });

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, makeHref, noteHref } from '../../api';
-import { blankTable, dieOf, insertBlock, moveBlock, newBlock, readBlocks, removeBlock, withTableRows, writeBlocks, type Block, type BlockOf, type NewBlock } from '../../../shared/blocks';
+import { blankTable, dieOf, insertBlock, isDialog, moveBlock, newBlock, readBlocks, removeBlock, withTableRows, writeBlocks, type Block, type BlockOf, type NewBlock } from '../../../shared/blocks';
 import { parseFoe, questsByState } from '../../../shared/campaign';
 import { rollDice, rowFor } from '../../../shared/dice';
 import { noteGroups, type Group } from '../../../shared/groups';
@@ -41,6 +41,7 @@ const writing = (level?: number): Group<Choice>[] => [
   ['Write', [
     { name: 'Text', about: 'Plain writing', make: () => ({ kind: 'text', text: '' }) },
     { name: 'Read aloud', about: 'Boxed text for the players', make: () => ({ kind: 'read', open: '[!example] Read aloud', text: '' }) },
+    { name: 'Dialog', about: 'What an NPC says', make: () => ({ kind: 'read', open: '[!dialog]', text: '' }) },
     ...(level ? [{ name: 'Subheading', about: 'Day 1, Upstairs', make: () => subheading(level) }] : []),
     { name: 'Secret', about: 'Players never see it', make: () => ({ kind: 'secret', open: 'secret', text: '' }) },
   ]],
@@ -235,7 +236,7 @@ export function Blocks(props: Props) {
   );
 }
 
-const what = (b: Block) => (b.kind === 'link' ? b.target.split('|').pop()!.split('/').pop()! : b.kind === 'label' ? b.label.replace(/:$/, '') : { text: 'the text', heading: b.kind === 'heading' && b.text.trim() ? b.text : 'the subheading', read: 'the boxed text', tasks: 'the checklist', table: 'the table', secret: 'the secret' }[b.kind]);
+const what = (b: Block) => (b.kind === 'link' ? b.target.split('|').pop()!.split('/').pop()! : b.kind === 'label' ? b.label.replace(/:$/, '') : { text: 'the text', heading: b.kind === 'heading' && b.text.trim() ? b.text : 'the subheading', read: isDialog(b) ? 'the dialog' : 'the boxed text', tasks: 'the checklist', table: 'the table', secret: 'the secret' }[b.kind]);
 
 function Body(props: Props & { block: Block; only: boolean; onBlock: (b: Block) => void; onEnter: () => void; slash: (put: (text: string) => Block) => (before: string, after: string) => void }) {
   const { block: b, onBlock } = props;
@@ -247,10 +248,11 @@ function Body(props: Props & { block: Block; only: boolean; onBlock: (b: Block) 
       return <input className="bk-heading" value={b.text} aria-label="Subheading" placeholder="Subheading" onChange={(e) => onBlock(fresh(b, { text: e.target.value }))} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), props.onEnter())} />;
     case 'read': {
       const [, mark, title] = /^(\[!\w+\][+-]?)\s*(.*)$/.exec(b.open) ?? [];
+      const says = isDialog(b);
       return (
-        <div className="bk-box">
-          {mark ? <input value={title} aria-label="Title of the box" placeholder="Read aloud" onChange={(e) => onBlock(fresh(b, { open: `${mark} ${e.target.value}` }))} /> : null}
-          <Area label={title || 'Quote'} hideLabel value={b.text} rows={2} onChange={(t) => onBlock(put(t))} placeholder="What you read to them" />
+        <div className={says ? 'bk-box says' : 'bk-box'}>
+          {mark ? <input value={title} aria-label={says ? 'Who is speaking' : 'Title of the box'} placeholder={says ? 'Who is speaking' : 'Read aloud'} onChange={(e) => onBlock(fresh(b, { open: `${mark} ${e.target.value}` }))} /> : null}
+          <Area label={title || (says ? 'Dialog' : 'Quote')} hideLabel value={b.text} rows={2} onChange={(t) => onBlock(put(t))} placeholder={says ? 'What they say' : 'What you read to them'} />
         </div>
       );
     }

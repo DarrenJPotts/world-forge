@@ -590,13 +590,14 @@ md.core.ruler.before('inline', 'callout', (state) => {
     const first = nl >= 0 ? inline.content.slice(0, nl) : inline.content;
     const m = /^\[!([\w-]+)\][+-]?\s*(.*)$/.exec(first);
     if (!m) continue;
-    const kind = m[1].toLowerCase();
+    const kind = m[1].toLowerCase().replace(/^dialogue$/, 'dialog');
     const title = m[2] || kind.charAt(0).toUpperCase() + kind.slice(1);
     t[i].attrSet('class', `callout callout-${kind}`);
     inline.content = nl >= 0 ? inline.content.slice(nl + 1) : '';
-    const titleToken = new state.Token('html_block', '', 0);
-    titleToken.content = `<div class="callout-title">${escapeHtml(title)}</div>\n`;
-    t.splice(i + 1, 0, titleToken);
+    // The title is read like any other line, so it can hold a link: "> [!dialog] [[Ilsa]]".
+    const html = (content: string) => Object.assign(new state.Token('html_block', '', 0), { content });
+    const words = Object.assign(new state.Token('inline', '', 0), { content: title, children: [] });
+    t.splice(i + 1, 0, html('<div class="callout-title">'), words, html('</div>\n'));
   }
 });
 

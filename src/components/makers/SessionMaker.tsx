@@ -7,6 +7,7 @@ import { addPlace, addPrepScene, fresh, gmParts, headTitle, newId, placeGroups, 
 import { isSecretHeading, type Frontmatter } from '../../../shared/markdown';
 import { addScenes, isParty, prepCandidates, sessionNumber } from '../../../shared/prep';
 import { linkFor } from '../../../shared/resolver';
+import { SCENE_TEMPLATES } from '../../../shared/sceneTemplates';
 import { safeFileName } from '../../../shared/templates';
 import type { NoteMeta } from '../../../shared/types';
 import { findPrep, startPrep } from '../../prep';
@@ -78,6 +79,13 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
     while (parts.some((p) => 'head' in p && sameTitle(headTitle(p.head ?? ''), `Scene ${n}`))) n++;
     adding(`Scene ${n}`, (ps) => addPrepScene(ps, `Scene ${n}`, place));
   };
+  /** Buttons for a new scene, empty or from a template. */
+  const sceneButtons = (place?: number, className?: string) => (
+    <>
+      <button type="button" className={className} onClick={() => addScene(place)}>+ Scene</button>
+      {SCENE_TEMPLATES.map((t) => <button key={t.name} type="button" className={className} title="A scene with everything to fill in" onClick={() => adding(t.title, (ps) => addPrepScene(ps, t.title, place, t.text))}>+ {t.name}</button>)}
+    </>
+  );
   const addQuest = async (q: NoteMeta) => {
     try {
       const scenes = scenesToCome(readParts(await api.read(q.path), 'quest'));
@@ -196,7 +204,7 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
           const own = p.text.replace(/^\s*[-*+]\s+\[[ xX]\]\s+(scene\s+)?(completed?|done)\b.*$/im, '').trim();
           return (
             <section key={p.id} data-part={p.id} className={`sp-place${mark(p.id)}`} {...dropOn(p.id, false)}>
-              <SectionHead part={p} edit={edit} gm={gm.has(p.id)} removable={empty && !own}><button type="button" className="mk-add" onClick={() => addScene(p.id)}>+ Scene</button></SectionHead>
+              <SectionHead part={p} edit={edit} gm={gm.has(p.id)} removable={empty && !own}><span className="sp-place-adds">{sceneButtons(p.id, 'mk-add')}</span></SectionHead>
               {own && text(p, null, true)}
               {empty && !own && <p className="muted small">No scenes here. Drag one in, or add one.</p>}
             </section>
@@ -210,7 +218,7 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
               <>
                 {p.text.trim() && text(p, null, true)}
                 <div className="mk-adds">
-                  <button type="button" onClick={() => addScene()}>+ Scene</button>
+                  {sceneButtons()}
                   <button type="button" onClick={() => adding('New place', (ps) => addPlace(ps, 'New place'))}>+ Group</button>
                   {quests.length > 0 && (
                     <select value="" aria-label="Add the scenes of a quest" onChange={(e) => { const q = quests.flatMap(([, list]) => list).find((n) => n.path === e.target.value); if (q) void addQuest(q); }}>
@@ -225,7 +233,7 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
         );
       })}
       <div className="mk-adds">
-        {!span && <button type="button" onClick={() => addScene()}>+ Scene</button>}
+        {!span && sceneButtons()}
         <button type="button" onClick={() => adding('New section', (ps) => [...ps, { id: newId(), kind: 'text', head: `${'#'.repeat(Number.isFinite(top) ? top : 1)} New section`, text: '' }])}>+ Section</button>
       </div>
     </div>

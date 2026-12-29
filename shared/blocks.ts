@@ -31,6 +31,9 @@ export type BlockOf<K extends Block['kind']> = Extract<Block, { kind: K }>;
 /** A block without its id, as it is made. */
 export type NewBlock = Block extends infer B ? (B extends Block ? Omit<B, 'id' | 'src'> : never) : never;
 
+/** What an NPC says: "[!dialog] Ilsa". */
+export const isDialog = (b: Block): boolean => b.kind === 'read' && /^\[!dialog(ue)?\]/i.test(b.open);
+
 export const newBlock = (b: NewBlock): Block => ({ ...b, id: newId() }) as Block;
 
 const FENCE = /^\s*(```|~~~)/;
@@ -241,6 +244,7 @@ export function blocksInShort(text: string): string {
     if (b.kind === 'heading') return [clean(b.text)];
     if (b.kind === 'label') return [b.label.replace(/:$/, '')];
     if (b.kind === 'tasks') return [`${b.items.filter((t) => t.done).length} of ${b.items.length} ticked`];
+    if (isDialog(b)) return [clean((b as BlockOf<'read'>).open.replace(/^\[!\w+\][+-]?/, '')) || 'dialog'];
     return [{ read: 'read aloud', table: 'a table', secret: 'a secret' }[b.kind]];
   });
   return names.slice(0, 5).join(' · ');

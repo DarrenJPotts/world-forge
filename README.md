@@ -172,6 +172,7 @@ In the editor, type **/** at the start of a line (or after a space) for a menu o
 | `/gmnotes` | A `## GM Notes` section, hidden down to the next heading. |
 | `/comment` | `%% … %%`, a note to yourself that is never shown. |
 | `/note` `/tip` `/warning` `/quote` `/readaloud` | Callouts. |
+| `/dialog` (also `/npc`, `/say`) | What an NPC says, set larger and in italics so it's easy to read out. The name can be a link: `> [!dialog] [[Ilsa]]`. Put how they say it in italics (`*quietly*`) and it stands upright, apart from the words. |
 | `/table` `/statblock` `/divider` `/h2` `/h3` `/link` `/image` | The rest. |
 
 The **+ GM only** button (or **Ctrl+Shift+G**) wraps the selected lines in a secret block. Everything players won't see is tinted red in the editor and labelled "GM only".
@@ -387,7 +388,7 @@ held_by:
 
 - **Heroic paths**: the Dedicated Passive, Novice, Journeyman and Master tiers, each with its abilities, willpower costs, ranges and limits. It points out what is missing, such as an ability with no cost. **Compare** puts every path side by side. Tick which tiers each character has under **Who follows it**: that is written in the character's own note (`heroic_paths:`), where only one path at a time can be the dedicated one. A note is a path if it says `type: heroic-path`, or has headings for Novice and Journeyman or Master.
 - **Items**: powers with their costs, consequences or trials to mark off, who holds it and what it is. Tick **Hidden from players** on a power to keep it in a `:::secret` block until it is found out. **Card** shows the item as a card to print, save or copy as a picture. Hidden powers and GM sections are never on it.
-- **Session prep**: the next session, put together from pieces. **+ Add**, or `/` on a line of its own, adds text, a read-aloud box, a table, a table to roll on, a checklist, a secret, or something from your vault: a fight, a creature, a person, a place, an item, a handout. Pick one you have, or type a name to make a new one. **+ Subheading** divides a scene or a section into smaller parts. Select words in a text box to make them bold, italic, struck through or a link, with the buttons above the form or Ctrl+B, Ctrl+I, Ctrl+Shift+X and Ctrl+K. Drag pieces and scenes to where you want them. A fight can be started from here, a table rolled on, and a quest's scenes added. A new prep can carry over from the last one (see [Session prep that carries over](#session-prep-that-carries-over)). It is all kept as ordinary Markdown, so you can go on in the editor or in Obsidian, and preps you already have open in it too.
+- **Session prep**: the next session, put together from pieces. **+ Add**, or `/` on a line of its own, adds text, a read-aloud box, dialog for an NPC, a table, a table to roll on, a checklist, a secret, or something from your vault: a fight, a creature, a person, a place, an item, a handout. Pick one you have, or type a name to make a new one. **+ Subheading** divides a scene or a section into smaller parts. **+ Journey leg** adds a scene for travelling from one place to the next, with preparation, a table of events to roll on, camp and arrival to fill in. Select words in a text box to make them bold, italic, struck through or a link, with the buttons above the form or Ctrl+B, Ctrl+I, Ctrl+Shift+X and Ctrl+K. Drag pieces and scenes to where you want them. A fight can be started from here, a table rolled on, and a quest's scenes added. A new prep can carry over from the last one (see [Session prep that carries over](#session-prep-that-carries-over)). It is all kept as ordinary Markdown, so you can go on in the editor or in Obsidian, and preps you already have open in it too.
 - **Quest builder**: a quest as scenes, each with what the party finds, checks, loot and what it leads to. A map of the scenes draws itself from that. **Add to a session prep** copies the scenes not yet done into a prep, under the quest's name, leaving out any already there. If players can see the quest, they can read its scenes too.
 - **Monsters**: numbers, skills, traits and a table of attacks, kept in the note's `stats:`. Start from a beast, a brute, a mob, a sorcerer or a creature you already have, then change anything. A creature already written with tables in its note is edited in those tables. It points out rolls where nothing happens, and **Compare** sorts them all by hit points, Ferocity or damage. Draw Steel creatures have a form of their own, with abilities, villain actions and traits.
 - **Encounters**: what the party is trying to do, who is there, who comes later and when, and clocks for what is running out. It says roughly how hard the fight is for your party, and what it assumed. **Add to a session prep** and **Start this fight** use it from there. Players never see the foes, reinforcements or clocks, even if you publish the note.
@@ -517,7 +518,14 @@ With the [Campaign Codex](https://campaigncodex.wgtngm.com) module (7.1 or later
 
 `https://raw.githubusercontent.com/DarrenJPotts/world-forge/main/foundry/worldforge-codex/module.json`
 
-Then choose **Import from Worldforge** in Foundry's Journal tab and pick the file.
+Then choose **Import from Worldforge** in Foundry's Journal tab and pick the file. Before anything is made, you see what is in it (version 1.2 of the add-on):
+
+- **New here, players can read them.** These are ticked, so **Import** brings in everything players can read that isn't in Foundry yet.
+- **New here, hidden from players**, and **Here already, changed in Worldforge**, with what would change on each sheet. Tick a whole group, or single sheets by hand.
+- **You made a sheet with this name.** Tick one to connect it to its article, so there is no second sheet. What you wrote on it stays.
+- **Nothing to do** lists the rest.
+
+A link to a sheet you leave out is plain text. When you import that sheet later, the ones that mention it show up as changed, and importing those puts the links in. In Worldforge, **See which** in the export dialog lists what goes into the file and what doesn't.
 
 | In Worldforge | In Codex |
 | --- | --- |
@@ -530,7 +538,7 @@ Then choose **Import from Worldforge** in Foundry's Journal tab and pick the fil
 
 - **Links** come from the details: where somebody lives, allies, family and members, what a place lies in, who gave a quest. Relationships only the GM knows are not made into links. They stay in the text of the GM's notes.
 - **Secrets** go on the sheet's **GM Notes** page, and what players may read goes on its first page. Every sheet starts closed to players. While importing you can open the ones whose articles players can read, and an article you hide later is closed again.
-- **Importing again** updates the same sheets. What you changed in Foundry (text, picture, how a quest stands) is kept and listed, unless you tick **Replace what I changed in Foundry**. Shops' stock, rewards and links you made or removed there are never touched. A note that was renamed or moved in Worldforge counts as a new one.
+- **Importing again** updates the same sheets, once you tick them. What you changed in Foundry (text, picture, how a quest stands) is kept and listed, unless you tick **Replace what I changed in Foundry**. Shops' stock, rewards and links you made or removed there are never touched. A note that was renamed or moved in Worldforge counts as a new one.
 - Pictures are stored in the world's folder, under `worldforge`.
 
 ##### Bringing changes back

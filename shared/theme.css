@@ -130,6 +130,9 @@
 
 .wa-body .callout { border-left-color: var(--gold); background: rgba(150, 166, 170, 0.1); font-style: normal; }
 .callout-title { font: 700 13px/1.3 var(--wa-heading); letter-spacing: 0.1em; text-transform: uppercase; color: var(--heading); margin: 4px 0 6px; }
+/* What an NPC says, to read out: larger, in italics. Their own italics (how they say it) stand upright. */
+.wa-body .callout-dialog { font-size: 1.12em; line-height: 1.6; font-style: italic; color: var(--ink); }
+.wa-body .callout-dialog em { font-style: normal; color: var(--ink-soft); }
 .wa-body .callout-warning, .wa-body .callout-danger, .wa-body .callout-bug { border-left-color: var(--red); background: rgba(156, 47, 47, 0.08); }
 
 /* GM-only content (only ever rendered in the editor's GM view) */

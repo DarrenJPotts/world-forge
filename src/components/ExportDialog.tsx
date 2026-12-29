@@ -42,6 +42,18 @@ export function ExportDialog(props: { name: string; items: ExportItem[]; ctx: Pa
     if (k) kinds.set(k, (kinds.get(k) ?? 0) + 1);
   }
 
+  // What goes along, and what doesn't: a file from the whole vault is too much to take on trust.
+  const byName = (list: ExportItem[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+  const seen = (i: ExportItem) => !!i.meta && i.meta.publish && !i.meta.gm;
+  const overview = codex && !single
+    ? ([
+        ['Players can read', byName(items.filter(seen))],
+        ['Only you can read', byName(items.filter((i) => !seen(i)))],
+        ['Left out: hidden from players', byName(fits.filter((i) => !items.includes(i)))],
+        ['Left out: no sheet for this kind', byName(props.items.filter((i) => !fits.includes(i)))],
+      ] as const).filter(([, list]) => list.length)
+    : [];
+
   const progress = (n: number) => setBusy(single ? 'Making it…' : `${codex ? 'Sheet' : 'Page'} ${n + 1} of ${items.length}…`);
   const report = (missed: string[]) => setNote(missed.length ? `Left out, because the picture couldn’t be read: ${[...new Set(missed)].join(', ')}.` : null);
   const make = async () => {
@@ -93,6 +105,17 @@ export function ExportDialog(props: { name: string; items: ExportItem[]; ctx: Pa
             {!gm && hidden.some((i) => fits.includes(i)) && ' Articles players can’t see are left out.'}
           </p>
         )}
+        {overview.length > 0 && (
+          <details className="export-overview">
+            <summary>See which</summary>
+            {overview.map(([title, list]) => (
+              <section key={title}>
+                <h3>{title} <span className="muted">{list.length}</span></h3>
+                <ul>{list.map((i) => <li key={i.key} title={i.key}>{i.name} <span className="muted">{i.meta?.type ?? 'no type'}</span></li>)}</ul>
+              </section>
+            ))}
+          </details>
+        )}
         {!codex && !single && <p className="muted">{items.length} {items.length === 1 ? 'page' : 'pages'}, one for each article.{!gm && hidden.length > 0 && ` ${hidden.length} that players can’t see ${hidden.length === 1 ? 'is' : 'are'} left out.`}</p>}
         {!onlyHandouts && !ownText && (
           <label className="check-row">
@@ -109,8 +132,8 @@ export function ExportDialog(props: { name: string; items: ExportItem[]; ctx: Pa
         {done === 'saved' && codex ? (
           <ol className="export-steps">
             <li>Once only: in Foundry’s setup screen, choose <b>Install Module</b>, paste this address, and turn on <b>Worldforge for Campaign Codex</b> in your world. <button type="button" onClick={() => void navigator.clipboard.writeText(ADDON).then(() => setCopied(true), () => undefined)}>{copied ? 'Copied' : 'Copy address'}</button></li>
-            <li>In the Journal tab, choose <b>Import from Worldforge</b> and pick the file you just saved.</li>
-            <li>After changing notes here, do the same again: the same sheets are updated, and what you changed in Foundry is kept.</li>
+            <li>In the Journal tab, choose <b>Import from Worldforge</b> and pick the file you just saved. It shows what is new there before anything is made. New articles that players can read are ticked, and you can tick others by hand.</li>
+            <li>After changing notes here, do the same again and tick what changed: the same sheets are updated, and what you changed in Foundry is kept.</li>
           </ol>
         ) : done === 'saved' ? (
           <ol className="export-steps">

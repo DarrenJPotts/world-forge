@@ -278,9 +278,11 @@ export function buildDecorations(
             return false;
           }
           case 'Blockquote': {
+            const first = doc.lineAt(node.from);
+            const says = /^dialog(ue)?$/i.test(CALLOUT_RE.exec(first.text)?.[2] ?? '');
             for (let pos = node.from; pos <= node.to; ) {
               const l = doc.lineAt(pos);
-              lineClass(l.from, 'cm-lp-quote');
+              lineClass(l.from, says && l.from > first.from ? 'cm-lp-quote cm-lp-dialog' : 'cm-lp-quote');
               pos = l.to + 1;
             }
             return;

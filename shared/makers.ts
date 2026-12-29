@@ -797,14 +797,18 @@ function putScene(parts: Part[], scene: PartOf<'scene'>, index: number): Part[] 
   return [...parts.slice(0, index), put, ...parts.slice(index)];
 }
 
-/** Adds a scene at the end of a place, or after all the others. */
-export function addPrepScene(parts: Part[], title: string, place?: number): Part[] {
+/** Adds a scene at the end of a place, or after all the others. `text`: what it starts with. */
+export function addPrepScene(parts: Part[], title: string, place?: number, text = ''): Part[] {
   const list = withScenes(parts);
   const { at, end } = sceneSpan(list)!;
   const from = place === undefined ? at : list.findIndex((p) => p.id === place);
   let to = place === undefined ? end : from + 1;
   while (place !== undefined && to < end && list[to].kind === 'scene') to++;
-  return putScene(list, newScene(title), to);
+  // After a scene with a bigger heading it needs one as big, or it would be read back as a piece of that one.
+  const before = list[to - 1];
+  const level = before.kind === 'scene' ? headLevel(before.head) : 4;
+  if (level < 4) return [...list.slice(0, to), { ...newScene(title, level), text }, ...list.slice(to)];
+  return putScene(list, { ...newScene(title), text }, to);
 }
 
 /** Adds a heading to put scenes under. */
