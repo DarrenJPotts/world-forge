@@ -6,6 +6,7 @@
 import { escapeHtml, renderInline, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
 import { isSecretKey, type RenderedArticle } from './render';
 import { setFrontmatterField } from './frontmatter';
+import { tengwar } from './tengwar';
 import { EFFECTS, pageHtml, paperSize, SIZES, type Edges, type Effect, type Paper, type SizeId } from './paper';
 
 type FontId = 'print' | 'flowing' | 'hand' | 'quill' | 'scrawl' | 'typed' | 'blackletter';
@@ -73,6 +74,7 @@ export const HANDOUT_FONTS: { id: FontId; name: string }[] = [
 export const HANDOUT_SCRIPTS = [
   { id: 'runes', name: 'Runes' },
   { id: 'ogham', name: 'Ogham' },
+  { id: 'elvish', name: 'Elvish' },
 ];
 
 export const SEAL_COLOURS = ['red', 'gold', 'green', 'blue', 'purple', 'black'];
@@ -158,10 +160,13 @@ const OGHAM: Record<string, string> = {
 
 export function transliterate(text: string, script: string): string {
   const map = script === 'ogham' ? OGHAM : RUNES;
-  return text
+  const plain = text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
+    .toLowerCase();
+  // Nothing but its own letters and spaces may be left, as with the others.
+  if (script === 'elvish') return tengwar(plain.replace(/['’]/g, '')).replace(/[^\s\ue000-\ue07f]/g, '');
+  return plain
     .replace(/th|ng|[a-z]/g, (m) => map[m] ?? [...m].map((c) => map[c] ?? '').join(''))
     .replace(/[.!?;:]+/g, script === 'ogham' ? '' : '᛬')
     .replace(/[,'"’‘“”()—–-]+/g, '')
@@ -188,8 +193,8 @@ export function scriptHtml(html: string, script: string): string {
 // ---------------------------------------------------------------------------
 
 /** What a line with only "\\page" on it is while the text is read. */
-const PAGE_MARK = '\uE000';
-const PAGE_HTML = /<p[^>]*>\uE000<\/p>\s*/;
+const PAGE_MARK = '\uF8FE';
+const PAGE_HTML = /<p[^>]*>\uF8FE<\/p>\s*/;
 
 /** Gives each "\\page" line a paragraph of its own, for renderHandoutSheet to divide the text at. */
 export function markPages(raw: string): string {

@@ -30,6 +30,7 @@ const HANDOUT_FONTS = [
   ['unifrakturcook/files/unifrakturcook-latin-700-normal.woff2', 'UnifrakturCook', 700, 'normal'],
   ['noto-sans-runic/files/noto-sans-runic-runic-400-normal.woff2', 'Noto Sans Runic', 400, 'normal'],
   ['noto-sans-ogham/files/noto-sans-ogham-ogham-400-normal.woff2', 'Noto Sans Ogham', 400, 'normal'],
+  ['shared/fonts/AlcarinTengwar-Regular.woff2', 'Alcarin Tengwar', 400, 'normal'],
 ];
 
 /** Makes the kit in `dir` and returns it. @param {string} dir */
@@ -40,7 +41,7 @@ export async function makeKit(dir) {
     let css = '';
     for (const [src, family, weight, style] of fonts) {
       const file = path.posix.basename(src);
-      await fs.copyFile(path.join(root, 'node_modules', '@fontsource', src), path.join(dir, 'fonts', file));
+      await fs.copyFile(src.startsWith('shared/') ? path.join(root, src) : path.join(root, 'node_modules', '@fontsource', src), path.join(dir, 'fonts', file));
       css += `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:swap;src:url(fonts/${file}) format('woff2')}\n`;
     }
     return css;

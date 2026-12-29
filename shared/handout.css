@@ -97,6 +97,10 @@
 .ho-font-blackletter .ho-ink { font-size: 23px; font-weight: 700; line-height: 1.45; }
 .ho-script-runes .ho-ink { --hand: 'Noto Sans Runic', 'Segoe UI Historic', sans-serif; font: 400 25px/1.7 var(--hand); letter-spacing: 0.06em; }
 .ho-script-ogham .ho-ink { --hand: 'Noto Sans Ogham', 'Segoe UI Historic', sans-serif; font: 400 25px/1.8 var(--hand); }
+.ho-script-elvish .ho-ink { --hand: 'Alcarin Tengwar', sans-serif; font: 400 28px/1.75 var(--hand); hyphens: none; }
+/* A letter and the marks on it can't be drawn apart */
+.ho.ho-script-elvish .ho-ink * { letter-spacing: normal; }
+.ho.ho-script-elvish .ho-body:not(.ho-more) > p:first-of-type::first-letter { float: none; margin: 0; font: inherit; color: inherit; }
 .ho-script .ho-ink *, .ho-script .ho-body::first-letter { font-family: var(--hand) !important; font-style: normal !important; font-weight: 400 !important; }
 
 /* Signature and wax seal */

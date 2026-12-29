@@ -260,7 +260,7 @@ size: a5           # a3, a4, a5, a6, us-letter, square; leave out for a sheet as
 landscape: true    # wider than it is high
 stains: true
 effects: blood, crumpled   # blood, ink, water, wax, prints, mould, crumpled, faded, nail
-script: runes      # runes or ogham
+script: runes      # runes, ogham or elvish
 heading: Of the Hollow Kings
 dateline: Northgate, the third of Frost
 signature: Marguerite
@@ -276,7 +276,7 @@ The text box beside the sheet edits the words without opening the note. **Crease
 - **Show on screen** opens just the sheet in a window of its own. Drag it to the players' screen and press **F** for full screen. Click to zoom in, **←** and **→** to turn the page, **Esc** to close. It updates as you edit the note.
 - **Save picture** makes a PNG for Discord or anything else, with nothing behind torn and burnt edges, one for each page. **Copy picture** puts it on the clipboard, with the pages under each other.
 - **Print or PDF** prints only the sheet, each page on paper of its own size. Pick *Save as PDF* as the printer for a file.
-- **Runes and ogham** turn the text into a script the players have to work out. Only you see what it says, under the sheet. On the player site the plain words are left out of the page, its card and the search. The note's title is still shown, so keep it vague.
+- **Runes, ogham and Elvish** turn the text into a script the players have to work out. Elvish is English in the tengwar of *The Lord of the Rings*, spelt the usual way, so any tengwar chart for English helps: vowels are marks over the consonant after them, and *the*, *of* and *and* have signs of their own. Only you see what it says, under the sheet. On the player site the plain words are left out of the page, its card and the search. The note's title is still shown, so keep it vague. The Elvish letters are [Alcarin Tengwar](https://github.com/Tosche/Alcarin-Tengwar) by Toshi Omagari, under the Open Font License.
 - **GM Notes**, `:::secret` blocks and `%% comments %%` never appear on the sheet. You see them under it.
 - New handouts are private. Use **Show to players** in the right-hand panel to put one on the player site.
 

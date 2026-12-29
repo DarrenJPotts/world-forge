@@ -44,7 +44,7 @@ Writing notes:
   style (letter, book, journal, wanted, newspaper, decree, telegram or note) and optional
   heading, dateline, signature, seal (red, gold, green, blue, purple, black), seal_text,
   stains: true, edges (clean, torn, burnt), font (print, flowing, hand, quill, scrawl, typed,
-  blackletter), script (runes or ogham, for a text the players must work out), image, and
+  blackletter), script (runes, ogham or elvish, for a text the players must work out), image, and
   reward (wanted posters). The body is only the words on the page, in its writer's voice;
   look that person up first. Put what it means under a "## GM Notes" heading, and leave
   publish: false unless asked.

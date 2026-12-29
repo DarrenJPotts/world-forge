@@ -90,6 +90,27 @@ test('an unknown script leaves no trace of the plain text for players', () => {
   assert.equal(transliterate('Élan 9', 'ogham').trim(), 'ᚓᚂᚐᚅ');
 });
 
+test('Elvish: consonants as letters, vowels on the one after, and nothing left of the English', () => {
+  const at = (s: string) => [...transliterate(s, 'elvish')].map((c) => (c === ' ' ? '_' : c.charCodeAt(0).toString(16).slice(2))).join(' ');
+  // A vowel sits on the consonant after it, or on a carrier; a silent e is a dot below.
+  assert.equal(at('lamp'), '22 01 50 40');
+  assert.equal(at('go home'), '07 2e 4a _ 28 11 4a 45');
+  assert.equal(at('sea'), '24 2e 46 2e 40');
+  assert.equal(at('tree'), '00 20 2e 48');
+  // Short words with signs of their own.
+  assert.equal(at('the end of day and night'), '1c _ 04 50 46 _ 1d _ 04 16 40 _ 04 50 _ 10 0f 44 00');
+  // S turns over under a vowel; r differs before a vowel; doubles, x and soft c.
+  assert.equal(at('is far red'), '25 44 _ 09 14 40 _ 20 04 46');
+  assert.equal(at('hill box city'), '28 22 51 44 _ 05 03 4a 24 _ 24 00 44 43');
+  assert.equal(at('yes, holy! Élan 12?'), '16 43 25 46 60 _ 28 22 4a 43 65 _ 22 46 10 40 _ 71 72 66');
+  const raw = LETTER.replace('seal: green', 'seal: green\nscript: elvish\nheading: The Summons').replace('Come to the', '\\page\n\nCome “quietly” – don’t <b>wait</b>; to the');
+  const sheet = sheetOf(page(raw, true));
+  assert.match(sheet, /[\ue000-\ue07f]{3}/);
+  assert.equal(sheet.match(/class="ho /g)!.length, 2);
+  assert.doesNotMatch(sheet.replace(/<[^>]*>/g, ''), /[a-z0-9’“”–]/i);
+  assert.match(page(raw, false), /What it says[\s\S]*mill/);
+});
+
 test('every style draws, and a new one starts private with its GM notes hidden', () => {
   for (const s of HANDOUT_STYLES) {
     const raw = newHandout(s.id);
@@ -138,7 +159,7 @@ test('a line with \\\\page starts a new page, with the heading on the first and 
   const edge = (p: string) => /clip-path:[^"]*/.exec(p)![0];
   assert.notEqual(edge(pages[0]), edge(pages[1]));
   // Nothing of the marker is left, on Windows line endings too, and one at the end adds no empty page.
-  for (const html of [renderHandout(meta, raw.replace(/\n/g, '\r\n'), ctx), page(raw, false), page(raw.replace('type: handout', 'type: handout\nscript: runes'), false)]) assert.doesNotMatch(html, /\uE000/);
+  for (const html of [renderHandout(meta, raw.replace(/\n/g, '\r\n'), ctx), page(raw, false), page(raw.replace('type: handout', 'type: handout\nscript: runes'), false)]) assert.doesNotMatch(html, /\uF8FE/);
   assert.doesNotMatch(renderHandout(meta, '---\ntype: handout\n---\nOne.\n\n\\page\n', ctx), /ho-pages/);
 });
 
