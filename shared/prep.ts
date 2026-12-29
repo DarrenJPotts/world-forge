@@ -15,6 +15,7 @@ const named = (re: RegExp) => (title: string) => re.test(title.replace(/[*_`~]/g
 const isInfo = named(/^(session info|previously|where we left off)\b/i);
 const isStart = named(/^strong start\b/i);
 export const isScenes = named(/^scenes\b/i);
+export const isParty = named(/^(the )?(characters|party|heroes|pcs)\b/i);
 
 interface Section {
   level: number;
@@ -62,6 +63,9 @@ function openScenes(list: Section[]): Section[] {
   const inner = list.slice(1);
   // Scenes sit one step under the places (## City Streets), whatever level they are written at.
   const place = Math.min(...inner.map((s) => s.level));
+  const boxed = (s: Section) => s.text.some((l) => SCENE_BOX_RE.test(l));
+  // A scene with no place over it: the headings in it are part of it, not scenes.
+  const alone = (i: number) => boxed(inner[i]) && (inner[i].text.some((l) => l.trim() && !SCENE_BOX_RE.test(l)) || !inner.slice(i + 1, endOf(inner, i)).some(boxed));
   const out = [list[0]];
   for (let i = 0; i < inner.length; i++) {
     const s = inner[i];
@@ -75,7 +79,7 @@ function openScenes(list: Section[]): Section[] {
     const scene =
       s.level === place
         ? endOf(inner, i) === i + 1 && s.text.some((l) => l.trim()) // a place with text and no scenes of its own
-        : up < 0 || inner[up].level === place; // one before the first place stands on its own
+        : up < 0 || (inner[up].level === place && !alone(up)); // one before the first place stands on its own
     if (!scene || box) out.push(s);
     else out.push({ ...s, text: [SCENE_BOX, '', ...s.text.slice(s.text.findIndex((l) => l.trim()) < 0 ? s.text.length : s.text.findIndex((l) => l.trim()))] });
   }

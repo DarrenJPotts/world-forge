@@ -16,6 +16,7 @@ import '@fontsource/noto-sans-runic/400.css';
 import '@fontsource/noto-sans-ogham/400.css';
 import '../shared/theme-art.css';
 import '../shared/theme.css';
+import '../shared/paper.css';
 import '../shared/handout.css';
 import './styles.css';
 import App from './App';

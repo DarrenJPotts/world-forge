@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { renderArticlePage, renderHomePage, type Category, type PageContext } from '../../shared/layout';
 import { initInteractive, mapYear, revealSection, setMapYear } from '../../shared/interactive';
 import { editFog, ownMap as mapOfPlace } from '../../shared/maps';
@@ -47,7 +47,7 @@ function handleTocClick(e: MouseEvent, root: HTMLElement | null): boolean {
 /** Renders a generated page (category, timeline, world) and wires up maps and timelines. */
 export function PagePane({ html }: { html: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (ref.current) initInteractive(ref.current);
   }, [html]);
   return <div className="pane preview-pane" ref={ref} onClick={(e) => handleTocClick(e, ref.current)} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -174,7 +174,7 @@ export function Preview(props: {
     return { html: p.html, error: p.article.error, data: p.article.data };
   }, [meta, text, ctx, playerView, mentions, isHome, home]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (ref.current) initInteractive(ref.current);
   }, [page]);
 
@@ -349,7 +349,7 @@ export function Preview(props: {
               data={page.data}
               text={text}
               onEdit={props.onEdit}
-              sheet={() => ref.current?.querySelector<HTMLElement>('.ho') ?? null}
+              sheet={() => ref.current?.querySelector<HTMLElement>('.ho-pages, .ho') ?? null}
               onSetField={props.onSetField}
               onPresent={props.onPresent}
               onExport={props.onExport}

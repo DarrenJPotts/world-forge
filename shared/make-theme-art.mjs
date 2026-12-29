@@ -47,7 +47,6 @@ const art = {
   divider: sword,
   'divider-small': rule,
   'wood-grain': noise('0.006 0.22', '0 0 0 0.9 -0.12', [0.07, 0.05, 0.035]),
-  'parchment-stain': noise('0.03', '0 0 0 0.55 -0.12', [0.42, 0.3, 0.16]),
 };
 fs.writeFileSync(
   new URL('./theme-art.css', import.meta.url),

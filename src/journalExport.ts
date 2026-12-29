@@ -4,7 +4,8 @@
  * links are swapped for Foundry's (page links, dice rolls, secret blocks).
  */
 import { api } from './api';
-import { handoutPng } from './handoutImage';
+import { handoutPages, handoutPng } from './handoutImage';
+import { initPages } from '../shared/handoutPages';
 import { isHandout } from '../shared/handout';
 import { codexFileName, codexKind, codexLink, codexLinks, codexPicture, pictureName, widePlaces, type CodexFile, type CodexObjective, type CodexSheet } from '../shared/foundryCodex';
 import { questState } from '../shared/campaign';
@@ -233,22 +234,29 @@ async function notePage(item: ExportItem, raw: string, ctx: PageContext, inside:
   return foundryHtml(hidden ? `<aside class="secret">${html}</aside>` : html, item.key, inside, opts, missed);
 }
 
-async function handoutPicture(meta: NoteMeta, raw: string, ctx: PageContext): Promise<string> {
+/** Each page of a handout as a picture. */
+async function handoutPictures(meta: NoteMeta, raw: string, ctx: PageContext): Promise<string[]> {
   const stage = document.createElement('div');
-  stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:1200px;';
+  stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:2000px;';
   stage.innerHTML = renderHandout(meta, raw, ctx);
   document.body.append(stage);
   try {
-    const sheet = stage.querySelector<HTMLElement>('.ho')!;
-    // The Table Companion takes pictures up to 4 MB.
-    for (const scale of [2, 1.5, 1]) {
-      const blob = await handoutPng(sheet, scale, 'image/webp');
-      if (blob.size < 3_900_000 || scale === 1) return await dataUrl(blob);
-    }
-    throw new Error('The picture could not be made.');
+    await initPages(stage);
+    const out: string[] = [];
+    for (const page of handoutPages(stage.querySelector<HTMLElement>('.ho-pages, .ho')!)) out.push(await small(page));
+    return out;
   } finally {
     stage.remove();
   }
+}
+
+async function small(sheet: HTMLElement): Promise<string> {
+  // The Table Companion takes pictures up to 4 MB.
+  for (const scale of [2, 1.5, 1]) {
+    const blob = await handoutPng(sheet, scale, 'image/webp');
+    if (blob.size < 3_900_000 || scale === 1) return await dataUrl(blob);
+  }
+  throw new Error('The picture could not be made.');
 }
 
 export interface Exported {
@@ -261,14 +269,14 @@ export async function exportPages(items: ExportItem[], ctx: PageContext, opts: O
   const inside = new Set(items.map((i) => i.key));
   const missed: string[] = [];
   const pages: JournalPage[] = [];
-  for (const item of items) {
-    onStep?.(pages.length);
+  for (const [i, item] of items.entries()) {
+    onStep?.(i);
     const raw = item.text ?? (await api.read(item.key));
-    pages.push(
-      item.meta && isHandout(item.meta.type)
-        ? { key: item.key, name: item.name, image: await handoutPicture(item.meta, raw, ctx) }
-        : { key: item.key, name: item.name, html: await notePage(item, raw, ctx, inside, opts, missed) },
-    );
+    if (item.meta && isHandout(item.meta.type)) {
+      const pictures = await handoutPictures(item.meta, raw, ctx);
+      // The first keeps the note's own key, so links to the note go there.
+      pictures.forEach((image, n) => pages.push({ key: n ? `${item.key}#${n + 1}` : item.key, name: n ? `${item.name} (${n + 1})` : item.name, image }));
+    } else pages.push({ key: item.key, name: item.name, html: await notePage(item, raw, ctx, inside, opts, missed) });
   }
   return { pages, missed };
 }

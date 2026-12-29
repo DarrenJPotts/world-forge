@@ -14,7 +14,7 @@ export interface Task {
 
 export type Block = { id: number; src?: string[] } & (
   | { kind: 'text'; text: string }
-  /** A smaller heading inside a scene: "##### Day 1". */
+  /** A subheading inside a scene or section: "##### Day 1". */
   | { kind: 'heading'; level: number; text: string }
   /** A quote or callout. `open` is its first line after the ">", "[!example] Read aloud"; empty for a plain quote. */
   | { kind: 'read'; open: string; text: string }
@@ -235,7 +235,7 @@ export function withTableRows(b: BlockOf<'table'>, rows: string[][]): BlockOf<'t
 /** What is in a piece of a prep, in a few words, for when it is folded. */
 export function blocksInShort(text: string): string {
   const names = readBlocks(text.replace(/%%[\s\S]*?%%/g, '')).flatMap((b) => {
-    const clean = (s: string) => s.replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+    const clean = (s: string) => s.replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/[*_`#>]|~~/g, '').replace(/\s+/g, ' ').trim();
     if (b.kind === 'text') return clean(b.text) ? [clean(b.text).length > 90 ? `${clean(b.text).slice(0, 88).trimEnd()}…` : clean(b.text)] : [];
     if (b.kind === 'link') return [`${b.label ? `${b.label}: ` : ''}${clean(`[[${b.target}]]`)}`];
     if (b.kind === 'heading') return [clean(b.text)];

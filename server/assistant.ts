@@ -48,7 +48,10 @@ Writing notes:
   reward (wanted posters). The body is only the words on the page, in its writer's voice;
   look that person up first. Put what it means under a "## GM Notes" heading, and leave
   publish: false unless asked.
-- Other handout options: folds: true, border: true, envelope: true and to (the name on the envelope).
+- Other handout options: folds: true, border: true, envelope: true and to (the name on the envelope),
+  size (a3, a4, a5, a6, us-letter, square; long text runs on to more pages, and a line with only
+  \\page starts one), landscape: true, and effects: a list like "blood, water" (blood, ink, water,
+  wax, prints, mould, crumpled, faded, nail).
 - Quests are type: quest with status (Rumour, Active, On hold, Completed, Failed), quest_giver,
   location, reward, and their steps as "- [ ]" tick boxes.
 - Prepared fights are type: encounter with publish: false and a foes list: "[[Creature]] x3"

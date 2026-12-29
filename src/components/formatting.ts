@@ -152,7 +152,7 @@ function selectedLines(state: EditorState) {
 }
 
 // indent, then any list marker or quote, then the content.
-const LINE = /^(\s*)((?:[-*+] \[[ xX]\] )|(?:[-*+] )|(?:\d+[.)] )|(?:> ?))?(.*)$/;
+export const LINE = /^(\s*)((?:[-*+] \[[ xX]\] )|(?:[-*+] )|(?:\d+[.)] )|(?:> ?))?(.*)$/;
 type Kind = 'bullet' | 'number' | 'task' | 'quote' | null;
 const kindOf = (prefix: string | undefined): Kind =>
   !prefix ? null : /\[[ xX]\]/.test(prefix) ? 'task' : /^[-*+]/.test(prefix) ? 'bullet' : /^\d/.test(prefix) ? 'number' : 'quote';

@@ -170,3 +170,65 @@ test('the new template works with the maker, carry-over and quests', () => {
   parts = readParts(addScenes(writeParts('', parts), '[[The Bell]]', scenes).raw, 'session');
   assert.match(writeParts(raw, parts), /## \[\[The Bell\]\]\n\n#### The Keep\n- \[ \] Scene complete\n\nTall\.\n\n\*\*Loot\*\*\n- Gold\n\n# Clues to Drop/);
 });
+
+/** Adds a subheading with text under it to a part, as the maker does, and reads the saved note again. */
+const withSubheading = (raw: string, title: string, level: number) => {
+  const parts = readParts(raw, 'session').map((p) => {
+    if (!('head' in p) || !p.head || headTitle(p.head) !== title) return p;
+    const list = readBlocks((p as PartOf<'text'>).text);
+    const text = writeBlocks([...list, newBlock({ kind: 'heading', level, text: 'Upstairs' }), newBlock({ kind: 'text', text: 'Dust.' })]);
+    return fresh(p as PartOf<'text'>, { text }) as Part;
+  });
+  const saved = writeParts(raw, parts);
+  return { saved, parts: readParts(saved, 'session') };
+};
+const kindsIn = (parts: Part[], title: string) => readBlocks((parts.find((p) => 'head' in p && p.head && headTitle(p.head) === title) as PartOf<'text'>).text).map((b) => b.kind);
+
+test('a subheading in a scene stays in it when the note is opened again', () => {
+  const { saved, parts } = withSubheading(prep, 'The Hunter', 5);
+  assert.match(saved, /Pale\.\n\n##### Upstairs\n\nDust\.\n\n### The Road/);
+  assert.deepEqual(shape(parts), shape(readParts(prep, 'session')));
+  assert.deepEqual(kindsIn(parts, 'The Hunter'), ['text', 'heading', 'text']);
+  // Moved up, it is still one piece of the scene.
+  const hunter = scenesOf(parts).find((s) => headTitle(s.head) === 'The Hunter')!;
+  const list = readBlocks(hunter.text);
+  assert.equal(writeBlocks(moveBlock(list, list[1].id, 0)), '##### Upstairs\n\nPale.\n\nDust.');
+});
+
+test('a heading as big as its scene is made smaller, or bold where nothing is', () => {
+  const scenes = (raw: string) => scenesOf(readParts(raw, 'session')).map((s) => headTitle(s.head));
+  const big = withSubheading(prep, 'The Hunter', 2);
+  assert.match(big.saved, /\n##### Upstairs\n/);
+  assert.deepEqual(scenes(big.saved), scenes(prep));
+  const deep = '# Scenes\n##### Attic\n###### The Trunk\n- [ ] Scene complete\n\nLocked.\n';
+  const { saved, parts } = withSubheading(deep, 'The Trunk', 6);
+  assert.match(saved, /Locked\.\n\n\*\*Upstairs\*\*\n\nDust\./);
+  assert.deepEqual(scenes(saved), ['The Trunk']);
+  assert.deepEqual(kindsIn(parts, 'The Trunk'), ['text', 'label']);
+  // In code it is not a heading.
+  const code = writeParts(deep, readParts(deep, 'session').map((p) => (p.kind === 'scene' ? fresh(p, { text: '```\n# x\n```' }) : p)));
+  assert.match(code, /```\n# x\n```/);
+});
+
+test('a subheading in a section stays in it, and hidden ones stand apart', () => {
+  const { saved, parts } = withSubheading(prep, 'Session Info', 2);
+  assert.deepEqual(shape(parts), shape(readParts(prep, 'session')));
+  assert.deepEqual(kindsIn(parts, 'Session Info'), ['label', 'heading', 'text']);
+  assert.equal(writeParts(saved, parts), saved);
+  const heads = (raw: string) => {
+    const read = readParts(raw, 'session');
+    assert.equal(writeParts(raw, read), raw);
+    return shape(read);
+  };
+  assert.deepEqual(heads('# Start\n## Upstairs\nx\n### Attic\n# Notes\n## GM Notes\ny\n## Later\n### Night\n# Scenes\n'), ['# Start', '# Notes', '## GM Notes', '## Later', '# Scenes']);
+  // Everything under the note's own name is not one section.
+  assert.deepEqual(heads('# Session 5\n## Start\n### Upstairs\n## Scenes\n### The Mill\n- [ ] Scene complete\n'), ['# Session 5', '## Start', '## Scenes', '*### The Mill']);
+  assert.deepEqual(heads('# Session 5\n## Start\n### Upstairs\n## Clues\n'), ['# Session 5', '## Start', '## Clues']);
+});
+
+test('a subheading does not become a scene when the prep carries over', () => {
+  const raw = '# Scenes\n\n#### The Mill\n- [ ] Scene complete\n\nWind.\n\n##### Upstairs\n\nDust.\n';
+  const next = carryOver(raw, '---\ntype: session\n---\n');
+  assert.equal(next.match(/Scene complete/g)!.length, 1);
+  assert.deepEqual(scenesOf(readParts(next, 'session')).map((s) => headTitle(s.head)), ['The Mill']);
+});

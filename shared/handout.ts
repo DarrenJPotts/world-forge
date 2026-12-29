@@ -6,15 +6,17 @@
 import { escapeHtml, renderInline, splitFrontmatter, stripHidden, type Frontmatter, type RenderEnv } from './markdown';
 import { isSecretKey, type RenderedArticle } from './render';
 import { setFrontmatterField } from './frontmatter';
+import { EFFECTS, pageHtml, paperSize, SIZES, type Edges, type Effect, type Paper, type SizeId } from './paper';
 
 type FontId = 'print' | 'flowing' | 'hand' | 'quill' | 'scrawl' | 'typed' | 'blackletter';
-type Edges = 'clean' | 'torn' | 'burnt';
 
 export interface HandoutStyle {
   id: string;
   name: string;
   font: FontId;
   edges: Edges;
+  /** How wide it is when no size is chosen. */
+  width: number;
   /** Shown when the note gives no heading. */
   heading?: string;
   /** What `dateline` is on this kind of sheet, for the options panel. */
@@ -25,35 +27,35 @@ export interface HandoutStyle {
 
 export const HANDOUT_STYLES: HandoutStyle[] = [
   {
-    id: 'letter', name: 'Letter', font: 'flowing', edges: 'clean', dateline: 'Place and date',
+    id: 'letter', name: 'Letter', font: 'flowing', edges: 'clean', width: 720, dateline: 'Place and date',
     starter: { fields: { signature: 'Your name', seal: 'red', folds: true, envelope: true }, body: 'My dear friend,\n\nWrite the letter here.\n\nYours, as ever,' },
   },
   {
-    id: 'book', name: 'Book page', font: 'print', edges: 'clean', dateline: 'Chapter',
+    id: 'book', name: 'Book page', font: 'print', edges: 'clean', width: 720, dateline: 'Chapter',
     starter: { fields: { heading: 'Chapter title' }, body: 'Write the passage here. The first letter is drawn large, as in an old book.' },
   },
   {
-    id: 'journal', name: 'Journal page', font: 'quill', edges: 'torn', dateline: 'Day',
+    id: 'journal', name: 'Journal page', font: 'quill', edges: 'torn', width: 620, dateline: 'Day',
     starter: { fields: { dateline: 'Third day out' }, body: 'Write the entry here.' },
   },
   {
-    id: 'wanted', name: 'Wanted poster', font: 'print', edges: 'torn', heading: 'Wanted', dateline: 'Under the heading',
+    id: 'wanted', name: 'Wanted poster', font: 'print', edges: 'torn', width: 640, heading: 'Wanted', dateline: 'Under the heading',
     starter: { fields: { dateline: 'Dead or alive', reward: '500 gold' }, body: '## Name of the outlaw\n\nFor crimes against the crown.' },
   },
   {
-    id: 'newspaper', name: 'Newspaper', font: 'print', edges: 'clean', heading: 'The Daily Herald', dateline: 'Date and price',
+    id: 'newspaper', name: 'Newspaper', font: 'print', edges: 'clean', width: 860, heading: 'The Daily Herald', dateline: 'Date and price',
     starter: { fields: { heading: 'The Daily Herald', dateline: 'Morning edition · Two coppers' }, body: '## The headline\n\nThe first story.\n\n## Another story\n\nThe second story.' },
   },
   {
-    id: 'decree', name: 'Royal decree', font: 'print', edges: 'clean', heading: 'By Royal Decree', dateline: 'Place and date',
+    id: 'decree', name: 'Royal decree', font: 'print', edges: 'clean', width: 720, heading: 'By Royal Decree', dateline: 'Place and date',
     starter: { fields: { signature: 'By the hand of the Crown', seal: 'gold' }, body: 'Let it be known to all who dwell within these borders:\n\nWrite the decree here.' },
   },
   {
-    id: 'telegram', name: 'Telegram', font: 'typed', edges: 'clean', heading: 'Telegram', dateline: 'From and to',
+    id: 'telegram', name: 'Telegram', font: 'typed', edges: 'clean', width: 700, heading: 'Telegram', dateline: 'From and to',
     starter: { fields: { dateline: 'From: the capital · To: the bearer' }, body: 'ARRIVED SAFELY STOP TRUST NO ONE STOP' },
   },
   {
-    id: 'note', name: 'Scribbled note', font: 'scrawl', edges: 'torn', dateline: 'First line',
+    id: 'note', name: 'Scribbled note', font: 'scrawl', edges: 'torn', width: 460, dateline: 'First line',
     starter: { body: 'Meet me at the old mill. Come alone.' },
   },
 ];
@@ -94,6 +96,12 @@ export interface HandoutSettings {
   folds: boolean;
   /** A thin ornamental border. */
   border: boolean;
+  /** What else has happened to it. */
+  effects: Effect[];
+  /** A page of this size; text that doesn't fit runs on to more. Null is one sheet as long as its text. */
+  size: SizeId | null;
+  /** Wider than it is high. */
+  landscape: boolean;
   /** Players get it sealed in an envelope, and open it. */
   envelope: boolean;
   /** The name on the envelope. */
@@ -111,6 +119,8 @@ export function handoutSettings(data: Frontmatter): HandoutSettings {
   const style = HANDOUT_STYLES.find((s) => s.id === text('style')?.toLowerCase()) ?? HANDOUT_STYLES[0];
   const signature = text('signature');
   const yes = (k: string) => data[k] === true || /^(true|yes)$/i.test(text(k) ?? '');
+  // "blood, water", or a list.
+  const effects = (Array.isArray(data.effects) ? data.effects.map(String) : (text('effects') ?? '').split(',')).map((e) => e.trim().toLowerCase());
   return {
     style,
     font: pick('font', HANDOUT_FONTS.map((f) => f.id)) ?? style.font,
@@ -121,6 +131,9 @@ export function handoutSettings(data: Frontmatter): HandoutSettings {
     stains: yes('stains'),
     folds: yes('folds'),
     border: yes('border'),
+    effects: EFFECTS.map((e) => e.id).filter((id) => effects.includes(id)),
+    size: pick('size', SIZES.map((s) => s.id)),
+    landscape: yes('landscape'),
     envelope: yes('envelope'),
     to: text('to'),
     heading: text('heading'),
@@ -174,52 +187,25 @@ export function scriptHtml(html: string, script: string): string {
 // Paper
 // ---------------------------------------------------------------------------
 
-/** Repeatable random numbers, so a sheet's tears and stains stay put between redraws. */
-function seeded(seed: string): () => number {
-  let h = 2166136261;
-  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return () => {
-    h = (h + 0x6d2b79f5) | 0;
-    let t = Math.imul(h ^ (h >>> 15), 1 | h);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** What a line with only "\\page" on it is while the text is read. */
+const PAGE_MARK = '\uE000';
+const PAGE_HTML = /<p[^>]*>\uE000<\/p>\s*/;
 
-/** A clip-path running round the sheet with an uneven edge, `inset` pixels further out than the paper's own. */
-function edgePath(edges: Edges, seed: string, inset: number): string {
-  const rnd = seeded(seed + edges);
-  const amp = edges === 'burnt' ? 13 : 5;
-  // Slow waves with a little tooth on top; burnt edges are also bitten into here and there.
-  const side = (steps: number) => {
-    let wave = rnd();
-    let bite = 0;
-    return Array.from({ length: steps }, () => {
-      wave = Math.min(1, Math.max(0, wave + (rnd() - 0.5) * 0.7));
-      bite = edges === 'burnt' && rnd() < 0.06 ? 14 + rnd() * 16 : bite * 0.55;
-      return Math.max(0, Math.round((wave * amp + rnd() * 2.5 + bite - inset) * 10) / 10);
-    });
-  };
-  // Each side starts and ends a little way from its corners, so the corners wear round instead of crossing.
-  const corner = edges === 'burnt' ? 14 : 3;
-  const at = (i: number, n: number) => `calc(${Math.round((i / n) * 10000) / 100}% + ${Math.round(corner * (1 - (2 * i) / n) * 10) / 10}px)`;
-  const [w, h] = [56, 72];
-  const top = side(w).map((d, i) => `${at(i, w)} ${d}px`);
-  const right = side(h).map((d, i) => `calc(100% - ${d}px) ${at(i, h)}`);
-  const bottom = side(w).map((d, i) => `${at(w - i, w)} calc(100% - ${d}px)`);
-  const left = side(h).map((d, i) => `${d}px ${at(h - i, h)}`);
-  return `polygon(${[...top, ...right, ...bottom, ...left].join(',')})`;
+/** Gives each "\\page" line a paragraph of its own, for renderHandoutSheet to divide the text at. */
+export function markPages(raw: string): string {
+  let fence = false;
+  return raw
+    .split('\n')
+    .map((l) => {
+      if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+      return !fence && /^\\page\s*$/i.test(l) ? `\n${PAGE_MARK}\n` : l;
+    })
+    .join('\n');
 }
+/** The same text in one piece, with a line where a page ends. */
+export const unmarkPages = (html: string) => html.replace(new RegExp(PAGE_HTML, 'g'), '<hr>').replaceAll(PAGE_MARK, '');
 
-function stainsHtml(seed: string): string {
-  const rnd = seeded(seed + 'stains');
-  const n = (min: number, max: number) => Math.round(min + rnd() * (max - min));
-  const ring = `<i class="ho-ring" style="left:${n(48, 78)}%;top:${n(8, 70)}%;width:${n(110, 150)}px;transform:rotate(${n(0, 360)}deg)"></i>`;
-  const spots = Array.from({ length: 5 }, () => `<i class="ho-spot" style="left:${n(2, 92)}%;top:${n(2, 94)}%;width:${n(14, 90)}px;transform:rotate(${n(0, 180)}deg) scaleY(${n(6, 10) / 10})"></i>`);
-  return ring + spots.join('');
-}
-
-/** The sheet itself. `article` is the note as players see it. */
+/** The sheet itself, or its pages. `article` is the note as players see it. */
 export function renderHandoutSheet(name: string, article: RenderedArticle, env: RenderEnv): string {
   const s = handoutSettings(article.data);
   const inline = (v: string) => renderInline(v, env);
@@ -232,12 +218,19 @@ export function renderHandoutSheet(name: string, article: RenderedArticle, env: 
   const reward = s.reward ? `<div class="ho-reward"><span>Reward</span> ${inline(s.reward)}</div>` : '';
   const seal = s.seal ? `<div class="ho-seal ho-seal-${s.seal}"><span>${escapeHtml(s.sealText)}</span></div>` : '';
   const foot = s.signature || seal ? `<footer class="ho-foot">${s.signature ? `<div class="ho-signature">${inline(s.signature)}</div>` : ''}${seal}</footer>` : '';
-  let ink = `${head}${picture}<div class="ho-body">${article.html}</div>${reward}${foot}`;
-  if (s.script) ink = scriptHtml(ink, s.script);
-  const rough = s.edges !== 'clean';
-  return `<div class="ho ho-${s.style.id} ho-font-${s.font} ho-${s.edges}${s.script ? ` ho-script ho-script-${s.script}` : ''}"${s.script ? ' role="img" aria-label="Text in an unknown script"' : ''}>${
-    s.edges === 'burnt' ? `<div class="ho-char" style="clip-path:${edgePath('burnt', name, 5)}"></div>` : ''
-  }<div class="ho-paper"${rough ? ` style="clip-path:${edgePath(s.edges, name, 0)}"` : ''}>${s.stains ? stainsHtml(name) : ''}${s.folds ? '<i class="ho-folds"></i>' : ''}</div>${s.border ? '<i class="ho-border"></i>' : ''}<div class="ho-ink">${ink}</div></div>`;
+  const size = paperSize(s.size, s.landscape);
+  const paper: Paper = { seed: name, edges: s.edges, stains: s.stains, folds: s.folds, border: s.border, effects: s.effects, size };
+  const texts = article.html.split(PAGE_HTML);
+  while (texts.length > 1 && !texts[texts.length - 1].trim()) texts.pop();
+  const pages = texts.map((text, i) => {
+    const ink = `${i ? '' : head + picture}<div class="ho-body${i ? ' ho-more' : ''}">${text.replaceAll(PAGE_MARK, '')}</div>${i === texts.length - 1 ? reward + foot : ''}`;
+    const cls = ['ho', `ho-${s.style.id}`, `ho-font-${s.font}`, `ho-${s.edges}`, ...(s.script ? ['ho-script', `ho-script-${s.script}`] : []), ...(size ? ['ho-sized'] : []), ...(s.effects.includes('faded') ? ['ho-pale'] : []), ...(i % 2 ? ['ho-verso'] : [])];
+    // The big headings of posters and papers grow and shrink with the sheet.
+    const k = size && Math.round(Math.min(1.7, size.w / s.style.width) * 100) / 100;
+    return `<div class="${cls.join(' ')}"${size ? ` style="width:${size.w}px;--h:${size.h}px;--k:${k}"` : ''}${texts.length > 1 ? ` data-page="${i + 1}"` : ''}${s.script ? ' role="img" aria-label="Text in an unknown script"' : ''}>${pageHtml(paper, i, s.script ? scriptHtml(ink, s.script) : ink)}</div>`;
+  });
+  // handoutPages.ts runs long text on to more pages, and needs to know what paper they are.
+  return size || pages.length > 1 ? `<div class="ho-pages" data-paper="${escapeHtml(JSON.stringify(paper))}">${pages.join('')}</div>` : pages[0];
 }
 
 /**
@@ -248,7 +241,8 @@ export function withEnvelope(sheet: string, data: Frontmatter): string {
   const s = handoutSettings(data);
   if (!s.envelope) return sheet;
   const to = s.to ? `<span class="ho-env-to">${escapeHtml(s.to)}</span>` : '';
-  return `<div class="ho-mail"><button type="button" class="ho-env" tabindex="-1" aria-label="Open the letter${s.to ? ` to ${escapeHtml(s.to)}` : ''}"><span class="ho-env-in"></span><span class="ho-env-front">${to}</span><span class="ho-env-flap"></span><span class="ho-seal ho-seal-${s.seal ?? 'red'}"><span>${escapeHtml(s.sealText)}</span></span></button><div class="ho-mail-sheet">${sheet}</div></div>`;
+  const size = paperSize(s.size, s.landscape);
+  return `<div class="ho-mail"${size ? ` style="width:${size.w}px"` : ''}><button type="button" class="ho-env" tabindex="-1" aria-label="Open the letter${s.to ? ` to ${escapeHtml(s.to)}` : ''}"><span class="ho-env-in"></span><span class="ho-env-front">${to}</span><span class="ho-env-flap"></span><span class="ho-seal ho-seal-${s.seal ?? 'red'}"><span>${escapeHtml(s.sealText)}</span></span></button><div class="ho-mail-sheet">${sheet}</div></div>`;
 }
 
 /** Where the text players read ends and the GM's part begins, when the note is laid out that simply. */

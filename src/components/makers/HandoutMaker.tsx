@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { api } from '../../api';
 import { setFrontmatterField } from '../../../shared/frontmatter';
 import { gmText, HANDOUT_STYLES, handoutSettings, newHandout, setGmText } from '../../../shared/handout';
+import { initPages } from '../../../shared/handoutPages';
 import { renderHandout, type PageContext } from '../../../shared/layout';
 import { splitFrontmatter, type Frontmatter } from '../../../shared/markdown';
 import type { NoteMeta } from '../../../shared/types';
@@ -25,7 +26,7 @@ export function HandoutForm(props: TableProps & { meta: NoteMeta; making: Making
         data={data}
         text={raw}
         onEdit={(edit) => making.details(edit)}
-        sheet={() => props.view.current?.querySelector<HTMLElement>('.ho') ?? null}
+        sheet={() => props.view.current?.querySelector<HTMLElement>('.ho-pages, .ho') ?? null}
         onSetField={making.setField}
         onPresent={() => props.onPresent(meta.path)}
         onExport={() => props.onExport(meta)}
@@ -70,7 +71,11 @@ export function HandoutForm(props: TableProps & { meta: NoteMeta; making: Making
 /** A small picture of a sheet, out of its envelope. Only for looking at. */
 function Sheet({ meta, raw, ctx }: { meta: NoteMeta; raw: string; ctx: PageContext }) {
   const html = useMemo(() => renderHandout(meta, setFrontmatterField(raw, 'envelope', null), ctx), [meta, raw, ctx]);
-  return <div className="mk-sheet" aria-hidden="true" inert><div dangerouslySetInnerHTML={{ __html: html }} /></div>;
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (box.current) initPages(box.current);
+  }, [html]);
+  return <div className="mk-sheet" aria-hidden="true" inert ref={box}><div dangerouslySetInnerHTML={{ __html: html }} /></div>;
 }
 
 /** For the list: the sheet as players see it, read once it comes into view. */

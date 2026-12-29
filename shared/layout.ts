@@ -19,7 +19,7 @@ import { isFaction, renderWeb, webData } from './web';
 import type { Session } from './sessions';
 import { categoryOf, isArchived, folderLabel, typeLabel, type NoteMeta } from './types';
 import { renderRows, renderYear } from './history';
-import { handoutSettings, hiddenPart, isHandout, renderHandoutSheet, secretFields, withEnvelope } from './handout';
+import { handoutSettings, hiddenPart, isHandout, markPages, renderHandoutSheet, secretFields, unmarkPages, withEnvelope } from './handout';
 
 export interface PageContext {
   env: RenderEnv;
@@ -207,7 +207,7 @@ function renderHandoutPage(meta: NoteMeta, raw: string, ctx: PageContext, opts: 
   const plainText = script && !opts.player ? [heading, signature].map((t) => (t ? `<p>${escapeHtml(t)}</p>` : '')) : null;
   const gm = opts.player
     ? ''
-    : block('What it says', plainText ? `${plainText[0]}${article.html}${plainText[1]}` : '') + renderArticle(hiddenPart(raw), { ...env, sourceLines: false }, { player: false, keepEmpty: false }).html;
+    : block('What it says', plainText ? `${plainText[0]}${unmarkPages(article.html)}${plainText[1]}` : '') + renderArticle(hiddenPart(raw), { ...env, sourceLines: false }, { player: false, keepEmpty: false }).html;
   const rows = opts.player ? '' : renderInfoboxRows(secretFields(article.data), env, { player: false });
   const mentions = opts.mentions.length
     ? `<section class="wa-mentions"><h2 class="wa-section-title">Mentioned in</h2>${cards(opts.mentions, ctx)}</section>`
@@ -218,13 +218,13 @@ function renderHandoutPage(meta: NoteMeta, raw: string, ctx: PageContext, opts: 
 <div class="ho-page">${withEnvelope(renderHandoutSheet(meta.title, article, articleEnv(ctx, true)), article.data)}</div>
 ${below ? `<div class="wa-layout no-sidebar"><div class="wa-main">${gm || rows ? `<section class="wa-handout-gm"><div class="wa-panel-title">Only you see this</div>${rows ? `<dl>${rows}</dl>` : ''}<div class="wa-body">${gm}</div></section>` : ''}${mentions}</div></div>` : ''}
 </div>`;
-  return { html, article };
+  return { html, article: { ...article, html: unmarkPages(article.html) } };
 }
 
 /** A handout's text as players see it, for the sheet. */
 function renderHandoutArticle(raw: string, ctx: PageContext, player: boolean): RenderedArticle {
   // Dice on a letter are ink, not buttons.
-  return renderArticle(raw, { ...articleEnv(ctx, player), dice: false }, { player: true, keepEmpty: true });
+  return renderArticle(markPages(raw), { ...articleEnv(ctx, player), dice: false }, { player: true, keepEmpty: true });
 }
 
 /** Just the sheet, for showing to players and for pictures. */

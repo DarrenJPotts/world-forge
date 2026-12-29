@@ -36,11 +36,12 @@ interface Choice {
   kind?: Maker;
   note?: NoteMeta;
 }
-const writing = (level: number): Group<Choice>[] => [
+const subheading = (level: number): NewBlock => ({ kind: 'heading', level, text: '' });
+const writing = (level?: number): Group<Choice>[] => [
   ['Write', [
     { name: 'Text', about: 'Plain writing', make: () => ({ kind: 'text', text: '' }) },
     { name: 'Read aloud', about: 'Boxed text for the players', make: () => ({ kind: 'read', open: '[!example] Read aloud', text: '' }) },
-    { name: 'Heading', about: 'Day 1, Upstairs', make: () => ({ kind: 'heading', level, text: '' }) },
+    ...(level ? [{ name: 'Subheading', about: 'Day 1, Upstairs', make: () => subheading(level) }] : []),
     { name: 'Secret', about: 'Players never see it', make: () => ({ kind: 'secret', open: 'secret', text: '' }) },
   ]],
   ['Lists and tables', [
@@ -52,7 +53,7 @@ const writing = (level: number): Group<Choice>[] => [
 ];
 
 /** The list that "+" and "/" open. Type to narrow it down, or to find a note by its name. */
-function AddMenu(props: TableProps & { level: number; onPick: (b: NewBlock) => void; onClose: () => void }) {
+function AddMenu(props: TableProps & { level?: number; onPick: (b: NewBlock) => void; onClose: () => void }) {
   const { notes } = props;
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Maker | null>(null);
@@ -147,8 +148,8 @@ function AddMenu(props: TableProps & { level: number; onPick: (b: NewBlock) => v
 type Props = TableProps & {
   label: string;
   text: string;
-  /** The heading level for headings inside it. */
-  level: number;
+  /** The size of the subheadings inside it; none where a heading would start a scene or a section. */
+  level?: number;
   onChange: (text: string, undoable?: string) => void;
   /** Puts a quest's scenes in the prep. */
   onQuest: (n: NoteMeta) => void;
@@ -184,6 +185,8 @@ export function Blocks(props: Props) {
     setMenu(null);
     setWanted(made.id);
   };
+  // Enter in a subheading goes on to the text under it.
+  const below = (i: number) => (list[i + 1]?.kind === 'text' ? setWanted(list[i + 1].id) : add(i + 1, { kind: 'text', text: '' }));
   const slash = (b: Block, i: number, put: (text: string) => Block) => (before: string, after: string) => {
     const next = list.map((x) => (x.id === b.id ? put(before.replace(/\n+$/, '')) : x));
     // What was under the "/" goes on under the new block.
@@ -217,7 +220,7 @@ export function Blocks(props: Props) {
               <button type="button" className="quiet" title="Add something below" aria-label={`Add something below ${what(b)}`} onClick={() => setMenu(i + 1)}>+</button>
               {list.length > 1 && <span draggable title="Drag to move" aria-hidden="true" onDragStart={(e) => (e.dataTransfer.setData('text/plain', ''), (e.dataTransfer.effectAllowed = 'move'), setDrag(b.id))} onDragEnd={() => (setDrag(null), setOver(null))}>⠿</span>}
             </span>
-            <div className="bk-body"><Body {...props} block={b} only={!blocks.length} onBlock={change} slash={(put) => slash(b, i, put)} /></div>
+            <div className="bk-body"><Body {...props} block={b} only={!blocks.length} onBlock={change} onEnter={() => below(i)} slash={(put) => slash(b, i, put)} /></div>
             {blocks.length > 0 && <Order what={what(b)} first={i === 0} last={i === list.length - 1} onMove={(by) => set(moveBlock(list, b.id, by < 0 ? i - 1 : i + 2), 'Moved it.')} onRemove={() => set(removeBlock(list, b.id), `Removed ${what(b)}.`)} />}
           </div>
           {at(i + 1)}
@@ -225,22 +228,23 @@ export function Blocks(props: Props) {
       ))}
       <div className="mk-adds">
         <button type="button" aria-label={`Add to ${props.label}`} onClick={() => setMenu(list.length)}>+ Add</button>
+        {!!level && <button type="button" aria-label={`Add a subheading to ${props.label}`} onClick={() => add(list.length, subheading(level))}>+ Subheading</button>}
         {props.children}
       </div>
     </div>
   );
 }
 
-const what = (b: Block) => (b.kind === 'link' ? b.target.split('|').pop()!.split('/').pop()! : b.kind === 'label' ? b.label.replace(/:$/, '') : { text: 'the text', heading: 'the heading', read: 'the boxed text', tasks: 'the checklist', table: 'the table', secret: 'the secret' }[b.kind]);
+const what = (b: Block) => (b.kind === 'link' ? b.target.split('|').pop()!.split('/').pop()! : b.kind === 'label' ? b.label.replace(/:$/, '') : { text: 'the text', heading: b.kind === 'heading' && b.text.trim() ? b.text : 'the subheading', read: 'the boxed text', tasks: 'the checklist', table: 'the table', secret: 'the secret' }[b.kind]);
 
-function Body(props: Props & { block: Block; only: boolean; onBlock: (b: Block) => void; slash: (put: (text: string) => Block) => (before: string, after: string) => void }) {
+function Body(props: Props & { block: Block; only: boolean; onBlock: (b: Block) => void; onEnter: () => void; slash: (put: (text: string) => Block) => (before: string, after: string) => void }) {
   const { block: b, onBlock } = props;
   const put = (text: string) => fresh(b as BlockOf<'text'>, { text }) as Block;
   switch (b.kind) {
     case 'text':
       return <Area label={props.label} hideLabel value={b.text} rows={1} onChange={(t) => onBlock(put(t))} onSlash={props.slash(put)} placeholder="Write, or type / to add a table, a fight or anything else" />;
     case 'heading':
-      return <input className="bk-heading" value={b.text} aria-label="Heading" placeholder="Heading" onChange={(e) => onBlock(fresh(b, { text: e.target.value }))} />;
+      return <input className="bk-heading" value={b.text} aria-label="Subheading" placeholder="Subheading" onChange={(e) => onBlock(fresh(b, { text: e.target.value }))} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), props.onEnter())} />;
     case 'read': {
       const [, mark, title] = /^(\[!\w+\][+-]?)\s*(.*)$/.exec(b.open) ?? [];
       return (

@@ -4,7 +4,9 @@
  * torn edges left transparent (so it can be dropped straight onto a Foundry scene or journal).
  */
 import handoutCss from '../shared/handout.css?raw';
+import paperCss from '../shared/paper.css?raw';
 import { rangeCovers } from '../shared/handout';
+import type { Paper } from '../shared/paper';
 
 const dataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
@@ -22,7 +24,7 @@ const fetchData = async (url: string) => {
 /** A copy of the sheet off screen, at its full width whatever the window's size. */
 function copySheet(sheet: HTMLElement): { copy: HTMLElement; remove: () => void } {
   const stage = document.createElement('div');
-  stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:1200px;';
+  stage.style.cssText = 'position:absolute;left:-99999px;top:0;width:2000px;';
   const copy = sheet.cloneNode(true) as HTMLElement;
   stage.append(copy);
   document.body.append(stage);
@@ -60,8 +62,43 @@ async function fontRules(sheet: HTMLElement): Promise<string> {
   return (await Promise.all(jobs)).join('\n');
 }
 
-/** Draws the sheet as a picture, at twice its size on screen so it stays sharp when zoomed. */
-export async function handoutPng(sheet: HTMLElement, scale = 2, type: 'image/png' | 'image/webp' = 'image/png'): Promise<Blob> {
+/** The pages of a handout, or its one sheet. */
+export const handoutPages = (sheet: HTMLElement) => (sheet.matches('.ho-pages') ? [...sheet.querySelectorAll<HTMLElement>('.ho')] : [sheet]);
+
+async function toBlob(canvas: HTMLCanvasElement, type: 'image/png' | 'image/webp'): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.9));
+  if (!blob) throw new Error('The picture could not be made.');
+  return blob;
+}
+
+/** One page as a picture, at twice its size on screen so it stays sharp when zoomed. */
+export async function handoutPng(page: HTMLElement, scale = 2, type: 'image/png' | 'image/webp' = 'image/png'): Promise<Blob> {
+  return toBlob(await drawPage(page, scale), type);
+}
+
+/** All pages in one picture, one under the other. */
+async function handoutStrip(sheet: HTMLElement): Promise<Blob> {
+  const pages = handoutPages(sheet);
+  if (pages.length === 1) return handoutPng(pages[0]);
+  const gap = 24;
+  const tall = pages.reduce((sum, p) => sum + (parseFloat(getComputedStyle(p).height) || 0) + gap, 0);
+  const scale = Math.min(2, 16000 / tall);
+  const drawn: HTMLCanvasElement[] = [];
+  for (const p of pages) drawn.push(await drawPage(p, scale));
+  const canvas = document.createElement('canvas');
+  const space = Math.round(gap * scale);
+  canvas.width = Math.max(...drawn.map((d) => d.width));
+  canvas.height = drawn.reduce((sum, d) => sum + d.height + space, -space);
+  const g = canvas.getContext('2d')!;
+  let y = 0;
+  for (const d of drawn) {
+    g.drawImage(d, Math.round((canvas.width - d.width) / 2), y);
+    y += d.height + space;
+  }
+  return toBlob(canvas, 'image/png');
+}
+
+async function drawPage(sheet: HTMLElement, scale: number): Promise<HTMLCanvasElement> {
   const { copy, remove } = copySheet(sheet);
   try {
     void copy.offsetHeight; // asks for the sheet's fonts, when it wasn't on screen yet
@@ -82,7 +119,7 @@ export async function handoutPng(sheet: HTMLElement, scale = 2, type: 'image/png
     copy.style.width = `${width}px`;
     copy.style.margin = '0';
     const style = document.createElement('style');
-    style.textContent = fonts + '\n' + handoutCss;
+    style.textContent = [fonts, paperCss, handoutCss].join('\n');
     const root = document.createElement('div');
     root.append(style, copy);
     const xml = new XMLSerializer().serializeToString(root);
@@ -101,16 +138,19 @@ export async function handoutPng(sheet: HTMLElement, scale = 2, type: 'image/png
     await new Promise((r) => setTimeout(r, 250));
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.9));
-    if (!blob) throw new Error('The picture could not be made.');
-    return blob;
+    return canvas;
   } finally {
     remove();
   }
 }
 
 export async function saveHandoutPng(sheet: HTMLElement, name: string) {
-  const url = URL.createObjectURL(await handoutPng(sheet));
+  const pages = handoutPages(sheet);
+  for (const [i, page] of pages.entries()) save(await handoutPng(page), pages.length > 1 ? `${name || 'Handout'} ${i + 1}` : name);
+}
+
+function save(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `${name.replace(/[\\/:*?"<>|]/g, '').trim() || 'Handout'}.png`;
@@ -120,14 +160,23 @@ export async function saveHandoutPng(sheet: HTMLElement, name: string) {
 
 export async function copyHandoutPng(sheet: HTMLElement) {
   // The clipboard takes the promise, so the click still counts as asking for it.
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': handoutPng(sheet) })]);
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': handoutStrip(sheet) })]);
 }
 
 /** Opens the print window with only the sheet in it ("Save as PDF" is one of the printers). */
 export function printHandout(sheet: HTMLElement, name: string) {
   const box = document.createElement('div');
   box.id = 'ho-print';
-  box.append(sheet.cloneNode(true));
+  const copy = sheet.cloneNode(true) as HTMLElement;
+  copy.style.zoom = '';
+  box.append(copy);
+  // Paper of a set size fills the page it is printed on.
+  const cut = (JSON.parse(sheet.dataset.paper ?? 'null') as Paper | null)?.size;
+  if (cut) {
+    const style = document.createElement('style');
+    style.textContent = `@page { size: ${cut.print}; margin: 0; }`;
+    box.append(style);
+  }
   document.body.append(box);
   document.body.classList.add('ho-printing');
   const title = document.title;

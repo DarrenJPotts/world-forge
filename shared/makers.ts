@@ -10,7 +10,7 @@ import { DICE_HEAD_RE } from './dice';
 import { editFrontmatter } from './frontmatter';
 import { isSecretHeading, secretFor, splitFrontmatter, type Frontmatter } from './markdown';
 import type { PrepScene } from './prep';
-import { isScenes, SCENE_BOX, SCENE_BOX_RE } from './prep';
+import { isParty, isScenes, SCENE_BOX, SCENE_BOX_RE } from './prep';
 import { isStatTable } from './statblock';
 
 /** A handout is kept whole: its form (shared/handout.ts) changes the text itself, not parts of it. */
@@ -334,9 +334,18 @@ function readPrepScene(head: string, lines: string[]): PartOf<'scene'> {
   return { id: newId(), kind: 'scene', head, done: box ? box[1] !== ' ' : null, text: textOf(box ? lines.slice(at + 1) : lines), blocks: [], leads: [], src: [head, ...lines] };
 }
 
+/** Headings in a scene are smaller than its own, or it would be read back as two. Where there is no smaller one they are a line in bold. */
+function smallerThan(head: string, lines: string[]): string[] {
+  const level = headLevel(head);
+  return sections(lines).flatMap((s) => {
+    if (s.head === null) return s.lines;
+    return [s.level > level ? s.head : level < 6 ? s.head.replace(/#+/, '#'.repeat(level + 1)) : `**${headTitle(s.head)}**`, ...s.lines];
+  });
+}
+
 function sceneLines(s: PartOf<'scene'>): string[] {
   if (s.src) return s.src;
-  const text = linesOf(s.text);
+  const text = smallerThan(s.head, linesOf(s.text));
   return [
     s.head,
     ...(s.done === null ? [] : [s.done ? SCENE_BOX.replace('[ ]', '[x]') : SCENE_BOX, '']),
@@ -494,16 +503,32 @@ export function readParts(raw: string, maker: Maker): Part[] {
   return parts;
 }
 
-/** A session prep: its scenes under the places they are in, and everything else as text. */
+/** A session prep: its scenes under the places they are in, and everything else as text, with the smaller headings in it. */
 function readPrep(list: Section[]): Part[] {
   const text = (s: Section): Part => ({ id: newId(), kind: 'text', head: s.head, text: textOf(s.lines), src: s.head === null ? s.lines : [s.head, ...s.lines] });
   const at = list.findIndex((s) => s.head !== null && isScenes(headTitle(s.head)));
-  if (at < 0) return list.map(text);
+  // The parts of the prep are as big as Scenes; without it, the biggest size there is more than one of.
+  const main = at >= 0 ? list[at].level : [1, 2, 3, 4, 5, 6].find((n) => list.filter((s) => s.level && s.level <= n).length > 1) ?? 1;
+  // What is hidden from players, and who is in the party, are shown as sections of their own.
+  const apart = (s: Section) => isSecretHeading(headTitle(s.head!)) || isParty(headTitle(s.head!));
+  const texts = (from: number, to: number) => {
+    const parts: Part[] = [];
+    for (let i = from; i < to; ) {
+      let stop = i + 1;
+      while (stop < to && list[stop].level > list[i].level) stop++;
+      const inside = list.slice(i + 1, stop);
+      const whole = list[i].level >= main && !inside.some(apart);
+      parts.push(text(whole ? { ...list[i], lines: [...list[i].lines, ...inside.flatMap((s) => [s.head!, ...s.lines])] } : list[i]));
+      i = whole ? stop : i + 1;
+    }
+    return parts;
+  };
+  if (at < 0) return texts(0, list.length);
   let end = at + 1;
   while (end < list.length && list[end].level > list[at].level) end++;
   const place = Math.min(...list.slice(at + 1, end).map((s) => s.level));
   const boxed = (s: Section) => s.lines.some((l) => SCENE_BOX_RE.test(l));
-  const out = list.slice(0, at + 1).map(text);
+  const out = [...texts(0, at), text(list[at])];
   for (let i = at + 1; i < end; i++) {
     const s = list[i];
     let to = i + 1;
@@ -518,7 +543,7 @@ function readPrep(list: Section[]): Part[] {
       i = to - 1;
     }
   }
-  return [...out, ...list.slice(end).map(text)];
+  return [...out, ...texts(end, list.length)];
 }
 
 function partLines(p: Part): string[] {

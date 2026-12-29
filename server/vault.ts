@@ -81,7 +81,7 @@ function excerptOf(body: string): string | null {
       if (lines.length) break;
       continue;
     }
-    if (/^(#|\||:::|---|!\[|<)/.test(t) || /^>\s*\[!/.test(t)) continue;
+    if (/^(#|\||:::|---|!\[|<|\\page$)/i.test(t) || /^>\s*\[!/.test(t)) continue;
     // Navigation lines made only of links ("[[Home]] · [[Map]]") say nothing about the note.
     if (!lines.length && !t.replace(/!?\[\[[^\]]*\]\]|\[[^\]]*\]\([^)]*\)|[·•|,\-–—>\s]/g, '')) continue;
     lines.push(t);

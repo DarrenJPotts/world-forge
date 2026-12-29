@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { api, makeHref } from '../../api';
 import { blocksInShort } from '../../../shared/blocks';
 import { partyOf, questsByState } from '../../../shared/campaign';
 import { defaultFolder } from '../../../shared/layout';
 import { addPlace, addPrepScene, fresh, gmParts, headTitle, newId, placeGroups, placeScene, promptOf, readParts, sameTitle, scenesOf, sceneSpan, scenesToCome, stepScene, withTitle, writeParts, type Part, type PartOf } from '../../../shared/makers';
 import { isSecretHeading, type Frontmatter } from '../../../shared/markdown';
-import { addScenes, prepCandidates, sessionNumber } from '../../../shared/prep';
+import { addScenes, isParty, prepCandidates, sessionNumber } from '../../../shared/prep';
 import { linkFor } from '../../../shared/resolver';
 import { safeFileName } from '../../../shared/templates';
 import type { NoteMeta } from '../../../shared/types';
 import { findPrep, startPrep } from '../../prep';
+import { FORMATS, formatBox, formatFor, type Box } from '../boxFormat';
 import type { TableProps } from '../tableParts';
 import { Blocks } from './Blocks';
 import { changePart, Detail, Order, SectionHead } from './fields';
@@ -19,6 +20,9 @@ import { Options } from '../Options';
 
 type Scene = PartOf<'scene'>;
 type Text = PartOf<'text'>;
+
+/** The boxes whose text can be bold, italic and so on. */
+const FORMATTED = '.bk textarea, .bk-tasks input:not([type=checkbox])';
 
 const levelOf = (head: string | null) => /^\s*(#+)/.exec(head ?? '')?.[1].length ?? 0;
 /** "# 3. Scenes" is "Scenes". */
@@ -39,6 +43,22 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
   const el = useRef<HTMLDivElement>(null);
   const toggle = (id: number) => setOpen((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n; });
 
+  // The box last written in, for the buttons that format it.
+  const box = useRef<Box | null>(null);
+  const [writing, setWriting] = useState(false);
+  const onFocus = (e: FocusEvent) => {
+    const at = e.target as HTMLElement;
+    if (at.closest('.sp-format')) return;
+    box.current = at.matches(FORMATTED) ? (at as Box) : null;
+    setWriting(!!box.current);
+  };
+  const onFormatKey = (e: KeyboardEvent) => {
+    const at = e.target as Box;
+    if (e.defaultPrevented || !at.matches(FORMATTED)) return;
+    const f = formatFor(e, at.selectionStart !== at.selectionEnd);
+    if (f) (e.preventDefault(), formatBox(at, f));
+  };
+
   // A scene or a heading just added is opened, with its name ready to be typed over.
   const [added, setAdded] = useState<{ title: string; known: Set<number> } | null>(null);
   const isNew = added && parts.find((p) => !added.known.has(p.id) && 'head' in p && p.head !== null && sameTitle(headTitle(p.head), added.title));
@@ -46,10 +66,10 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
     if (!isNew) return;
     setOpen((o) => new Set(o).add(isNew.id));
     setAdded(null);
-    const box = el.current?.querySelector<HTMLInputElement>(`[data-part="${isNew.id}"] :is(.mk-name, .mk-section-head input)`);
-    box?.focus();
-    box?.select();
-    box?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const name = el.current?.querySelector<HTMLInputElement>(`[data-part="${isNew.id}"] :is(.mk-name, .mk-section-head input)`);
+    name?.focus();
+    name?.select();
+    name?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew?.id]);
   const adding = (title: string, change: (ps: Part[]) => Part[]) => (setAdded({ title, known: new Set(parts.map((p) => p.id)) }), edit(change));
@@ -84,18 +104,19 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
   });
   const mark = (id: number) => (over?.id === id && drag !== null && drag !== id ? ` drop-${over.where}` : '');
 
-  const text = (p: Text, extra?: ReactNode) => (
+  // `plain`: a heading here would be read back as a scene or a section.
+  const text = (p: Text, extra?: ReactNode, plain = false) => (
     <Blocks
       {...props}
       label={plainTitle(p.head) || 'the start'}
       text={p.text}
-      level={Math.min(6, levelOf(p.head) + 1)}
+      level={plain ? undefined : Math.min(6, levelOf(p.head) + 1)}
       onQuest={(q) => void addQuest(q)}
       onChange={(t, undoable) => changePart<Text>(edit, p.id, (x) => fresh(x, { text: t }), undoable)}
     >{extra}</Blocks>
   );
   const party = (p: Text) => {
-    if (!/^(the )?(characters|party|heroes|pcs)\b/i.test(plainTitle(p.head))) return null;
+    if (!isParty(plainTitle(p.head))) return null;
     // By whole names: Bram is not in "Bramble".
     const named = (name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(p.text);
     const missing = partyOf(notes).filter((n) => !named(n.title));
@@ -114,8 +135,15 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
   const bare = visible && scenesOf(parts).length > 0 && !(span && isSecretHeading(headTitle((parts[span.at] as Text).head!)));
 
   return (
-    <div ref={el} className="sp">
+    <div ref={el} className="sp" onFocus={onFocus} onKeyDown={onFormatKey}>
+      <div className="sp-bar">
       {mains.length > 1 && <nav className="sp-jump" aria-label="Parts of this prep">{mains.map((p) => <button key={p.id} type="button" className="quiet" onClick={() => jump(p.id)}>{plainTitle(p.head)}</button>)}</nav>}
+        <div className="sp-format" role="toolbar" aria-label="Formatting">
+          {FORMATS.filter((f) => !f.quiet).map((f) => (
+            <button key={f.name} type="button" className={`quiet sp-${f.name.toLowerCase()}`} disabled={!writing} title={`${f.name} (${f.keys})`} aria-label={f.name} onMouseDown={(e) => e.preventDefault()} onClick={() => box.current?.isConnected && formatBox(box.current, f)}>{f.sign}</button>
+          ))}
+        </div>
+      </div>
       {bare && <p className="mk-gaps">This prep is set to be shown to players, scenes and clues included. Untick “Players can see it” to keep it to yourself; they still get the recap.</p>}
       <div className="mk-details">
         <Detail name="session" label="Session" type="session" data={data} onSet={(k, v) => setField(k, v && /^\d+$/.test(v) ? Number(v) : v)} />
@@ -159,7 +187,7 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
             </SceneCard>
           );
         if (p.kind !== 'text') return null;
-        if (p.head === null) return p.text.trim() ? <section key={p.id} className="mk-section">{text(p)}</section> : null;
+        if (p.head === null) return p.text.trim() ? <section key={p.id} className="mk-section">{text(p, null, true)}</section> : null;
         const inScenes = span && i > span.at && i < span.end;
         if (inScenes) {
           const next = parts[i + 1];
@@ -169,7 +197,7 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
           return (
             <section key={p.id} data-part={p.id} className={`sp-place${mark(p.id)}`} {...dropOn(p.id, false)}>
               <SectionHead part={p} edit={edit} gm={gm.has(p.id)} removable={empty && !own}><button type="button" className="mk-add" onClick={() => addScene(p.id)}>+ Scene</button></SectionHead>
-              {own && text(p)}
+              {own && text(p, null, true)}
               {empty && !own && <p className="muted small">No scenes here. Drag one in, or add one.</p>}
             </section>
           );
@@ -180,7 +208,7 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
             <SectionHead part={p} edit={edit} gm={gm.has(p.id)} removable={span?.at !== i} />
             {span?.at === i ? (
               <>
-                {p.text.trim() && text(p)}
+                {p.text.trim() && text(p, null, true)}
                 <div className="mk-adds">
                   <button type="button" onClick={() => addScene()}>+ Scene</button>
                   <button type="button" onClick={() => adding('New place', (ps) => addPlace(ps, 'New place'))}>+ Group</button>

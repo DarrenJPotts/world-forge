@@ -48,7 +48,7 @@ export async function makeKit(dir) {
   /** @param {string[]} names */
   const sheets = async (...names) => (await Promise.all(names.map((f) => fs.readFile(path.join(root, 'shared', f), 'utf8')))).join('\n');
   await fs.writeFile(path.join(dir, 'theme.css'), (await fontCss(FONTS)) + (await sheets('theme-art.css', 'theme.css')));
-  await fs.writeFile(path.join(dir, 'handout.css'), (await fontCss(HANDOUT_FONTS)) + (await sheets('handout.css')));
+  await fs.writeFile(path.join(dir, 'handout.css'), (await fontCss(HANDOUT_FONTS)) + (await sheets('paper.css', 'handout.css')));
   for (const f of ['site.css', 'site.js', 'lock.js']) await fs.copyFile(path.join(root, 'publish', f), path.join(dir, f));
   await build({
     entryPoints: [path.join(root, 'shared', 'interactive.ts')],

@@ -4,6 +4,7 @@
  * shared/maps.ts and shared/layout.ts, and is safe to call repeatedly.
  */
 
+import { initPages } from './handoutPages';
 import { initTravel } from './travel';
 import { initWeb } from './webview';
 import { rollCheck, rollDice, rollPower, rowFor, type PowerRoll } from './dice';
@@ -24,6 +25,7 @@ export function initInteractive(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('.wa-web:not([data-ready])').forEach(initWeb);
   root.querySelectorAll<HTMLElement>('.wa-body:not([data-folds])').forEach(initFolds);
   root.querySelectorAll<HTMLElement>('.wa-stat:not([data-ready]), .wa-stat-table:not([data-ready])').forEach(initPools);
+  void initPages(root);
   // On the player site a letter arrives sealed. In the editor it lies open, to work on.
   if ((window as { WF_AUTO_INIT?: boolean }).WF_AUTO_INIT) root.querySelectorAll<HTMLElement>('.ho-mail:not([data-ready])').forEach((m) => initMail(m));
   watchDice();

@@ -247,7 +247,7 @@ The editor shows the note formatted as you type, the way Obsidian's live preview
 
 A handout is a note drawn as the thing itself: a letter, book page, torn journal page, wanted poster, newspaper, royal decree, telegram or short note. Make one under **Make → Handouts**, where you choose the kind of sheet from pictures and get the form beside the finished sheet, with a box for notes only you see. You can also use **+ New** and the *Handout* template, or select text in the editor and click **Make handout**. You can also ask the assistant: "Write a letter from the miller warning the party about the mill, as a handout."
 
-Only the words go in the note. The options above the sheet set how it looks: the writing, paper edges (clean, torn or burnt), a wax seal with a letter in it, stains, a picture, and the heading, date and signature. They are saved as frontmatter:
+Only the words go in the note. The options above the sheet set how it looks: the writing, paper edges (clean, torn or burnt), a wax seal with a letter in it, the size of the paper, wear and tear, a picture, and the heading, date and signature. They are saved as frontmatter:
 
 ```yaml
 type: handout
@@ -256,7 +256,10 @@ font: flowing      # print, flowing, hand, quill, scrawl, typed, blackletter
 edges: burnt       # clean, torn, burnt
 seal: red          # red, gold, green, blue, purple, black
 seal_text: R
+size: a5           # a3, a4, a5, a6, us-letter, square; leave out for a sheet as long as its text
+landscape: true    # wider than it is high
 stains: true
+effects: blood, crumpled   # blood, ink, water, wax, prints, mould, crumpled, faded, nail
 script: runes      # runes or ogham
 heading: Of the Hollow Kings
 dateline: Northgate, the third of Frost
@@ -265,12 +268,14 @@ reward: 500 gold   # wanted posters
 image: "[[Old Tom.png]]"
 ```
 
+**Size** cuts the paper to A3, A4, A5, A6, US Letter or a square, and **Sideways** turns it. Text that doesn't fit runs on to another page by itself, with the signature and seal on the last. To start a page yourself, put `\page` on a line of its own; that works on any handout. Wear and tear go together as you like: stains, creases, blood, ink blots, water damage, candle wax, fingerprints, mould, crumpled paper, faded ink and a nail. Each page is worn in its own way.
+
 The text box beside the sheet edits the words without opening the note. **Creases** adds fold lines, **Border** an ink frame, and **Envelope** seals the letter in an envelope the players click open, on the player site and in the *Show on screen* window (`folds: true`, `border: true`, `envelope: true`, and `to: Ada Moss` for the name on the front).
 
-- **Export to Foundry** saves the sheet as a journal page to [import into Foundry](#export-to-foundry).
-- **Show on screen** opens just the sheet in a window of its own. Drag it to the players' screen and press **F** for full screen. Click to zoom in, **Esc** to close. It updates as you edit the note.
-- **Save picture** makes a PNG for Discord or anything else, with nothing behind torn and burnt edges. **Copy picture** puts it on the clipboard.
-- **Print or PDF** prints only the sheet. Pick *Save as PDF* as the printer for a file.
+- **Export to Foundry** saves the sheet as a journal page (one for each page) to [import into Foundry](#export-to-foundry).
+- **Show on screen** opens just the sheet in a window of its own. Drag it to the players' screen and press **F** for full screen. Click to zoom in, **←** and **→** to turn the page, **Esc** to close. It updates as you edit the note.
+- **Save picture** makes a PNG for Discord or anything else, with nothing behind torn and burnt edges, one for each page. **Copy picture** puts it on the clipboard, with the pages under each other.
+- **Print or PDF** prints only the sheet, each page on paper of its own size. Pick *Save as PDF* as the printer for a file.
 - **Runes and ogham** turn the text into a script the players have to work out. Only you see what it says, under the sheet. On the player site the plain words are left out of the page, its card and the search. The note's title is still shown, so keep it vague.
 - **GM Notes**, `:::secret` blocks and `%% comments %%` never appear on the sheet. You see them under it.
 - New handouts are private. Use **Show to players** in the right-hand panel to put one on the player site.
@@ -382,7 +387,7 @@ held_by:
 
 - **Heroic paths**: the Dedicated Passive, Novice, Journeyman and Master tiers, each with its abilities, willpower costs, ranges and limits. It points out what is missing, such as an ability with no cost. **Compare** puts every path side by side. Tick which tiers each character has under **Who follows it**: that is written in the character's own note (`heroic_paths:`), where only one path at a time can be the dedicated one. A note is a path if it says `type: heroic-path`, or has headings for Novice and Journeyman or Master.
 - **Items**: powers with their costs, consequences or trials to mark off, who holds it and what it is. Tick **Hidden from players** on a power to keep it in a `:::secret` block until it is found out. **Card** shows the item as a card to print, save or copy as a picture. Hidden powers and GM sections are never on it.
-- **Session prep**: the next session, put together from pieces. **+ Add**, or `/` on a line of its own, adds text, a read-aloud box, a table, a table to roll on, a checklist, a secret, or something from your vault: a fight, a creature, a person, a place, an item, a handout. Pick one you have, or type a name to make a new one. Drag pieces and scenes to where you want them. A fight can be started from here, a table rolled on, and a quest's scenes added. A new prep can carry over from the last one (see [Session prep that carries over](#session-prep-that-carries-over)). It is all kept as ordinary Markdown, so you can go on in the editor or in Obsidian, and preps you already have open in it too.
+- **Session prep**: the next session, put together from pieces. **+ Add**, or `/` on a line of its own, adds text, a read-aloud box, a table, a table to roll on, a checklist, a secret, or something from your vault: a fight, a creature, a person, a place, an item, a handout. Pick one you have, or type a name to make a new one. **+ Subheading** divides a scene or a section into smaller parts. Select words in a text box to make them bold, italic, struck through or a link, with the buttons above the form or Ctrl+B, Ctrl+I, Ctrl+Shift+X and Ctrl+K. Drag pieces and scenes to where you want them. A fight can be started from here, a table rolled on, and a quest's scenes added. A new prep can carry over from the last one (see [Session prep that carries over](#session-prep-that-carries-over)). It is all kept as ordinary Markdown, so you can go on in the editor or in Obsidian, and preps you already have open in it too.
 - **Quest builder**: a quest as scenes, each with what the party finds, checks, loot and what it leads to. A map of the scenes draws itself from that. **Add to a session prep** copies the scenes not yet done into a prep, under the quest's name, leaving out any already there. If players can see the quest, they can read its scenes too.
 - **Monsters**: numbers, skills, traits and a table of attacks, kept in the note's `stats:`. Start from a beast, a brute, a mob, a sorcerer or a creature you already have, then change anything. A creature already written with tables in its note is edited in those tables. It points out rolls where nothing happens, and **Compare** sorts them all by hit points, Ferocity or damage. Draw Steel creatures have a form of their own, with abilities, villain actions and traits.
 - **Encounters**: what the party is trying to do, who is there, who comes later and when, and clocks for what is running out. It says roughly how hard the fight is for your party, and what it assumed. **Add to a session prep** and **Start this fight** use it from there. Players never see the foes, reinforcements or clocks, even if you publish the note.

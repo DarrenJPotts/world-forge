@@ -81,6 +81,17 @@
 .wa-body h3 { font: 400 21px/1.3 var(--wa-display); letter-spacing: 0.04em; color: var(--link); margin: 1.5em 0 0.4em; }
 .wa-body h4, .wa-body h5, .wa-body h6 { font: 700 14px/1.3 var(--wa-heading); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); margin: 1.4em 0 0.3em; }
 .wa-body h1 { font: 400 33px/1.2 var(--wa-display); color: var(--heading); text-align: center; }
+/* Session preps use every size of heading, and are read at a glance: sections, places, scenes and
+   subheadings each look their own, and stand closer to what is under them than to what is above. */
+.wa-type-session .wa-body h1 { margin: 2.1em 0 0.6em; padding-bottom: 16px; font-size: 34px; background: var(--divider-small) center bottom / 260px 12px no-repeat; }
+.wa-type-session .wa-body h2 { margin: 2em 0 0.6em; padding: 0 0 6px; font-size: 27px; text-align: left; background: none; border-bottom: 1px solid var(--paper-edge); }
+.wa-type-session .wa-body > h2 > .wa-fold { left: -1.3em; top: 0.12em; }
+.wa-type-session .wa-body h3 { margin: 1.9em 0 0.45em; font-size: 24px; }
+.wa-type-session .wa-body h4 { margin: 2em 0 0.45em; padding-left: 12px; border-left: 3px solid var(--blood); font: 400 23px/1.25 var(--wa-display); letter-spacing: 0.02em; text-transform: none; color: var(--heading); }
+.wa-type-session .wa-body :is(h5, h6) { margin: 1.5em 0 0.25em; font: 700 17px/1.3 var(--wa-heading); letter-spacing: 0.02em; text-transform: none; color: var(--gold-pale); }
+.wa-type-session .wa-body h6 { font-size: 15px; color: var(--gold-bright); }
+.wa-type-session .wa-body > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0.4em; }
+.wa-type-session .wa-body :is(h1, h2, h3) + :is(h2, h3, h4) { margin-top: 1em; }
 /* Collapsible sections: an arrow in the margin of each heading (shared/interactive.ts). */
 .wa-foldable { position: relative; }
 .wa-fold {

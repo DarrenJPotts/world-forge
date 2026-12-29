@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EFFECTS } from '../shared/paper';
 import { gmText, HANDOUT_STYLES, handoutSettings, hiddenPart, newHandout, rangeCovers, setGmText, setSheetText, sheetText, transliterate } from '../shared/handout';
 import { renderArticlePage, renderHandout, type PageContext } from '../shared/layout';
 import { splitFrontmatter } from '../shared/markdown';
@@ -113,6 +114,43 @@ test('torn edges and stains are the same each time, and differ between handouts'
   const raw = '---\ntype: handout\nstyle: note\nedges: burnt\nstains: true\n---\nHi';
   assert.equal(renderHandout(meta, raw, ctx), renderHandout(meta, raw, ctx));
   assert.notEqual(renderHandout(meta, raw, ctx), renderHandout({ ...meta, title: 'Other' }, raw, ctx));
+});
+
+test('paper sizes: a page is cut to size, sideways if asked, and anything else grows with its text', () => {
+  const sheet = (fm: string, body = 'Hi') => renderHandout(meta, `---\ntype: handout\n${fm}---\n${body}\n`, ctx);
+  assert.match(sheet('size: A5\n'), /class="ho-pages" data-paper="[^"]*A5[^"]*"><div class="ho [^"]*ho-sized[^"]*" style="width:559px;--h:793px;/);
+  const wide = sheet('size: a4\nlandscape: true\nenvelope: true\n');
+  assert.match(wide, /style="width:1122px;--h:793px;/);
+  assert.match(wide, /A4 landscape/);
+  assert.match(wide, /class="ho-mail" style="width:1122px"/);
+  for (const fm of ['', 'size: huge\n', 'landscape: true\n']) assert.doesNotMatch(sheet(fm), /ho-pages|ho-sized/);
+});
+
+test('a line with \\\\page starts a new page, with the heading on the first and the signature on the last', () => {
+  const raw = '---\ntype: handout\nheading: The Lamp\nsignature: Ilsa\nedges: torn\n---\nOne.\n\\page\nTwo.\n\n```\n\\page\n```\n';
+  const pages = renderHandout(meta, raw, ctx).split('<div class="ho ').slice(1);
+  assert.equal(pages.length, 2);
+  assert.match(pages[0], /The Lamp[\s\S]*One\./);
+  assert.doesNotMatch(pages[0], /Ilsa|Two/);
+  assert.match(pages[1], /Two\.[\s\S]*\\page[\s\S]*Ilsa/);
+  assert.doesNotMatch(pages[1], /The Lamp/);
+  // Each page is torn in its own way.
+  const edge = (p: string) => /clip-path:[^"]*/.exec(p)![0];
+  assert.notEqual(edge(pages[0]), edge(pages[1]));
+  // Nothing of the marker is left, on Windows line endings too, and one at the end adds no empty page.
+  for (const html of [renderHandout(meta, raw.replace(/\n/g, '\r\n'), ctx), page(raw, false), page(raw.replace('type: handout', 'type: handout\nscript: runes'), false)]) assert.doesNotMatch(html, /\uE000/);
+  assert.doesNotMatch(renderHandout(meta, '---\ntype: handout\n---\nOne.\n\n\\page\n', ctx), /ho-pages/);
+});
+
+test('effects: a list or a line of them, what is misspelt left out, and GM text on no page', () => {
+  assert.deepEqual(handoutSettings({ effects: 'Blood, slime, nail' }).effects, ['blood', 'nail']);
+  assert.deepEqual(handoutSettings({ effects: ['wax', 'ink'] }).effects, ['ink', 'wax']);
+  assert.deepEqual(handoutSettings({}).effects, []);
+  const plain = renderHandout(meta, LETTER, ctx);
+  for (const e of EFFECTS) assert.notEqual(renderHandout(meta, LETTER.replace('seal: green', `seal: green\neffects: ${e.id}`), ctx), plain, e.id);
+  const raw = LETTER.replace('seal: green', 'seal: green\nsize: a6\neffects: blood, faded').replace(':::secret', '\\page\n\n:::secret').replace('She wrote', '\\page\nShe wrote');
+  assert.doesNotMatch(renderHandout(meta, raw, ctx), /watched|midnight|hag/);
+  assert.doesNotMatch(page(raw, true), /watched|midnight|hag/);
 });
 
 test('font files are picked by the characters they cover', () => {
