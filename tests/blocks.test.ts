@@ -4,7 +4,7 @@ import { blankTable, blocksInShort, insertBlock, isDialog, moveBlock, newBlock, 
 import { addPlace, addPrepScene, fresh, gmParts, headTitle, placeScene, promptOf, readParts, scenesOf, sceneSpan, scenesToCome, stepScene, writeParts, type Part, type PartOf } from '../shared/makers';
 import { addScenes, carryOver, isPrep } from '../shared/prep';
 import { rowFor } from '../shared/dice';
-import { addDay, nextDay, SCENE_TEMPLATES, templateTitle } from '../shared/sceneTemplates';
+import { SCENE_TEMPLATES, templateTitle } from '../shared/sceneTemplates';
 import { renderArticle } from '../shared/render';
 import { applyTemplate, BUILTIN_TEMPLATES } from '../shared/templates';
 
@@ -265,9 +265,7 @@ test('a scene from a template is one scene, wherever it is put', () => {
     assert.equal(writeBlocks(readBlocks(t.text)), t.text);
   }
   const leg = readBlocks(SCENE_TEMPLATES.find((t) => t.name === 'Journey leg')!.text);
-  assert.deepEqual(leg.flatMap((b) => (b.kind === 'heading' ? [b.text] : [])), ['Before they set out', 'Event', 'Day 1, morning: travel', 'Day 1, afternoon: travel', 'Day 1, evening: spare shift', 'Day 1, night: sleep', 'Arrival', 'Keeping track']);
-  const events = leg.find((b): b is BlockOf<'table'> => b.kind === 'table' && b.head[0] === 'd6')!;
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map((n) => events.rows[rowFor(n, events.rows.map((r) => r[0]))]?.[1]), ['Scout', 'Scout', 'Quartermaster', 'Quartermaster', 'Wayfarer', 'Wayfarer']);
+  assert.deepEqual(leg.map((b) => (b.kind === 'label' ? b.label : b.kind)), ['table', 'read', 'What happens', 'Events', 'Arrival']);
 });
 
 test('the next leg of a journey starts where the last one ended', () => {
@@ -281,6 +279,12 @@ test('the next leg of a journey starts where the last one ended', () => {
   assert.equal(templateTitle(t, []), 'Journey Leg: [Start] → [Destination]');
 });
 
+test('a heading with nothing written under it is not on the page', () => {
+  const html = (text: string) => renderArticle(`#### A\n\n${text}`, { resolveNote: () => null, resolveFile: () => null }, { player: false }).html;
+  assert.doesNotMatch(html('##### Day 1, night: sleep\n\n%% Who keeps watch. %%\n\n##### Arrival\n\nGulls.'), /Day 1/);
+  assert.match(html('##### Day 1, night: sleep\n\nWolves.'), /Day 1, night: sleep<\/h5>\s*<p>Wolves/);
+});
+
 test('the hints of a template are not on the page', () => {
   for (const t of SCENE_TEMPLATES) {
     const { html } = renderArticle(`#### A\n\n${t.text}`, { resolveNote: () => null, resolveFile: () => null }, { player: false });
@@ -292,23 +296,3 @@ test('the hints of a template are not on the page', () => {
   }
 });
 
-test('a day is four shifts, added after the last one', () => {
-  const heads = (text: string) => readBlocks(text).flatMap((b) => (b.kind === 'heading' ? [`${b.level} ${b.text.split(':')[0]}`] : []));
-  const shifts = (n: number, level = 5) => ['morning', 'afternoon', 'evening', 'night'].map((x) => `${level} Day ${n}, ${x}`);
-  const leg = SCENE_TEMPLATES.find((x) => x.name === 'Journey leg')!.text;
-  assert.equal(nextDay(leg), 2);
-  const three = addDay(addDay(leg));
-  assert.deepEqual(heads(three).slice(2), [...shifts(1), ...shifts(2), ...shifts(3), '5 Arrival', '5 Keeping track']);
-  assert.equal(nextDay(three), 4);
-  // What is written stays, with the smaller headings in it.
-  const own = '###### Day 4, night: sleep\n\nWolves.\n\n[[Raid]]';
-  assert.ok(addDay(own).startsWith(`${own}\n\n###### Day 5, morning: travel\n\n%% `));
-  assert.deepEqual(heads(addDay('##### Day 1, night: sleep\n\n###### A dream\n\nFog.\n\n##### Arrival')), ['5 Day 1, night', '6 A dream', ...shifts(2), '5 Arrival']);
-  // Days of another kind are left alone.
-  assert.equal(nextDay('##### Day 1\nRain.'), null);
-  assert.equal(addDay('##### Day 1\nRain.'), '##### Day 1\nRain.');
-  // A shift nobody wrote in is not on the page.
-  const html = (text: string) => renderArticle(`#### A\n\n${text}`, { resolveNote: () => null, resolveFile: () => null }, { player: false }).html;
-  assert.doesNotMatch(html(leg), /Day 1/);
-  assert.match(html(leg.replace(/(Day 1, night: sleep\n\n)%%.*?%%/, '$1Wolves.')), /Day 1, night: sleep<\/h5>\s*<p>Wolves/);
-});

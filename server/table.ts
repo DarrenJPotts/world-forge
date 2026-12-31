@@ -8,7 +8,7 @@ import express, { type Express } from 'express';
 import { systemOf, type SystemId } from '../shared/rules';
 import { HttpError, type Vault } from './vault';
 
-const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide', 'suggestions', 'rules']);
+const STATES = new Set(['fight', 'planner', 'pins', 'session', 'screen', 'known', 'guide', 'suggestions', 'rules', 'journeys']);
 
 /** Notes keep their place on boards, in fights and among the pins when they are renamed or moved. */
 export function renameIn(value: unknown, renames: Map<string, string>, from: string, to: string): unknown {

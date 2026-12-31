@@ -687,6 +687,7 @@ a.wa-cal-item { color: var(--link); }
 .wa-route .under { stroke: rgba(12, 8, 6, 0.75); stroke-width: 6; }
 .wa-route .over { stroke: #ff7a55; stroke-width: 3; stroke-dasharray: 9 7; }
 .wa-stop { position: absolute; z-index: 3; width: 12px; height: 12px; margin: -6px; border: 2px solid #1a0f0b; border-radius: 50%; background: #ff7a55; transform: scale(var(--inv)); pointer-events: none; }
+.wa-stop.bend { width: 7px; height: 7px; margin: -3.5px; border-width: 1px; }
 .wa-travel { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 9px 18px; padding: 10px 44px 12px 14px; background: #101214; border-top: 1px solid var(--gold); font: 14px/1.35 var(--wa-heading); color: var(--ink); }
 .wa-travel[hidden] { display: none; }
 .wa-travel p { margin: 0; }
@@ -699,7 +700,6 @@ a.wa-cal-item { color: var(--link); }
 .wa-travel button { padding: 4px 10px; font: 600 13px/1.4 var(--wa-heading); color: var(--ink); background: var(--paper-light); border: 1px solid var(--paper-edge); cursor: pointer; }
 .wa-travel button:hover { border-color: var(--gold); }
 .wa-travel .wa-travel-close { position: absolute; top: 8px; right: 10px; padding: 0 7px; font-size: 20px; line-height: 1; background: none; border: 0; color: var(--ink-soft); }
-.wa-travel-go input:not([type=checkbox]) { width: 56px; }
 /* A phone's map is too low for a column of buttons. */
 @media (max-width: 640px) { .wa-map-tools { flex-direction: row; } }
 

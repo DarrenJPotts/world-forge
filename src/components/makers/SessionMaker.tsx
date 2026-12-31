@@ -6,8 +6,9 @@ import { defaultFolder } from '../../../shared/layout';
 import { addPlace, addPrepScene, fresh, gmParts, headTitle, newId, placeGroups, placeScene, promptOf, readParts, sameTitle, scenesOf, sceneSpan, scenesToCome, stepScene, withTitle, writeParts, type Part, type PartOf } from '../../../shared/makers';
 import { isSecretHeading, type Frontmatter } from '../../../shared/markdown';
 import { addScenes, isParty, prepCandidates, sessionNumber } from '../../../shared/prep';
+import { dangerOf, isLeg, legForFoundry, legInShort, resetLeg, rollInLeg, sayRolled } from '../../../shared/legs';
 import { linkFor } from '../../../shared/resolver';
-import { addDay, nextDay, SCENE_TEMPLATES, templateTitle, type SceneTemplate } from '../../../shared/sceneTemplates';
+import { SCENE_TEMPLATES, templateTitle, type SceneTemplate } from '../../../shared/sceneTemplates';
 import { safeFileName } from '../../../shared/templates';
 import type { NoteMeta } from '../../../shared/types';
 import { findPrep, startPrep } from '../../prep';
@@ -16,6 +17,7 @@ import type { TableProps } from '../tableParts';
 import { Blocks } from './Blocks';
 import { changePart, Detail, Order, SectionHead } from './fields';
 import { MAKER_NAMES, startOf } from './kinds';
+import { LegScene } from './LegScene';
 import type { Making } from './useMaker';
 import { Options } from '../Options';
 
@@ -188,16 +190,26 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
                 </>
               }
             >
-              <Blocks
-                {...props}
-                label={headTitle(p.head)}
-                text={p.text}
-                level={Math.min(6, levelOf(p.head) + 1)}
-                onQuest={(q) => void addQuest(q)}
-                onChange={(t, undoable) => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: t }), undoable)}
-              >
-                {nextDay(p.text) !== null && <button type="button" title="Four more shifts, before they arrive" onClick={() => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: addDay(s.text) }), `Added day ${nextDay(p.text)}.`)}>+ Day {nextDay(p.text)}</button>}
-              </Blocks>
+              {isLeg(p.text) ? (
+                <LegScene
+                  {...props}
+                  label={headTitle(p.head)}
+                  text={p.text}
+                  level={Math.min(6, levelOf(p.head) + 1)}
+                  onQuest={(q) => void addQuest(q)}
+                  onChange={(change, undoable) => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: change(s.text) }), undoable)}
+                  tools={<LegTools title={headTitle(p.head)} text={p.text} onChange={(t, undoable) => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: t }), undoable)} />}
+                />
+              ) : (
+                <Blocks
+                  {...props}
+                  label={headTitle(p.head)}
+                  text={p.text}
+                  level={Math.min(6, levelOf(p.head) + 1)}
+                  onQuest={(q) => void addQuest(q)}
+                  onChange={(t, undoable) => changePart<Scene>(edit, p.id, (s) => fresh(s, { text: t }), undoable)}
+                />
+              )}
             </SceneCard>
           );
         if (p.kind !== 'text') return null;
@@ -246,12 +258,30 @@ export function SessionForm(props: TableProps & { path: string; title: string; m
   );
 }
 
+/** Rolls for what happens on a journey leg, and starts it over. */
+function LegTools({ title, text, onChange }: { title: string; text: string; onChange: (text: string, undoable: string) => void }) {
+  const danger = dangerOf(text);
+  const [copied, setCopied] = useState('');
+  const roll = () => {
+    const r = rollInLeg(text, danger!);
+    onChange(r.text, sayRolled(r.rolled));
+  };
+  const start = resetLeg(text);
+  return (
+    <>
+      {danger ? <button type="button" title="A D6 against the danger, then who it falls to. It is written under Events" onClick={roll}>Roll for an event</button> : <span className="muted small">Choose a danger to roll for an event.</span>}
+      {start.trim() !== text.trim() && <button type="button" title="Takes out rolled events, and unticks the checklists. What you wrote stays" onClick={() => onChange(start, 'The leg is back at the start.')}>Reset leg</button>}
+      <button type="button" title="The whole leg, to paste into Foundry" onClick={() => void navigator.clipboard.writeText(legForFoundry(title, text)).then(() => setCopied(text), () => undefined)}>{copied === text ? 'Copied' : 'Copy for Foundry'}</button>
+    </>
+  );
+}
+
 function SceneCard(props: { scene: Scene; open: boolean; className: string; drop: object; onDrag: (on: boolean) => void; onToggle: () => void; onChange: (c: Partial<Scene>, undoable?: string) => void; order: ReactNode; children: ReactNode }) {
   const s = props.scene;
   const title = headTitle(s.head);
   const [name, setName] = useState(title);
   useEffect(() => setName((n) => (n.trim() === title ? n : title)), [title]);
-  const about = useMemo(() => (props.open ? '' : blocksInShort(s.text)), [props.open, s.text]);
+  const about = useMemo(() => (props.open ? '' : isLeg(s.text) ? legInShort(s.text) : blocksInShort(s.text)), [props.open, s.text]);
   return (
     <section className={`mk-scene${s.done ? ' done' : ''}${props.className}`} data-part={s.id} {...props.drop}>
       <div className="mk-ability-head">

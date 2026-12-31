@@ -2,7 +2,9 @@
  * Journeys on maps: click the way, and see how far it is and how many days it takes. A map knows
  * its size from `map_width: 900 miles` in its note: the distance from its left edge to its right.
  */
-export type Point = [x: number, y: number];
+import type { Point, Route } from './journey';
+
+export type { Point };
 
 export interface MapScale {
   width: number;
@@ -58,8 +60,35 @@ export function sayDays(days: number): string {
   return `${Math.floor(half)}${half % 1 ? '½' : ''} day${half === 1 ? '' : 's'}`;
 }
 
-/** Journeys being planned, and the pace last used, so drawing the page again keeps them. */
-const routes = new Map<string, { points: Point[]; names: (string | null)[] }>();
+/** Where the ways on maps are kept. In the GM's editor that is the vault (src/journeys.ts), so they are still there tomorrow. */
+export interface RouteStore {
+  /** `map`: the map's note, and `key`: which map in it. */
+  get(map: string, key: string): Route | undefined;
+  set(map: string, key: string, route: Route): void;
+  /** Runs when a way was changed; not again once that says it is of no more use. */
+  listen(run: () => boolean): void;
+}
+const here = new Map<string, Route>();
+let store: RouteStore = { get: (map, key) => here.get(`${map}|${key}`), set: (map, key, route) => void here.set(`${map}|${key}`, route), listen: () => undefined };
+export const setRouteStore = (s: RouteStore) => void (store = s);
+
+/** The part under a map that the GM's editor fills in: the legs, what happens on them, and how far they are. */
+export interface JourneyHost {
+  /** In here. */
+  el: HTMLElement;
+  map: string;
+  key: string;
+  scale: MapScale;
+  /** Width over height of the picture. */
+  aspect: number;
+  /** Clicks on the map add to the way. */
+  adding: boolean;
+  setAdding: (on: boolean) => void;
+  close: () => void;
+}
+
+/** Maps with their journey open, and the pace last used, so drawing the page again keeps them. */
+const open = new Set<string>();
 let pace: { id: string; own: Record<string, number>; slow: boolean } = { id: 'foot', own: {}, slow: false };
 
 /** Adds the journey tool to a map. Called once by its map (shared/interactive.ts). */
@@ -72,10 +101,19 @@ export function initTravel(fig: HTMLElement): void {
   /** The map's note, in the GM's editor only. */
   const self = fig.dataset.self;
   if (!tools || (!scale && !self)) return;
-  const key = `${self ?? ''}|${fig.dataset.key ?? ''}`;
-  const known = routes.get(key);
-  let on = !!known;
-  let { points, names } = known ?? { points: [] as Point[], names: [] as (string | null)[] };
+  const map = self ?? '';
+  const mapKey = fig.dataset.key ?? '';
+  const key = `${map}|${mapKey}`;
+  let on = open.has(key);
+  let points: Point[] = [];
+  let names: (string | null)[] = [];
+  const read = () => {
+    const kept = store.get(map, mapKey);
+    points = [...(kept?.points ?? [])];
+    names = points.map((_, i) => kept?.names[i] ?? null);
+  };
+  read();
+  let adding = !self || !scale || names.filter(Boolean).length < 2;
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
     const e = document.createElement(tag);
@@ -98,6 +136,12 @@ export function initTravel(fig: HTMLElement): void {
   panel.hidden = true;
   const aspect = () => (img.naturalWidth ? img.naturalWidth / img.naturalHeight : 1);
   const tell = (name: string, detail: object) => fig.dispatchEvent(new CustomEvent(name, { bubbles: true, detail }));
+  const change = (p: Point[], n: (string | null)[]) => {
+    points = p;
+    names = n;
+    store.set(map, mapKey, { points, names });
+    draw();
+  };
   const act = (text: string, run: () => void, cls = '') => {
     const b = el('button', cls, text);
     b.type = 'button';
@@ -108,9 +152,9 @@ export function initTravel(fig: HTMLElement): void {
   function draw() {
     button.classList.toggle('active', on);
     button.setAttribute('aria-pressed', String(on));
-    fig.classList.toggle('routing', on);
-    if (on) routes.set(key, { points, names });
-    else routes.delete(key);
+    fig.classList.toggle('routing', on && adding);
+    if (on) open.add(key);
+    else open.delete(key);
     svg.replaceChildren();
     canvas.querySelectorAll('.wa-stop').forEach((x) => x.remove());
     panel.hidden = !on;
@@ -122,8 +166,8 @@ export function initTravel(fig: HTMLElement): void {
       l.setAttribute('class', cls);
       svg.append(l);
     }
-    for (const [x, y] of points) {
-      const dot = el('span', 'wa-stop');
+    for (const [i, [x, y]] of points.entries()) {
+      const dot = el('span', `wa-stop${names[i] || !i ? '' : ' bend'}`);
       dot.style.left = `${x}%`;
       dot.style.top = `${y}%`;
       canvas.append(dot);
@@ -131,16 +175,28 @@ export function initTravel(fig: HTMLElement): void {
     show();
   }
 
+  function close() {
+    on = false;
+    // Players only measure; the GM's journey is kept.
+    if (self && scale) return draw(), tell('wf-journey', { fig, host: null });
+    change([], []);
+  }
+
   function show() {
+    if (self && scale) {
+      panel.classList.add('gm');
+      const host: JourneyHost = { el: panel, map, key: mapKey, scale, aspect: aspect(), adding, close, setAdding: (v) => ((adding = v), draw()) };
+      return tell('wf-journey', { fig, host });
+    }
     panel.replaceChildren();
     const head = el('header');
     head.append(el('strong', '', 'Journey'));
-    const close = act('×', () => ((on = false), (points = []), (names = []), draw()), 'wa-travel-close');
-    close.setAttribute('aria-label', 'Stop planning');
-    head.append(close);
+    const stop = act('×', close, 'wa-travel-close');
+    stop.setAttribute('aria-label', 'Stop planning');
+    head.append(stop);
     panel.append(head);
-    const undo = act('Undo last', () => (points.pop(), names.pop(), draw()));
-    const again = act('Start again', () => ((points = []), (names = []), draw()));
+    const undo = act('Undo last', () => change(points.slice(0, -1), names.slice(0, -1)));
+    const again = act('Start again', () => change([], []));
     const steps = el('div', 'wa-travel-row');
     steps.append(undo, again);
 
@@ -211,32 +267,14 @@ export function initTravel(fig: HTMLElement): void {
     box.addEventListener('change', () => ((pace = { ...pace, slow: box.checked }), show()));
     rough.append(box, ' Rough ground or bad weather (half speed)');
     panel.append(how, rough, steps);
-    if (self) {
-      const go = el('form', 'wa-travel-row wa-travel-go');
-      const n = el('input');
-      n.type = 'number';
-      n.min = '0';
-      n.value = String(Math.max(1, Math.ceil(days - 0.25)));
-      n.setAttribute('aria-label', 'Days to move the calendar on');
-      go.append('They arrive after', n, 'days', el('button', '', 'Travel'));
-      go.title = 'Moves the calendar on, and writes the journey in the session’s quick notes';
-      go.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const text = `Travelled ${from ? `from ${from} ` : ''}${to ? `to ${to} ` : ''}${p.name.charAt(0).toLowerCase()}${p.name.slice(1)}: ${sayNumber(distance)} ${scale.unit}, ${n.value} day${n.value === '1' ? '' : 's'}`;
-        tell('wf-travel', { days: Number(n.value), text });
-        // They are there now: the next leg starts here.
-        points = points.slice(-1);
-        names = names.slice(-1);
-        draw();
-      });
-      panel.append(go);
-    }
   }
 
   button.addEventListener('click', (e) => {
     e.stopPropagation();
-    on = !on;
-    if (!on) (points = []), (names = []);
+    if (on) return close();
+    on = true;
+    read();
+    adding = !self || !scale || names.filter(Boolean).length < 2;
     draw();
   });
   // Before the pins' own clicks, and the editor's.
@@ -244,7 +282,7 @@ export function initTravel(fig: HTMLElement): void {
     'click',
     (e) => {
       // The buttons and layer switches on the map still work.
-      if (!on || (e.target as HTMLElement).closest('button')) return;
+      if (!on || !adding || (e.target as HTMLElement).closest('button')) return;
       e.preventDefault();
       e.stopPropagation();
       if (fig.dataset.dragged) return;
@@ -252,18 +290,24 @@ export function initTravel(fig: HTMLElement): void {
       const r = canvas.getBoundingClientRect();
       const at: Point = pin ? [parseFloat(pin.style.left), parseFloat(pin.style.top)] : [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100];
       if (at.some((v) => !(v >= 0 && v <= 100))) return;
-      points.push([Math.round(at[0] * 100) / 100, Math.round(at[1] * 100) / 100]);
-      names.push((e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region')?.dataset.label ?? null);
-      draw();
+      change([...points, [Math.round(at[0] * 100) / 100, Math.round(at[1] * 100) / 100]], [...names, (e.target as HTMLElement).closest<HTMLElement>('.wa-pin, .wa-region')?.dataset.label ?? null]);
     },
     true,
   );
   // Two quick clicks are two stops, not a zoom.
-  viewport.addEventListener('dblclick', (e) => on && e.stopPropagation(), true);
+  viewport.addEventListener('dblclick', (e) => on && adding && e.stopPropagation(), true);
   panel.addEventListener('click', (e) => e.stopPropagation());
   canvas.append(svg);
   // Under the map, so it hides none of it.
   viewport.after(panel);
+  // Changed in the panel, or in another window.
+  store.listen(() => {
+    if (!fig.isConnected) return false;
+    const was = JSON.stringify([points, names]);
+    read();
+    if (on && JSON.stringify([points, names]) !== was) draw();
+    return true;
+  });
   if (img.complete) draw();
   else img.addEventListener('load', draw, { once: true });
 }

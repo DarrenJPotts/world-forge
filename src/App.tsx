@@ -5,6 +5,7 @@ import { calendarNote, moveOn } from '../shared/calendar';
 import { sessionList } from '../shared/sessions';
 import { addToField, setFrontmatterField } from '../shared/frontmatter';
 import { linkFor } from '../shared/resolver';
+import { JourneyPanels } from './components/JourneyPanel';
 import { editNote } from './components/tableParts';
 import { ImagePicker } from './components/ImagePicker';
 import { isArchived, type DesktopStatus, type NoteMeta, type VaultIndex, type VaultInfo } from '../shared/types';
@@ -510,31 +511,32 @@ export default function App() {
     return () => window.removeEventListener('wf-map-reveal', onReveal);
   }, [index, flush, refreshIndex]);
 
-  // A journey on a map: its scale, and the days it took.
+  // The scale of a map, for journeys on it.
   useEffect(() => {
     const onScale = (e: Event) => {
       const { map, width } = (e as CustomEvent<{ map: string; width: string }>).detail;
       void flush().then(() => editNote(map, (raw) => setFrontmatterField(raw, 'map_width', width))).then(refreshIndex).catch((err: Error) => setError(`Could not set the scale: ${err.message}`));
     };
-    const onTravel = (e: Event) => {
-      const { days, text } = (e as CustomEvent<{ days: number; text: string }>).detail;
-      const cal = calendarNote(index?.notes ?? []);
-      const latest = sessionStore.get().open ?? sessionList((index?.notes ?? []).filter((n) => !isArchived(n.path)))[0]?.key;
-      if (latest) sessionStore.set((v) => ({ ...v, jots: { ...v.jots, [latest]: { text: [v.jots[latest]?.text.trimEnd(), text].filter(Boolean).join('\n') } } }));
-      const dated = cal?.calendar?.today && days > 0;
-      void flush()
-        .then(() => (dated ? editNote(cal!.path, (raw) => moveOn(raw, days)) : undefined))
-        .then(refreshIndex)
-        .then(() => setNotice(`${text}. ${dated ? 'The calendar has moved on' : 'There is no calendar to move on'}${latest ? ', and it’s in the session’s quick notes' : ''}.`))
-        .catch((err: Error) => setError(`Could not move the calendar on: ${err.message}`));
-    };
     window.addEventListener('wf-map-scale', onScale);
-    window.addEventListener('wf-travel', onTravel);
     return () => {
       window.removeEventListener('wf-map-scale', onScale);
-      window.removeEventListener('wf-travel', onTravel);
     };
   }, [index, flush, refreshIndex]);
+
+  /** Moves the calendar on by the days of a journey (or back), and writes a line in the session's quick notes. Says what it did. */
+  const travelDays = async (days: number, line: string | null): Promise<string> => {
+    const cal = calendarNote(index?.notes ?? []);
+    const latest = line && (sessionStore.get().open ?? sessionList((index?.notes ?? []).filter((n) => !isArchived(n.path)))[0]?.key);
+    if (latest) sessionStore.set((v) => ({ ...v, jots: { ...v.jots, [latest]: { text: [v.jots[latest]?.text.trimEnd(), line].filter(Boolean).join('\n') } } }));
+    const dated = !!cal?.calendar?.today && days !== 0;
+    if (dated) {
+      await flush();
+      await editNote(cal!.path, (raw) => moveOn(raw, days));
+      await refreshIndex();
+    }
+    const said = [dated && `the calendar has moved ${days > 0 ? 'on' : 'back'}`, latest && 'it’s in the session’s quick notes'].filter(Boolean).join(', and ');
+    return said ? `${said[0].toUpperCase()}${said.slice(1)}.` : '';
+  };
 
   const setVisibility = useCallback(
     async (path: string, state: 'hidden' | 'shown' | null) => {
@@ -1052,6 +1054,7 @@ export default function App() {
         <LinksPanel index={index} meta={showingNote ? meta : null} onVisibility={setVisibility} />
       )}
 
+      {ctx && index && !playerView && <JourneyPanels {...toolProps(ctx, index)} onDays={travelDays} />}
       {exporting && ctx && <ExportDialog name={exporting.name} items={exporting.items} ctx={ctx} onClose={() => setExporting(null)} />}
 
       {switcher && index && (
